@@ -18,6 +18,9 @@ cd "$(git rev-parse --show-toplevel)"
 version=$(sed -nE 's/^project\(EQLegendsBuddy VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
 out="dist/v$version"
 mkdir -p "$out"
+# One build at a time: two would share dist/ and the Mac's and Windows' working folders.
+exec 9>dist/.build.lock
+flock -n 9 || { echo "build-release: another build is already running." >&2; exit 1; }
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "build-release: commit your changes first - packages are built from what's committed." >&2
   exit 1
@@ -34,7 +37,8 @@ echo "== Linux AppImage (Docker, Ubuntu 22.04)"
 # The host's network rather than Docker's bridge: no per-container interface is needed, so it
 # works even when the bridge can't be set up (e.g. a kernel updated without a reboot yet).
 docker build -q --network=host -t eqb-appimage packaging/linux >/dev/null
-docker run --rm --network=host --user "$(id -u):$(id -g)" -v "$src:/src:ro" -v "$PWD/$out:/out" eqb-appimage \
+# A low CPU weight: the build yields to whatever else is busy (a game, say), and is no slower when idle.
+docker run --rm --network=host --cpu-shares=256 --user "$(id -u):$(id -g)" -v "$src:/src:ro" -v "$PWD/$out:/out" eqb-appimage \
   bash /src/packaging/linux/build-appimage.sh "$version"
 
 if [ -n "${MAC_HOST:-}" ]; then
