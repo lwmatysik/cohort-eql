@@ -1,0 +1,64 @@
+#pragma once
+#include <QElapsedTimer>
+#include <QWidget>
+
+#include "ui/Platform.h"
+
+class QMenu;
+
+namespace eqb::ui {
+
+// A small, frameless, always-on-top panel to park over the game: the floating meter and the
+// crawl checklist. Drag anywhere to move, drag the bottom-right corner to resize, right-click for
+// options. On Wayland it's a layer-shell overlay (above fullscreen games); elsewhere a
+// stays-on-top tool window. The background is translucent per pixel, so opacity works everywhere.
+// Position, size, opacity and lock are saved under the settings group `key`.
+class FloatingPanel : public QWidget {
+    Q_OBJECT
+public:
+    FloatingPanel(const QString& key, const QString& windowTitle, QSize defaultSize, QPoint defaultPos);
+    void saveGeometry();
+
+signals:
+    void hidden();
+
+protected:
+    int headerHeight() const;
+    // The header strip's text: a title on the left (bright when `live`), a summary on the right.
+    void setHeader(const QString& title, const QString& right, bool live);
+    // Subclasses add their own items above the shared ones (lock, opacity, hide).
+    virtual void addMenuItems(QMenu& menu, const QPoint& local) {
+        (void)menu;
+        (void)local;
+    }
+    virtual void menuDone() {}
+    int opacity() const { return opacity_; }
+
+    void paintEvent(QPaintEvent*) override;  // background, header, grip; subclasses paint after
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void closeEvent(QCloseEvent*) override;
+    bool eventFilter(QObject* watched, QEvent* e) override;
+
+private:
+    bool inGrip(const QPoint& p) const;
+    QPoint clampToScreen(QPoint margin) const;
+    void showMenu(const QPoint& globalPos, const QPoint& local);
+
+    QString key_, title_, right_;
+    bool live_ = false;
+    bool locked_ = false;
+    int opacity_ = 220;
+    platform::OverlayMode placement_;
+    QPoint margin_;  // Layer mode: offset from the output's top-left corner
+    enum class Drag { None, Move, Resize } drag_ = Drag::None;
+    QPoint dragLocal_, dragGlobal_, startPos_;
+    QSize startSize_;
+    // Layer mode: a margin change only takes effect when the compositor shows the next frame,
+    // and pointer coordinates stay relative to the old position until then.
+    bool awaitingFrame_ = false;
+    QElapsedTimer frameWait_;
+};
+
+}  // namespace eqb::ui

@@ -1,0 +1,187 @@
+#pragma once
+#include <QColor>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QPointF>
+#include <QSet>
+#include <QTimer>
+#include <QWidget>
+
+#include <array>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include "core/Floor.h"
+#include "core/GameData.h"
+
+namespace eqb::ui {
+
+// Something to pin on a map, in map-file coordinates.
+struct MapMarker {
+    enum Kind { Exit, You, YouBefore, Succor, Named, Npc };
+    Kind kind = Exit;
+    float x = 0, y = 0, z = 0;
+    QString text;
+    int zone = -1;    // World zone an exit leads to (-1: none / unknown)
+    int64_t ts = 0;   // when (for /loc markers)
+    QString detail;   // hover text beyond the name (mobs: level, respawn, kills)
+    QString url;      // opened on click (mobs: their wiki page)
+};
+
+// What both views draw: the map, which of its layers, a height slice, and the pins.
+struct MapContent {
+    std::shared_ptr<const GameData::Map> map;
+    std::vector<MapMarker> markers;
+    std::array<bool, 4> layers{true, true, true, true};
+    bool labels = true;
+    float zMin = -1e9f, zMax = 1e9f;  // height slice; lines entirely outside are hidden
+};
+
+// Height bands for maps with floors stacked on each other (Lower Guk has three): clusters of
+// line heights separated by a gap. Empty when the map is effectively flat.
+std::vector<std::pair<float, float>> heightBands(const GameData::Map& m);
+
+// The top-down map: wheel to zoom at the cursor, drag to pan, click an exit to go there.
+class MapView2D : public QWidget {
+    Q_OBJECT
+public:
+    explicit MapView2D(QWidget* parent = nullptr);
+    void setContent(const MapContent& c, bool refit);
+    void fit();
+    // Centre on a point (map-file coordinates), zooming in if the view is far out.
+    void centerOn(float x, float y);
+
+signals:
+    void exitActivated(int zone);
+    void urlActivated(const QString& url);
+    void hoverText(const QString& text);  // "/loc 1197, -217 · to Upper Guk"
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+
+private:
+    void rebuild();
+    QTransform view() const;
+    const MapMarker* markerAt(QPointF pos) const;
+
+    MapContent c_;
+    struct Batch { QColor colour; QVector<QLineF> lines; };
+    std::vector<Batch> batches_;
+    double scale_ = 1;
+    QPointF centre_;  // map coordinates at the widget centre
+    QPoint dragFrom_;
+    QPointF dragCentre_;
+    bool dragging_ = false, moved_ = false, fitted_ = false;
+};
+
+// Phosphor colours and the dark "screen" shared by the 3D views.
+enum class Phosphor { Green, Amber, White, MapColours };
+QColor phosphorInk(Phosphor p);
+inline QColor screenColour() { return QColor(6, 8, 7); }
+// `c` faded toward the screen colour: bucket 0 = full, last bucket = dim. Solid colours, not
+// transparency, so overlapping lines don't pile up into glare.
+QColor depthShade(const QColor& c, int bucket, int buckets);
+
+// The 3D view: vector lines on black, darker when far, like an early-80s dungeon crawl.
+// Orbit with the mouse, or walk (W A S D, mouse or arrows to turn, Q/E or Space/C up and down,
+// Shift to run). Redraws only when something moves.
+class WireView : public QWidget {
+    Q_OBJECT
+public:
+    using Phosphor = eqb::ui::Phosphor;
+
+    explicit WireView(QWidget* parent = nullptr);
+    void setContent(const MapContent& c, bool reset, const QString& title);
+    void setPhosphor(Phosphor p);
+    void setWalking(bool on);
+    bool walking() const { return walk_; }
+    void resetView();
+    // Raise every map line into a wall this tall (0: flat lines, as the map file draws them).
+    void setWallHeight(float h);
+    void setSmooth(bool on);
+    void setScanlines(bool on);
+    void setSolid(bool on);        // walls hide what's behind them
+    void setCollide(bool on);      // walking: walls block you
+    void setMinimap(bool on);      // walking: a small top-down inset
+    void setAutoOrbit(bool on);    // turn slowly while nobody's touching it
+    void setFloors(bool on);       // floors rebuilt from the walls (solid mode fills them)
+    // Glide the camera to a point in map-file coordinates.
+    void flyTo(float mapX, float mapY, float mapZ);
+
+signals:
+    void exitActivated(int zone);
+    void urlActivated(const QString& url);
+    void walkingChanged(bool on);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void keyReleaseEvent(QKeyEvent*) override;
+    void focusOutEvent(QFocusEvent*) override;
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
+
+private:
+    struct V3 { float x, y, z; };
+    struct Seg { V3 a, b; QRgb rgb; };
+    struct Cam { V3 pos, fwd, right, up; };
+    Cam camera() const;
+    void tick();
+    void wake();  // make sure the timer runs while something needs animating
+    void placeWalker();
+    void faceOpenSpace();  // turn the walker toward the longest clear view
+    QColor ink() const;
+    // Walking: segments near a point (map axes east/north), via a coarse grid.
+    template <class F> void nearby(float x, float y, float radius, F&& f) const;
+    bool blocked(const V3& from, const V3& to) const;
+    // Walking with solid walls: is a wall between the eye and this point?
+    bool hidden(const V3& eye, const V3& at) const;
+    float floorUnder(const V3& eye, bool* found) const;
+    void paintMinimap(QPainter& p, const QColor& base) const;
+
+    MapContent c_;
+    QString title_;
+    std::vector<Seg> segs_;
+    std::vector<V3> posts_;  // wall corners, once each (see-through mode)
+    std::unordered_map<qint64, std::vector<int>> grid_;
+    FloorMesh floor_;
+    bool floors_ = true;
+    bool fallen_ = false;  // mid-fall: keep the timer running until we land
+    V3 lo_{0, 0, 0}, hi_{0, 0, 0};
+    float wall_ = 18;
+    Phosphor phosphor_ = Phosphor::Green;
+    // Orbit camera: around `target_` at `dist_`. Walk camera: at `eye_`. Angles in radians.
+    V3 target_{0, 0, 0}, eye_{0, 0, 0};
+    float yaw_ = 0.6f, pitch_ = -0.6f, dist_ = 1000;
+    bool walk_ = false;
+    QSet<int> keys_;
+    QTimer timer_;
+    QElapsedTimer clock_;
+    QPoint last_;
+    Qt::MouseButton button_ = Qt::NoButton;
+    struct Hit { QRectF rect; int zone; QString url; };
+    std::vector<Hit> hits_;
+    QImage frame_;          // drawn in device pixels, shown 1:1
+    bool smooth_ = false;   // antialiased lines (softer) instead of pixel-exact ones
+    bool scan_ = false;     // a dark row every third device pixel
+    bool solid_ = true, collide_ = true, minimap_ = true, autoOrbit_ = false;
+    struct Flight {
+        bool active = false;
+        float t = 0;
+        V3 fromTarget, toTarget, fromEye, toEye;
+        float fromDist = 0, toDist = 0, fromYaw = 0, toYaw = 0;
+    } fly_;
+};
+
+}  // namespace eqb::ui

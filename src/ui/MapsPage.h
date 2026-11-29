@@ -1,0 +1,118 @@
+#pragma once
+#include <array>
+#include <atomic>
+#include <thread>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/GameData.h"
+#include "core/Knowledge.h"
+#include "core/World.h"
+#include "ui/Pages.h"
+
+class QAction;
+class QButtonGroup;
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPushButton;
+class QStackedWidget;
+class QTreeWidget;
+class QToolButton;
+
+namespace eqb::ui {
+
+class AtlasView;
+class MapView2D;
+class WireView;
+struct MapMarker;
+
+// Zone maps from the player's own game folder, drawn top-down or as a 3D wireframe, with what
+// the wiki and EQL Source say about each zone and how the zones connect.
+class MapsPage : public Page {
+    Q_OBJECT
+public:
+    MapsPage(Store& db, QWidget* parent = nullptr);
+    ~MapsPage() override;
+    void updatePage(const Snapshot& s, bool dbChanged) override;
+    void showZone(int zone);
+    // Open `zone`'s map and glide to where the wiki says `mob` spawns.
+    void showMob(const QString& zone, const QString& mob);
+    // Screenshot tour: a few zones in both views, saved as <prefix>-<name>.png.
+    void captureExtras(const QString& prefix);
+
+private:
+    void ensureWorld(const std::string& logPath);
+    void fillList();
+    void loadZone(int zone, bool refit);
+    void pushContent(bool refit);
+    void fillSide();
+    void fillRoute();
+    std::vector<MapMarker> markersFor(int zone) const;
+    void flyTo(float mapX, float mapY, float mapZ);
+    void fillNamed();
+    void buildAtlas();
+    void pushVisits();
+    // The floor under a map point: the nearest line end's height.
+    float floorAt(float x, float y) const;
+    // Mob spots inside this zone's map (the wiki lists some mobs under two zones).
+    bool onMap(float x, float y) const;
+    const Knowledge::Zone* infoFor(int zone) const;
+
+    Store& db_;
+    GameData game_;
+    World world_;
+    bool built_ = false;
+    std::string install_;
+    std::unordered_map<int64_t, Knowledge::Zone> zoneInfo_;
+    std::vector<Knowledge::ZoneNote> notes_;
+
+    QLineEdit* search_ = nullptr;
+    QListWidget* list_ = nullptr;
+    QStackedWidget* views_ = nullptr;
+    MapView2D* map2d_ = nullptr;
+    WireView* wire_ = nullptr;
+    AtlasView* atlas_ = nullptr;
+    std::thread tiles_;               // loads the atlas's map miniatures
+    std::atomic<bool> stopTiles_{false};
+    QButtonGroup* mode_ = nullptr;
+    QCheckBox* layers_[4] = {};
+    QCheckBox* labels_ = nullptr;
+    QCheckBox* follow_ = nullptr;
+    QComboBox* band_ = nullptr;
+    QComboBox* phosphor_ = nullptr;
+    QComboBox* walls_ = nullptr;
+    QComboBox* mobs_ = nullptr;
+    QToolButton* display_ = nullptr;
+    bool smoothOn_ = false, scanOn_ = false;
+    QPushButton* walk_ = nullptr;
+    QPushButton* fit_ = nullptr;
+    QLabel* hover_ = nullptr;
+    QLabel* title_ = nullptr;
+    QLabel* info_ = nullptr;
+    QTreeWidget* links_ = nullptr;
+    QListWidget* named_ = nullptr;
+    QLabel* ports_ = nullptr;
+    QLabel* route_ = nullptr;
+    QCheckBox* routePorts_ = nullptr;
+    QCheckBox* routeTransloc_ = nullptr;
+    QLabel* status_ = nullptr;
+
+    int zone_ = -1;     // shown
+    int current_ = -1;  // where you are
+    std::string currentName_;
+    int64_t logId_ = 0;
+    std::vector<Store::LocRow> locs_;
+    std::vector<Store::ZoneVisit> visits_;
+    std::unordered_map<std::string, int64_t> kills_;
+    std::vector<Knowledge::NamedMob> zoneMobs_;  // the shown zone's, from the wiki
+    SessionStats::Loc liveLoc_;
+    std::shared_ptr<const GameData::Map> map_;
+    std::vector<std::pair<float, float>> bands_;
+};
+
+}  // namespace eqb::ui

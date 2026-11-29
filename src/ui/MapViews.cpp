@@ -1,0 +1,1162 @@
+#include "ui/MapViews.h"
+
+#include <QApplication>
+#include <QFontDatabase>
+#include <QHash>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPalette>
+#include <QWheelEvent>
+
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
+
+#include "core/Raster.h"
+#include "ui/Util.h"
+
+namespace eqb::ui {
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+// Map files draw most lines black, which vanishes on a dark background: lift dark colours toward
+// the text colour in dark mode, and pale ones toward it in light mode.
+QColor adapt(QColor c, bool dark, const QColor& text) {
+    const int l = c.lightness();
+    auto mix = [](const QColor& a, const QColor& b, double t) {
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                                a.blueF() + (b.blueF() - a.blueF()) * t);
+    };
+    if (dark && l < 110) return mix(c, text, 0.75);
+    if (!dark && l > 200) return mix(c, text, 0.6);
+    return c;
+}
+
+bool inSlice(const MapContent& c, float z1, float z2) { return std::max(z1, z2) >= c.zMin && std::min(z1, z2) <= c.zMax; }
+
+bool isExitLabel(const QString& t) { return t.startsWith("to ", Qt::CaseInsensitive) || t.contains(" to ", Qt::CaseInsensitive); }
+
+QString locText(float mapX, float mapY) {
+    // The game's /loc prints Y then X, both negated from the map file's axes.
+    return QStringLiteral("/loc %1, %2").arg(-mapY, 0, 'f', 0).arg(-mapX, 0, 'f', 0);
+}
+
+}  // namespace
+
+std::vector<std::pair<float, float>> heightBands(const GameData::Map& m) {
+    // Floors stacked over each other show up as peaks in how many lines sit at each height,
+    // with a thin valley (stairs and ramps) between them. Cut at valleys well below both peaks.
+    std::vector<float> zs;
+    for (const auto& layer : m.lines)
+        for (const auto& l : layer) zs.push_back((l.z1 + l.z2) / 2);
+    if (zs.size() < 200) return {};
+    const auto [lo, hi] = std::minmax_element(zs.begin(), zs.end());
+    const float zlo = *lo, zhi = *hi, bin = 5;
+    const int n = static_cast<int>((zhi - zlo) / bin) + 1;
+    if (n < 6) return {};
+    std::vector<double> h(static_cast<size_t>(n), 0), sm(static_cast<size_t>(n), 0);
+    for (float z : zs) h[static_cast<size_t>((z - zlo) / bin)] += 1;
+    for (int i = 0; i < n; ++i) {
+        double sum = 0;
+        int k = 0;
+        for (int j = std::max(0, i - 1); j <= std::min(n - 1, i + 1); ++j, ++k) sum += h[static_cast<size_t>(j)];
+        sm[static_cast<size_t>(i)] = sum / k;
+    }
+    const double top = *std::max_element(sm.begin(), sm.end());
+    std::vector<int> peaks;
+    for (int i = 0; i < n; ++i) {
+        const double v = sm[static_cast<size_t>(i)];
+        if (v >= 0.08 * top && (i == 0 || v >= sm[static_cast<size_t>(i - 1)]) && (i == n - 1 || v > sm[static_cast<size_t>(i + 1)]))
+            peaks.push_back(i);
+    }
+    std::vector<int> cuts;
+    for (size_t i = 0; i + 1 < peaks.size();) {
+        const int a = peaks[i], b = peaks[i + 1];
+        int valley = a;
+        for (int k = a; k <= b; ++k)
+            if (sm[static_cast<size_t>(k)] < sm[static_cast<size_t>(valley)]) valley = k;
+        if (sm[static_cast<size_t>(valley)] < 0.35 * std::min(sm[static_cast<size_t>(a)], sm[static_cast<size_t>(b)])) {
+            cuts.push_back(valley);
+            ++i;
+        } else {  // not separate floors: keep the taller peak and compare it with the next
+            peaks.erase(peaks.begin() + static_cast<long>(sm[static_cast<size_t>(a)] < sm[static_cast<size_t>(b)] ? i : i + 1));
+        }
+    }
+    // Two to five floors is a dungeon worth slicing; more is hills and water, not floors.
+    if (cuts.empty() || cuts.size() > 4) return {};
+    std::vector<std::pair<float, float>> bands;
+    float from = zlo;
+    for (int c : cuts) {
+        const float to = zlo + (static_cast<float>(c) + 0.5f) * bin;
+        bands.push_back({from, to});
+        from = to;
+    }
+    bands.push_back({from, zhi});
+    return bands;
+}
+
+// --- top-down ----------------------------------------------------------------------------------
+
+MapView2D::MapView2D(QWidget* parent) : QWidget(parent) {
+    setMouseTracking(true);
+    setMinimumSize(200, 200);
+    setAutoFillBackground(false);
+}
+
+void MapView2D::setContent(const MapContent& c, bool refit) {
+    c_ = c;
+    rebuild();
+    if (refit || !fitted_) fit();
+    update();
+}
+
+void MapView2D::rebuild() {
+    batches_.clear();
+    if (!c_.map) return;
+    const bool dark = isDarkTheme();
+    const QColor text = palette().color(QPalette::Text);
+    QHash<QRgb, size_t> index;
+    for (int layer = 0; layer < 4; ++layer) {
+        if (!c_.layers[static_cast<size_t>(layer)]) continue;
+        for (const auto& l : c_.map->lines[static_cast<size_t>(layer)]) {
+            if (!inSlice(c_, l.z1, l.z2)) continue;
+            const QRgb key = qRgb(l.r, l.g, l.b);
+            auto it = index.find(key);
+            if (it == index.end()) {
+                it = index.insert(key, batches_.size());
+                batches_.push_back({adapt(QColor(key), dark, text), {}});
+            }
+            batches_[*it].lines.append(QLineF(l.x1, l.y1, l.x2, l.y2));
+        }
+    }
+}
+
+void MapView2D::fit() {
+    if (!c_.map || width() < 10) return;
+    float x0 = c_.map->minX, x1 = c_.map->maxX, y0 = c_.map->minY, y1 = c_.map->maxY;
+    const double dx = std::max(1.0f, x1 - x0), dy = std::max(1.0f, y1 - y0);
+    scale_ = std::min(width() / dx, height() / dy) * 0.92;
+    centre_ = QPointF((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    fitted_ = true;
+    update();
+}
+
+void MapView2D::centerOn(float x, float y) {
+    centre_ = QPointF(x, y);
+    scale_ = std::max(scale_, 0.9);
+    update();
+}
+
+QTransform MapView2D::view() const {
+    QTransform t;
+    t.translate(width() / 2.0, height() / 2.0);
+    t.scale(scale_, scale_);
+    t.translate(-centre_.x(), -centre_.y());
+    return t;
+}
+
+void MapView2D::resizeEvent(QResizeEvent*) {
+    if (!fitted_) fit();
+}
+
+void MapView2D::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    const QPalette pal = palette();
+    p.fillRect(rect(), pal.color(QPalette::Base));
+    if (!c_.map) {
+        p.setPen(pal.color(QPalette::PlaceholderText));
+        p.drawText(rect(), Qt::AlignCenter, tr("No map for this zone in your game folder."));
+        return;
+    }
+    const QTransform t = view();
+    p.setRenderHint(QPainter::Antialiasing, scale_ < 2.5);
+    p.save();
+    p.setTransform(t);
+    for (const auto& b : batches_) {
+        QPen pen(b.colour, 0);  // cosmetic: one pixel at any zoom
+        p.setPen(pen);
+        p.drawLines(b.lines);
+    }
+    p.restore();
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    std::vector<QRectF> taken;
+    auto free = [&](const QRectF& r) {
+        for (const QRectF& o : taken)
+            if (o.intersects(r)) return false;
+        taken.push_back(r);
+        return true;
+    };
+    const QColor ink = pal.color(QPalette::Text), dim = pal.color(QPalette::PlaceholderText);
+    const QColor accent = pal.color(QPalette::Highlight);
+    QFont f = font();
+    f.setPointSizeF(f.pointSizeF() * 0.85);
+    p.setFont(f);
+    const QFontMetricsF fm(f);
+
+    // Pins first, so labels make room for them.
+    for (const MapMarker& m : c_.markers) {
+        const QPointF s = t.map(QPointF(m.x, m.y));
+        if (!rect().adjusted(-40, -40, 40, 40).contains(s.toPoint())) continue;
+        QColor dot = m.kind == MapMarker::Exit     ? accent
+                     : m.kind == MapMarker::Succor ? QColor("#2e9e6a")
+                     : m.kind == MapMarker::Named  ? QColor("#d64545")
+                     : m.kind == MapMarker::Npc    ? dim
+                                                   : QColor("#d28e05");
+        if (m.kind == MapMarker::YouBefore) dot.setAlphaF(0.55);
+        p.setPen(QPen(pal.color(QPalette::Base), m.kind == MapMarker::Npc ? 1 : 2));
+        p.setBrush(dot);
+        const double r = m.kind == MapMarker::You ? 6 : m.kind == MapMarker::YouBefore ? 3.5 : m.kind == MapMarker::Npc ? 3 : 5;
+        if (m.kind == MapMarker::Named) {  // a small up-pointing triangle
+            QPolygonF tri{{s.x(), s.y() - r - 1}, {s.x() + r, s.y() + r - 1}, {s.x() - r, s.y() + r - 1}};
+            p.drawPolygon(tri);
+        } else if (m.kind == MapMarker::Exit) {
+            QPolygonF d{{s.x(), s.y() - r}, {s.x() + r, s.y()}, {s.x(), s.y() + r}, {s.x() - r, s.y()}};
+            p.drawPolygon(d);
+        } else {
+            p.drawEllipse(s, r, r);
+        }
+        if (m.kind == MapMarker::YouBefore || m.kind == MapMarker::Npc || m.text.isEmpty()) continue;
+        const QRectF box(s.x() + r + 3, s.y() - fm.height() / 2, fm.horizontalAdvance(m.text) + 2, fm.height());
+        if (!free(box) && m.kind != MapMarker::You) continue;
+        p.setPen(ink);
+        p.drawText(box, Qt::AlignLeft | Qt::AlignVCenter, m.text);
+    }
+    if (c_.labels) {
+        for (int layer = 0; layer < 4; ++layer) {
+            if (!c_.layers[static_cast<size_t>(layer)]) continue;
+            for (const auto& l : c_.map->labels[static_cast<size_t>(layer)]) {
+                if (!inSlice(c_, l.z, l.z)) continue;
+                const QString text = U(l.text);
+                if (isExitLabel(text)) continue;  // drawn as exit pins
+                const QPointF s = t.map(QPointF(l.x, l.y));
+                if (!rect().contains(s.toPoint())) continue;
+                const QRectF box(s.x() + 4, s.y() - fm.height() / 2, fm.horizontalAdvance(text) + 2, fm.height());
+                if (!free(box)) continue;
+                p.setPen(Qt::NoPen);
+                p.setBrush(adapt(QColor(l.r, l.g, l.b), isDarkTheme(), ink));
+                p.drawEllipse(s, 2, 2);
+                p.setPen(dim);
+                p.drawText(box, Qt::AlignLeft | Qt::AlignVCenter, text);
+            }
+        }
+    }
+    // Scale bar.
+    double units = 100;
+    while (units * scale_ < 60) units *= 2;
+    while (units * scale_ > 160) units /= 2;
+    const QPointF a(14, height() - 16), b(14 + units * scale_, height() - 16);
+    p.setPen(QPen(dim, 1));
+    p.drawLine(a, b);
+    p.drawLine(a + QPointF(0, -4), a + QPointF(0, 4));
+    p.drawLine(b + QPointF(0, -4), b + QPointF(0, 4));
+    p.drawText(QPointF(b.x() + 6, b.y() + fm.ascent() / 2 - 1), tr("%1 units").arg(units, 0, 'f', 0));
+}
+
+const MapMarker* MapView2D::markerAt(QPointF pos) const {
+    const QTransform t = view();
+    const MapMarker* best = nullptr;
+    double bestD = 12 * 12;
+    for (const MapMarker& m : c_.markers) {
+        const QPointF d = t.map(QPointF(m.x, m.y)) - pos;
+        const double dd = d.x() * d.x() + d.y() * d.y();
+        if (dd < bestD) {
+            bestD = dd;
+            best = &m;
+        }
+    }
+    return best;
+}
+
+void MapView2D::wheelEvent(QWheelEvent* e) {
+    const QPointF at = e->position();
+    const QPointF before = view().inverted().map(at);
+    scale_ = std::clamp(scale_ * std::pow(1.0015, e->angleDelta().y()), 0.005, 40.0);
+    const QPointF after = view().inverted().map(at);
+    centre_ += before - after;
+    update();
+}
+
+void MapView2D::mousePressEvent(QMouseEvent* e) {
+    dragging_ = true;
+    moved_ = false;
+    dragFrom_ = e->pos();
+    dragCentre_ = centre_;
+}
+
+void MapView2D::mouseMoveEvent(QMouseEvent* e) {
+    if (dragging_) {
+        const QPoint d = e->pos() - dragFrom_;
+        if (d.manhattanLength() > 3) moved_ = true;
+        centre_ = dragCentre_ - QPointF(d) / scale_;
+        update();
+    }
+    const QPointF m = view().inverted().map(e->position());
+    QString text = locText(static_cast<float>(m.x()), static_cast<float>(m.y()));
+    if (const MapMarker* mk = markerAt(e->position())) {
+        text += "  ·  " + mk->text;
+        if (mk->kind == MapMarker::YouBefore || mk->kind == MapMarker::You) text += "  " + dateTime(mk->ts);
+        if (!mk->detail.isEmpty()) text += "  ·  " + mk->detail;
+        const bool clickable = (mk->kind == MapMarker::Exit && mk->zone >= 0) || !mk->url.isEmpty();
+        setCursor(clickable ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    } else {
+        setCursor(dragging_ ? Qt::ClosedHandCursor : Qt::ArrowCursor);
+    }
+    emit hoverText(text);
+}
+
+void MapView2D::mouseReleaseEvent(QMouseEvent* e) {
+    dragging_ = false;
+    if (moved_) return;
+    if (const MapMarker* mk = markerAt(e->position())) {
+        if (mk->kind == MapMarker::Exit && mk->zone >= 0) emit exitActivated(mk->zone);
+        else if (!mk->url.isEmpty()) emit urlActivated(mk->url);
+    }
+}
+
+// --- 3D wireframe ------------------------------------------------------------------------------
+
+QColor phosphorInk(Phosphor p) {
+    switch (p) {
+        case Phosphor::Amber: return QColor(245, 175, 60);
+        case Phosphor::White: return QColor(212, 218, 226);
+        case Phosphor::Green:
+        case Phosphor::MapColours: break;
+    }
+    return QColor(96, 226, 132);
+}
+
+QColor depthShade(const QColor& c, int bucket, int buckets) {
+    const QColor bg = screenColour();
+    const double k = 1.0 - 0.62 * bucket / std::max(1, buckets - 1);
+    return QColor::fromRgbF(bg.redF() + (c.redF() - bg.redF()) * k, bg.greenF() + (c.greenF() - bg.greenF()) * k,
+                            bg.blueF() + (c.blueF() - bg.blueF()) * k);
+}
+
+namespace {
+constexpr float kCell = 64;      // collision grid cell, map units
+constexpr float kEye = 6;        // eye height over the floor
+constexpr float kRadius = 2.5f;  // how close to a wall you can stand
+qint64 cellKey(int cx, int cy) { return (static_cast<qint64>(cx) << 32) ^ static_cast<qint64>(static_cast<quint32>(cy)); }
+}  // namespace
+
+WireView::WireView(QWidget* parent) : QWidget(parent) {
+    setFocusPolicy(Qt::StrongFocus);
+    setMouseTracking(true);
+    setMinimumSize(200, 200);
+    timer_.setInterval(16);
+    connect(&timer_, &QTimer::timeout, this, &WireView::tick);
+}
+
+QColor WireView::ink() const { return phosphorInk(phosphor_); }
+
+void WireView::setSmooth(bool on) { smooth_ = on, update(); }
+void WireView::setScanlines(bool on) { scan_ = on, update(); }
+void WireView::setPhosphor(Phosphor p) { phosphor_ = p, update(); }
+void WireView::setSolid(bool on) { solid_ = on, update(); }
+void WireView::setCollide(bool on) { collide_ = on; }
+void WireView::setMinimap(bool on) { minimap_ = on, update(); }
+void WireView::setAutoOrbit(bool on) {
+    autoOrbit_ = on;
+    wake();
+}
+void WireView::setWallHeight(float h) { wall_ = h, update(); }
+void WireView::setFloors(bool on) { floors_ = on, update(); }
+
+void WireView::setContent(const MapContent& c, bool reset, const QString& title) {
+    c_ = c;
+    title_ = title;
+    segs_.clear();
+    grid_.clear();
+    bool first = true;
+    if (c_.map) {
+        for (int layer = 0; layer < 4; ++layer) {
+            if (!c_.layers[static_cast<size_t>(layer)]) continue;
+            for (const auto& l : c_.map->lines[static_cast<size_t>(layer)]) {
+                if (!inSlice(c_, l.z1, l.z2)) continue;
+                // Map files run x east and y south; turn that into east, north, up.
+                Seg s{{l.x1, -l.y1, l.z1}, {l.x2, -l.y2, l.z2}, qRgb(l.r, l.g, l.b)};
+                for (const V3& v : {s.a, s.b}) {
+                    if (first) {
+                        lo_ = hi_ = v;
+                        first = false;
+                    }
+                    lo_ = {std::min(lo_.x, v.x), std::min(lo_.y, v.y), std::min(lo_.z, v.z)};
+                    hi_ = {std::max(hi_.x, v.x), std::max(hi_.y, v.y), std::max(hi_.z, v.z)};
+                }
+                segs_.push_back(s);
+            }
+        }
+    }
+    // Wall corners (see-through mode) and the grid walking uses to find nearby walls.
+    posts_.clear();
+    QSet<quint64> seen;
+    for (size_t i = 0; i < segs_.size(); ++i) {
+        const Seg& s = segs_[i];
+        for (const V3& v : {s.a, s.b}) {
+            const quint64 key = (static_cast<quint64>(static_cast<quint32>(std::lround(v.x * 2))) << 32) ^
+                                (static_cast<quint64>(static_cast<quint32>(std::lround(v.y * 2))) << 11) ^
+                                static_cast<quint64>(static_cast<quint32>(std::lround(v.z * 2)));
+            if (!seen.contains(key)) {
+                seen.insert(key);
+                posts_.push_back(v);
+            }
+        }
+        const int x0 = static_cast<int>(std::floor(std::min(s.a.x, s.b.x) / kCell)), x1 = static_cast<int>(std::floor(std::max(s.a.x, s.b.x) / kCell));
+        const int y0 = static_cast<int>(std::floor(std::min(s.a.y, s.b.y) / kCell)), y1 = static_cast<int>(std::floor(std::max(s.a.y, s.b.y) / kCell));
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) continue;  // huge outline lines: not walls you bump into
+        for (int cx = x0; cx <= x1; ++cx)
+            for (int cy = y0; cy <= y1; ++cy) grid_[cellKey(cx, cy)].push_back(static_cast<int>(i));
+    }
+    // Floors, rebuilt from the walls: triangulated per floor of a stacked dungeon (3-70 ms).
+    {
+        std::vector<WallLine> walls;
+        walls.reserve(segs_.size());
+        for (const Seg& s : segs_) walls.push_back({s.a.x, s.a.y, s.a.z, s.b.x, s.b.y, s.b.z});
+        std::vector<std::pair<float, float>> bands;
+        if (c_.map)
+            for (const auto& b : heightBands(*c_.map))
+                if (b.second >= c_.zMin && b.first <= c_.zMax) bands.push_back(b);
+        floor_ = buildFloor(walls, bands, 16);
+    }
+    fly_.active = false;
+    if (reset) resetView();
+    update();
+}
+
+template <class F>
+void WireView::nearby(float x, float y, float radius, F&& f) const {
+    const int x0 = static_cast<int>(std::floor((x - radius) / kCell)), x1 = static_cast<int>(std::floor((x + radius) / kCell));
+    const int y0 = static_cast<int>(std::floor((y - radius) / kCell)), y1 = static_cast<int>(std::floor((y + radius) / kCell));
+    for (int cx = x0; cx <= x1; ++cx)
+        for (int cy = y0; cy <= y1; ++cy) {
+            auto it = grid_.find(cellKey(cx, cy));
+            if (it == grid_.end()) continue;
+            for (int i : it->second) f(segs_[static_cast<size_t>(i)]);
+        }
+}
+
+// Is there a wall at our height between `from` and `to` (or within arm's length of `to`)?
+bool WireView::blocked(const V3& from, const V3& to) const {
+    const float feet = to.z - kEye;
+    bool hit = false;
+    nearby(to.x, to.y, kRadius + 8, [&](const Seg& s) {
+        if (hit) return;
+        const float dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, len2 = dx * dx + dy * dy;
+        if (len2 < 1e-4f) return;
+        float t = ((to.x - s.a.x) * dx + (to.y - s.a.y) * dy) / len2;
+        t = std::clamp(t, 0.0f, 1.0f);
+        const float z = s.a.z + (s.b.z - s.a.z) * t;  // the wall's foot here (ramps slope)
+        if (z < feet - 10 || z > feet + 12) return;    // another floor, or overhead
+        const float px = s.a.x + dx * t - to.x, py = s.a.y + dy * t - to.y;
+        if (px * px + py * py < kRadius * kRadius) {
+            hit = true;
+            return;
+        }
+        // Moving fast enough to step clean over a line: check the path crosses it.
+        const float ex = to.x - from.x, ey = to.y - from.y;
+        const float den = ex * dy - ey * dx;
+        if (std::abs(den) < 1e-6f) return;
+        const float u = ((s.a.x - from.x) * dy - (s.a.y - from.y) * dx) / den;
+        const float v = ((s.a.x - from.x) * ey - (s.a.y - from.y) * ex) / den;
+        if (u >= 0 && u <= 1 && v >= 0 && v <= 1) hit = true;
+    });
+    return hit;
+}
+
+bool WireView::hidden(const V3& eye, const V3& at) const {
+    const float ex = at.x - eye.x, ey = at.y - eye.y;
+    const float len = std::sqrt(ex * ex + ey * ey);
+    if (len < 1) return false;
+    bool hit = false;
+    QSet<const Seg*> tried;
+    // Walk the grid along the sight line, testing the walls in each cell once.
+    for (float d = 0; d <= len + kCell && !hit; d += kCell / 2) {
+        const float t = std::min(1.0f, d / len);
+        nearby(eye.x + ex * t, eye.y + ey * t, kCell / 2, [&](const Seg& s) {
+            if (hit || tried.contains(&s)) return;
+            tried.insert(&s);
+            const float dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+            const float den = ex * dy - ey * dx;
+            if (std::abs(den) < 1e-6f) return;
+            const float u = ((s.a.x - eye.x) * dy - (s.a.y - eye.y) * dx) / den;  // along the sight line
+            const float v = ((s.a.x - eye.x) * ey - (s.a.y - eye.y) * ex) / den;  // along the wall
+            if (u <= 0.01f || u >= 1 - 4 / len || v < 0 || v > 1) return;     // not the wall it stands by
+            const float rayZ = eye.z + (at.z - eye.z) * u, foot = s.a.z + (s.b.z - s.a.z) * v;
+            if (rayZ >= foot && rayZ <= foot + wall_) hit = true;
+        });
+    }
+    return hit;
+}
+
+// The floor under the walker: the nearest wall foot within reach, interpolated along ramps.
+float WireView::floorUnder(const V3& eye, bool* found) const {
+    const float feet = eye.z - kEye;
+    float best = 40 * 40, z = feet;
+    *found = false;
+    nearby(eye.x, eye.y, 40, [&](const Seg& s) {
+        const float dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, len2 = dx * dx + dy * dy;
+        float t = len2 < 1e-4f ? 0 : std::clamp(((eye.x - s.a.x) * dx + (eye.y - s.a.y) * dy) / len2, 0.0f, 1.0f);
+        const float sz = s.a.z + (s.b.z - s.a.z) * t;
+        if (sz < feet - 14 || sz > feet + 8) return;  // a step down or up, not a different floor
+        const float px = s.a.x + dx * t - eye.x, py = s.a.y + dy * t - eye.y, d = px * px + py * py;
+        if (d < best) best = d, z = sz, *found = true;
+    });
+    return z;
+}
+
+void WireView::resetView() {
+    target_ = {(lo_.x + hi_.x) / 2, (lo_.y + hi_.y) / 2, (lo_.z + hi_.z) / 2};
+    const float size = std::max({hi_.x - lo_.x, hi_.y - lo_.y, 100.0f});
+    dist_ = size * 0.95f;
+    yaw_ = -kPi / 2 + 0.5f;  // looking roughly north-east
+    pitch_ = -0.62f;
+    if (walk_) placeWalker();
+    update();
+}
+
+void WireView::faceOpenSpace() {
+    float bestYaw = yaw_, bestClear = -1;
+    for (int i = 0; i < 16; ++i) {
+        const float a = static_cast<float>(i) * kPi / 8;
+        const float dx = std::cos(a), dy = std::sin(a);
+        float clear = 0;
+        for (float d = 20; d <= 600; d += 20) {
+            if (hidden(eye_, V3{eye_.x + dx * d, eye_.y + dy * d, eye_.z})) break;
+            clear = d;
+        }
+        if (clear > bestClear) bestClear = clear, bestYaw = a;
+    }
+    yaw_ = bestYaw;
+    pitch_ = 0;
+}
+
+void WireView::placeWalker() {
+    // Start at your last /loc in this zone, else at a zone line, else in the middle; facing the
+    // most open direction, not the nearest wall.
+    for (const MapMarker& m : c_.markers)
+        if (m.kind == MapMarker::You) {
+            eye_ = {m.x, -m.y, m.z + kEye};
+            faceOpenSpace();
+            return;
+        }
+    for (const MapMarker& m : c_.markers)
+        if (m.kind == MapMarker::Exit) {
+            eye_ = {m.x, -m.y, m.z + kEye};
+            faceOpenSpace();
+            return;
+        }
+    std::vector<float> zs;
+    for (const Seg& s : segs_) zs.push_back(s.a.z);
+    float z = 0;
+    if (!zs.empty()) {
+        std::nth_element(zs.begin(), zs.begin() + static_cast<long>(zs.size() / 2), zs.end());
+        z = zs[zs.size() / 2];
+    }
+    eye_ = {(lo_.x + hi_.x) / 2, (lo_.y + hi_.y) / 2, z + kEye};
+    faceOpenSpace();
+}
+
+void WireView::setWalking(bool on) {
+    if (walk_ == on) return;
+    walk_ = on;
+    fly_.active = false;
+    if (walk_) {
+        placeWalker();
+        setFocus();
+    } else {
+        keys_.clear();
+        resetView();
+    }
+    emit walkingChanged(walk_);
+    update();
+}
+
+void WireView::flyTo(float mapX, float mapY, float mapZ) {
+    const V3 p{mapX, -mapY, mapZ};
+    fly_ = {};
+    fly_.active = true;
+    fly_.fromTarget = target_, fly_.fromEye = eye_, fly_.fromDist = dist_, fly_.fromYaw = yaw_;
+    fly_.toTarget = p, fly_.toDist = 260, fly_.toYaw = yaw_;
+    if (walk_) {  // stop a few steps short, facing it
+        float dx = p.x - eye_.x, dy = p.y - eye_.y;
+        const float d = std::sqrt(dx * dx + dy * dy);
+        if (d > 1) dx /= d, dy /= d;
+        else dx = std::cos(yaw_), dy = std::sin(yaw_);
+        fly_.toEye = {p.x - dx * 40, p.y - dy * 40, p.z + kEye};
+        float to = std::atan2(dy, dx);
+        while (to - yaw_ > kPi) to -= 2 * kPi;  // turn the short way round
+        while (to - yaw_ < -kPi) to += 2 * kPi;
+        fly_.toYaw = to;
+    }
+    wake();
+}
+
+void WireView::wake() {
+    const bool needed = !keys_.isEmpty() || fly_.active || (autoOrbit_ && !walk_ && isVisible());
+    // Walking and flying want every frame; a slow idle orbit is smooth enough at 25.
+    timer_.setInterval(!keys_.isEmpty() || fly_.active ? 16 : 40);
+    if (needed && !timer_.isActive()) {
+        clock_.start();
+        timer_.start();
+    }
+}
+
+void WireView::showEvent(QShowEvent*) { wake(); }
+void WireView::hideEvent(QHideEvent*) {
+    timer_.stop();  // nothing animates in a hidden tab
+    keys_.clear();
+}
+
+WireView::Cam WireView::camera() const {
+    Cam c;
+    const float cp = std::cos(pitch_);
+    c.fwd = {cp * std::cos(yaw_), cp * std::sin(yaw_), std::sin(pitch_)};
+    float rx = c.fwd.y, ry = -c.fwd.x;
+    const float rl = std::sqrt(rx * rx + ry * ry);
+    if (rl < 1e-5f) rx = 1, ry = 0;
+    else rx /= rl, ry /= rl;
+    c.right = {rx, ry, 0};
+    c.up = {c.right.y * c.fwd.z - 0 * c.fwd.y, 0 * c.fwd.x - c.right.x * c.fwd.z, c.right.x * c.fwd.y - c.right.y * c.fwd.x};
+    if (walk_) c.pos = eye_;
+    else c.pos = {target_.x - c.fwd.x * dist_, target_.y - c.fwd.y * dist_, target_.z - c.fwd.z * dist_};
+    return c;
+}
+
+void WireView::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    const QColor bg = screenColour();
+    hits_.clear();
+    const QColor base = ink();
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    mono.setPointSizeF(std::max(8.0, mono.pointSizeF() * 0.95));
+    p.setFont(mono);
+    const QFontMetricsF fm(mono);
+    if (segs_.empty()) {
+        p.fillRect(rect(), bg);
+        p.setPen(base);
+        p.drawText(rect(), Qt::AlignCenter, c_.map ? tr("NOTHING TO DRAW AT THIS HEIGHT") : tr("NO MAP IN YOUR GAME FOLDER"));
+        return;
+    }
+    // Draw in the screen's own pixels, then copy over 1:1. Painting straight onto the widget at
+    // a fractional scale (1.05, 1.25) smears every 1-pixel line across two rows: blur.
+    const qreal dpr = devicePixelRatioF();
+    const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
+    if (frame_.size() != dev) frame_ = QImage(dev, QImage::Format_RGB32);
+    frame_.setDevicePixelRatio(1);
+    frame_.fill(bg);
+
+    const Cam cam = camera();
+    const float w = static_cast<float>(dev.width()), h = static_cast<float>(dev.height());
+    const float focal = (h / 2) / std::tan(35.0f * kPi / 180);
+    const float nearZ = walk_ ? 0.5f : std::max(1.0f, dist_ * 0.01f);
+    const float size = std::max({hi_.x - lo_.x, hi_.y - lo_.y, 100.0f});
+    const float fog = walk_ ? std::min(1100.0f, size) : dist_ + size * 0.75f;
+    constexpr int kBuckets = 6;
+    const bool mapColours = phosphor_ == Phosphor::MapColours;
+    auto colourOf = [&](QRgb rgb) {
+        if (!mapColours) return base;
+        QColor c = QColor::fromRgb(rgb);
+        return c.lightness() < 110 ? QColor(215, 220, 225) : c;
+    };
+    auto bucketOf = [&](float depth) { return std::clamp(static_cast<int>(depth / fog * kBuckets), 0, kBuckets - 1); };
+
+    auto toCam = [&](const V3& v) {
+        const V3 d{v.x - cam.pos.x, v.y - cam.pos.y, v.z - cam.pos.z};
+        return V3{d.x * cam.right.x + d.y * cam.right.y + d.z * cam.right.z, d.x * cam.up.x + d.y * cam.up.y + d.z * cam.up.z,
+                  d.x * cam.fwd.x + d.y * cam.fwd.y + d.z * cam.fwd.z};
+    };
+    auto toScreen = [&](const V3& c) { return QPointF(w / 2 + c.x * focal / c.z, h / 2 - c.y * focal / c.z); };
+    const QRectF screen(-w, -h, 3 * w, 3 * h);
+    // A camera-space segment clipped at the near plane, on screen; false if nothing's left.
+    auto clipLine = [&](V3 a, V3 b, QLineF& out) {
+        if (a.z < nearZ && b.z < nearZ) return false;
+        if (a.z < nearZ || b.z < nearZ) {
+            const float t = (nearZ - a.z) / (b.z - a.z);
+            const V3 m{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, nearZ};
+            (a.z < nearZ ? a : b) = m;
+        }
+        out = QLineF(toScreen(a), toScreen(b));
+        if (!screen.contains(out.p1()) && !screen.contains(out.p2())) return false;
+        return std::abs(out.dx()) + std::abs(out.dy()) >= 1.5;  // sub-pixel fragments are just grain
+    };
+
+    // Before the painter opens, so it never sees the image detach.
+    Raster raster(reinterpret_cast<uint32_t*>(frame_.bits()), frame_.bytesPerLine() / 4, frame_.width(), frame_.height());
+    QPainter ip(&frame_);
+    ip.setRenderHint(QPainter::Antialiasing, smooth_);
+    const qreal penW = smooth_ ? 1.0 : 0.0;  // 0 = exactly one pixel
+    const bool haveFloor = floors_ && !floor_.tris.empty();
+    if (solid_ && (wall_ > 0 || haveFloor)) {
+        // Solid: walls and floors as panels in the screen colour, drawn far to near, so the near
+        // ones cover what's behind them - the old dungeon crawlers' hidden-line look.
+        enum class P : uint8_t { Wall, Floor, Line };
+        struct Panel { V3 c[4]; int n; float depth; QRgb rgb; P kind; uint32_t tri; };
+        std::vector<Panel> panels;
+        panels.reserve(segs_.size() + floor_.tris.size());
+        // Depth for sorting: the average of what's in front of the camera (corners behind it would
+        // drag the average around); floors in walk mode sort by their far corner, so the walls
+        // standing on them always draw over them.
+        auto place = [&](Panel& pn) {
+            float zmin = 1e30f, zmax = -1e30f, sum = 0;
+            int in = 0;
+            for (int i = 0; i < pn.n; ++i) {
+                const float z = pn.c[i].z;
+                zmin = std::min(zmin, z), zmax = std::max(zmax, z);
+                if (z >= nearZ) sum += z, ++in;
+            }
+            if (zmax < nearZ || zmin > fog) return false;
+            pn.depth = pn.kind == P::Floor && walk_ ? zmax : (in ? sum / static_cast<float>(in) : nearZ);
+            return true;
+        };
+        for (const Seg& s : segs_) {
+            Panel pn{};
+            pn.rgb = s.rgb;
+            pn.c[0] = toCam(s.a);
+            pn.c[1] = toCam(s.b);
+            if (wall_ > 0) {
+                pn.kind = P::Wall;
+                pn.n = 4;
+                pn.c[2] = toCam(V3{s.b.x, s.b.y, s.b.z + wall_});
+                pn.c[3] = toCam(V3{s.a.x, s.a.y, s.a.z + wall_});
+            } else {
+                pn.kind = P::Line;
+                pn.n = 2;
+            }
+            if (place(pn)) panels.push_back(pn);
+        }
+        if (haveFloor)
+            for (uint32_t i = 0; i < floor_.tris.size(); ++i) {
+                const auto& t = floor_.tris[i];
+                Panel pn{};
+                pn.kind = P::Floor;
+                pn.n = 3;
+                pn.tri = i;
+                for (int k = 0; k < 3; ++k) {
+                    const auto kk = static_cast<size_t>(k);
+                    pn.c[k] = toCam(V3{t.x[kk], t.y[kk], t.z[kk]});
+                }
+                if (place(pn)) panels.push_back(pn);
+            }
+        // Far to near. Sort (depth, index) pairs rather than shuffling the panels themselves.
+        std::vector<std::pair<float, uint32_t>> order(panels.size());
+        for (uint32_t i = 0; i < panels.size(); ++i) order[i] = {panels[i].depth, i};
+        std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        // Floors: a faint tint of the phosphor, and a grid a little brighter.
+        auto mixWith = [&](const QColor& c, double k) {
+            return QColor::fromRgbF(bg.redF() + (c.redF() - bg.redF()) * k, bg.greenF() + (c.greenF() - bg.greenF()) * k,
+                                    bg.blueF() + (c.blueF() - bg.blueF()) * k);
+        };
+        const QColor floorFill = mixWith(base, 0.13), floorGrid = mixWith(base, 0.5);
+        // Thousands of panels a frame, each a fill and its outline: build every pen and brush once
+        // (a QPen per panel was a heap allocation and a raster-engine pen update each time), and
+        // switch pen or brush only when it actually changes.
+        const QPen noPen(Qt::NoPen);
+        const QBrush bgBrush(bg);
+        std::array<QBrush, kBuckets> floorBrush;
+        std::array<QPen, kBuckets> gridPen, basePen;
+        for (int b = 0; b < kBuckets; ++b) {
+            floorBrush[static_cast<size_t>(b)] = QBrush(depthShade(floorFill, b, kBuckets));
+            gridPen[static_cast<size_t>(b)] = QPen(depthShade(floorGrid, b, kBuckets), penW);
+            basePen[static_cast<size_t>(b)] = QPen(depthShade(base, b, kBuckets), penW);
+        }
+        std::unordered_map<quint64, QPen> colourPens;  // map colours, by (rgb, bucket); node-based, so
+                                                       // the pointer usePen() remembers stays valid
+        auto edgePen = [&](QRgb rgb, int bucket) -> const QPen& {
+            if (!mapColours) return basePen[static_cast<size_t>(bucket)];
+            const quint64 key = (static_cast<quint64>(rgb) << 8) | static_cast<quint64>(bucket);
+            auto it = colourPens.find(key);
+            if (it == colourPens.end()) it = colourPens.emplace(key, QPen(depthShade(colourOf(rgb), bucket, kBuckets), penW)).first;
+            return it->second;
+        };
+        const QPen* curPen = nullptr;
+        const QBrush* curBrush = nullptr;
+        auto usePen = [&](const QPen& pen) {
+            if (curPen != &pen) ip.setPen(pen), curPen = &pen;
+        };
+        auto useBrush = [&](const QBrush& brush) {
+            if (curBrush != &brush) ip.setBrush(brush), curBrush = &brush;
+        };
+        // Unsmoothed (the default) goes through the little rasteriser above; smoothed lines need
+        // QPainter's antialiasing.
+        const bool fast = !smooth_;
+        auto fill = [&](const QPolygonF& poly, const QBrush& brush) {
+            if (fast) {
+                raster.fillConvex(poly.constData(), static_cast<int>(poly.size()), brush.color().rgb());
+                return;
+            }
+            usePen(noPen);
+            useBrush(brush);
+            ip.drawPolygon(poly);
+        };
+        auto stroke = [&](const QLineF* ls, size_t n, const QPen& pen) {
+            if (n == 0) return;
+            if (fast) {
+                const uint32_t rgb = pen.color().rgb();
+                for (size_t i = 0; i < n; ++i) raster.line(ls[i].x1(), ls[i].y1(), ls[i].x2(), ls[i].y2(), rgb);
+                return;
+            }
+            usePen(pen);
+            ip.drawLines(ls, static_cast<int>(n));
+        };
+        std::vector<QLineF> lines;  // one panel's outline or grid, drawn in one call
+        QPolygonF poly;
+        for (const auto& [depth, idx] : order) {
+            const Panel& pn = panels[idx];
+            const int bucket = bucketOf(std::max(nearZ, pn.depth));
+            QLineF l;
+            if (pn.kind == P::Line) {
+                if (clipLine(pn.c[0], pn.c[1], l)) stroke(&l, 1, edgePen(pn.rgb, bucket));
+                continue;
+            }
+            // Clip the panel at the near plane (Sutherland-Hodgman, one plane).
+            poly.clear();
+            for (int i = 0; i < pn.n; ++i) {
+                const V3& a = pn.c[i];
+                const V3& b = pn.c[(i + 1) % pn.n];
+                const bool ain = a.z >= nearZ, bin = b.z >= nearZ;
+                if (ain) poly << toScreen(a);
+                if (ain != bin) {
+                    const float t = (nearZ - a.z) / (b.z - a.z);
+                    poly << toScreen(V3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, nearZ});
+                }
+            }
+            if (poly.size() < 3) continue;
+            const QRectF bb = poly.boundingRect();
+            if (!bb.intersects(QRectF(0, 0, w, h)) || bb.width() + bb.height() < 2) continue;
+            lines.clear();
+            if (pn.kind == P::Floor) {
+                fill(poly, floorBrush[static_cast<size_t>(bucket)]);
+                for (uint32_t g = floor_.gridStart[pn.tri]; g < floor_.gridStart[pn.tri + 1]; ++g) {
+                    const auto& s = floor_.grid[g];
+                    if (clipLine(toCam(V3{s[0], s[1], s[2]}), toCam(V3{s[3], s[4], s[5]}), l)) lines.push_back(l);
+                }
+                stroke(lines.data(), lines.size(), gridPen[static_cast<size_t>(bucket)]);
+                continue;
+            }
+            fill(poly, bgBrush);
+            for (int i = 0; i < 4; ++i)
+                if (clipLine(pn.c[i], pn.c[(i + 1) % 4], l)) lines.push_back(l);
+            stroke(lines.data(), lines.size(), edgePen(pn.rgb, bucket));
+        }
+    } else {
+        // See-through: every line, batched by depth.
+        std::array<QVector<QLineF>, kBuckets> byDepth;
+        QHash<quint64, QVector<QLineF>> coloured;
+        auto addLine = [&](const V3& wa, const V3& wb, QRgb rgb) {
+            const V3 a = toCam(wa), b = toCam(wb);
+            QLineF line;
+            if (!clipLine(a, b, line)) return;
+            const float depth = std::max(nearZ, std::min(a.z, b.z));
+            if (depth > fog) return;
+            const int bucket = bucketOf(depth);
+            if (mapColours) coloured[(static_cast<quint64>(rgb) << 8) | static_cast<quint64>(bucket)].append(line);
+            else byDepth[static_cast<size_t>(bucket)].append(line);
+        };
+        for (const Seg& s : segs_) {
+            addLine(s.a, s.b, s.rgb);
+            if (wall_ > 0) addLine(V3{s.a.x, s.a.y, s.a.z + wall_}, V3{s.b.x, s.b.y, s.b.z + wall_}, s.rgb);
+        }
+        if (wall_ > 0)
+            for (const V3& v : posts_) addLine(v, V3{v.x, v.y, v.z + wall_}, qRgb(0, 0, 0));
+        std::array<QVector<QLineF>, kBuckets> floorLines;  // see-through floors: just their grid, dim
+        if (haveFloor)
+            for (const auto& g : floor_.grid) {
+                const V3 a = toCam(V3{g[0], g[1], g[2]}), b = toCam(V3{g[3], g[4], g[5]});
+                QLineF line;
+                if (!clipLine(a, b, line)) continue;
+                const float depth = std::max(nearZ, std::min(a.z, b.z));
+                if (depth <= fog) floorLines[static_cast<size_t>(bucketOf(depth))].append(line);
+            }
+        for (int i = kBuckets - 1; i >= 0; --i) {
+            ip.setPen(QPen(depthShade(base, std::min(kBuckets - 1, i + 3), kBuckets), penW));
+            ip.drawLines(floorLines[static_cast<size_t>(i)]);
+        }
+        for (int i = kBuckets - 1; i >= 0; --i) {
+            ip.setPen(QPen(depthShade(base, i, kBuckets), penW));
+            ip.drawLines(byDepth[static_cast<size_t>(i)]);
+        }
+        for (auto it = coloured.begin(); it != coloured.end(); ++it) {
+            ip.setPen(QPen(depthShade(colourOf(static_cast<QRgb>(it.key() >> 8)), static_cast<int>(it.key() & 0xff), kBuckets), penW));
+            ip.drawLines(it.value());
+        }
+    }
+    if (scan_)  // one dark row in three real pixels: crisp at any scale
+        for (int y = 2; y < dev.height(); y += 3) ip.fillRect(0, y, dev.width(), 1, QColor(0, 0, 0, 70));
+    ip.end();
+    frame_.setDevicePixelRatio(dpr);
+    p.drawImage(QPointF(0, 0), frame_);
+
+    // Pins: exits, you, named mobs, as labels hanging in space (widget coordinates). Nearest
+    // first, exits and you before mobs; a label that would land on another keeps only its marker.
+    struct Pin { const MapMarker* m; V3 c; int rank; };
+    std::vector<Pin> pins;
+    for (const MapMarker& m : c_.markers) {
+        if (m.kind == MapMarker::YouBefore) continue;
+        const V3 c = toCam(V3{m.x, -m.y, m.z});
+        if (c.z < nearZ * 2 || c.z > (m.kind == MapMarker::Npc ? fog : fog * 1.2f)) continue;
+        const int rank = m.kind == MapMarker::You ? 0 : m.kind == MapMarker::Exit ? 1 : m.kind == MapMarker::Named ? 2 : 3;
+        // Walking among solid walls, what's behind a wall stays out of sight.
+        if (walk_ && solid_ && wall_ > 0 && m.kind != MapMarker::You && hidden(eye_, V3{m.x, -m.y, m.z + 4})) continue;
+        pins.push_back({&m, c, rank});
+    }
+    std::sort(pins.begin(), pins.end(), [](const Pin& a, const Pin& b) { return a.rank != b.rank ? a.rank < b.rank : a.c.z < b.c.z; });
+    std::vector<QRectF> taken;
+    for (const Pin& pin : pins) {
+        const MapMarker& m = *pin.m;
+        const QPointF s = toScreen(pin.c) / dpr;
+        if (!rect().contains(s.toPoint())) continue;
+        const QColor col = depthShade(m.kind == MapMarker::You    ? QColor(255, 210, 90)
+                                      : m.kind == MapMarker::Exit ? base
+                                                                  : QColor(240, 120, 120),
+                                      bucketOf(pin.c.z), kBuckets);
+        if (m.kind == MapMarker::Npc) {  // common mobs: a dot, no words
+            p.fillRect(QRectF(s.x() - 1.5, s.y() - 1.5, 3, 3), col);
+            continue;
+        }
+        const QString text = (m.kind == MapMarker::Exit ? QStringLiteral("> ") : m.kind == MapMarker::Named ? QStringLiteral("! ") : QStringLiteral("* ")) +
+                             m.text.toUpper();
+        const QRectF r(s.x() - fm.horizontalAdvance(text) / 2, s.y() - 16 - fm.height(), fm.horizontalAdvance(text), fm.height());
+        const bool fits = std::none_of(taken.begin(), taken.end(), [&](const QRectF& o) { return o.intersects(r.adjusted(-3, -1, 3, 1)); });
+        p.setPen(col);
+        if (!fits) {  // crowded: just the spot
+            p.drawEllipse(s, 2, 2);
+            continue;
+        }
+        taken.push_back(r);
+        p.drawLine(s, s + QPointF(0, -14));
+        p.fillRect(r.adjusted(-3, 0, 3, 0), QColor(bg.red(), bg.green(), bg.blue(), 215));  // lines stay out of the letters
+        p.drawText(r, Qt::AlignCenter, text);
+        if (m.kind == MapMarker::Exit && m.zone >= 0) hits_.push_back({r.adjusted(-4, -4, 4, 18), m.zone, {}});
+        else if (!m.url.isEmpty()) hits_.push_back({r.adjusted(-4, -4, 4, 18), -1, m.url});
+    }
+
+    // Readout.
+    p.setPen(base);
+    const V3 at = cam.pos;
+    float heading = 90 - yaw_ * 180 / kPi;  // compass: 0 = north
+    heading = std::fmod(std::fmod(heading, 360.0f) + 360.0f, 360.0f);
+    static const char* kDirs[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    const char* dir = kDirs[static_cast<int>((heading + 22.5f) / 45) % 8];
+    p.drawText(QPointF(14, 14 + fm.ascent()), title_.toUpper());
+    const QString read = QStringLiteral("LOC %1, %2, %3   FACING %4")
+                             .arg(at.y, 0, 'f', 0)
+                             .arg(-at.x, 0, 'f', 0)
+                             .arg(at.z, 0, 'f', 0)
+                             .arg(QString::fromLatin1(dir));
+    p.drawText(QPointF(14, height() - 14), read);
+    const QString help = walk_ ? tr("W A S D MOVE  ·  DRAG OR ARROWS TURN  ·  Q E UP DOWN  ·  SHIFT RUN  ·  ESC LEAVE")
+                               : tr("DRAG TURN  ·  RIGHT-DRAG MOVE  ·  WHEEL ZOOM  ·  DOUBLE-CLICK WALK");
+    p.setPen(depthShade(base, 2, kBuckets));
+    p.drawText(QPointF(width() - 14 - fm.horizontalAdvance(help), 14 + fm.ascent()), help);
+    if (walk_ && minimap_) paintMinimap(p, base);
+}
+
+// Walking: a north-up inset of what's around you on your floor, with your heading.
+void WireView::paintMinimap(QPainter& p, const QColor& base) const {
+    const qreal side = std::min(200.0, std::min(width(), height()) * 0.28);
+    const QRectF box(width() - side - 14, height() - side - 34, side, side);
+    const float range = 320;  // map units from the centre to the edge
+    const qreal k = side / 2 / range;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.fillRect(box, screenColour());
+    p.setPen(QPen(depthShade(base, 3, 6), 1));
+    p.drawRect(box);
+    p.setClipRect(box.adjusted(1, 1, -1, -1));
+    const QPointF c = box.center();
+    const float feet = eye_.z - kEye;
+    QVector<QLineF> near, far;
+    QSet<const Seg*> done;
+    nearby(eye_.x, eye_.y, range * 1.42f, [&](const Seg& s) {
+        if (done.contains(&s)) return;
+        done.insert(&s);
+        const QLineF l(c + QPointF((s.a.x - eye_.x) * k, -(s.a.y - eye_.y) * k), c + QPointF((s.b.x - eye_.x) * k, -(s.b.y - eye_.y) * k));
+        (std::abs((s.a.z + s.b.z) / 2 - feet) < 25 ? near : far).append(l);
+    });
+    p.setPen(QPen(depthShade(base, 4, 6), 1));
+    p.drawLines(far);
+    p.setPen(QPen(base, 1));
+    p.drawLines(near);
+    // You: an arrow along your heading (east is +x, north is up on screen).
+    const QPointF f(std::cos(yaw_), -std::sin(yaw_)), r(-f.y(), f.x());
+    QPolygonF arrow{c + f * 9, c - f * 5 + r * 5, c - f * 2, c - f * 5 - r * 5};
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(255, 210, 90));
+    p.drawPolygon(arrow);
+    p.setClipping(false);
+    p.setPen(depthShade(base, 2, 6));
+    p.drawText(QPointF(box.left() + 4, box.top() - 4), QStringLiteral("N ^"));
+    p.restore();
+}
+
+void WireView::tick() {
+    const float dt = std::min(0.05f, static_cast<float>(clock_.restart()) / 1000.0f);
+    bool moved = false;
+    if (fly_.active) {
+        fly_.t = std::min(1.0f, fly_.t + dt / 0.9f);
+        const float e = fly_.t < 0.5f ? 2 * fly_.t * fly_.t : 1 - std::pow(-2 * fly_.t + 2, 2.0f) / 2;  // ease in-out
+        auto mix = [&](const V3& a, const V3& b) { return V3{a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, a.z + (b.z - a.z) * e}; };
+        if (walk_) {
+            eye_ = mix(fly_.fromEye, fly_.toEye);
+            yaw_ = fly_.fromYaw + (fly_.toYaw - fly_.fromYaw) * e;
+        } else {
+            target_ = mix(fly_.fromTarget, fly_.toTarget);
+            dist_ = fly_.fromDist + (fly_.toDist - fly_.fromDist) * e;
+        }
+        if (fly_.t >= 1) fly_.active = false;
+        moved = true;
+    }
+    if (!keys_.isEmpty()) {
+        const bool run = QApplication::keyboardModifiers() & Qt::ShiftModifier;
+        const float speed = (walk_ ? 90.0f : dist_ * 0.9f) * (run ? 3.5f : 1.0f) * dt;
+        const float turn = 1.8f * dt;
+        const float fx = std::cos(yaw_), fy = std::sin(yaw_);
+        const float rx = fy, ry = -fx;
+        V3 move{0, 0, 0};
+        auto k = [&](int key) { return keys_.contains(key); };
+        if (k(Qt::Key_W)) move = {move.x + fx, move.y + fy, move.z};
+        if (k(Qt::Key_S)) move = {move.x - fx, move.y - fy, move.z};
+        if (k(Qt::Key_D)) move = {move.x + rx, move.y + ry, move.z};
+        if (k(Qt::Key_A)) move = {move.x - rx, move.y - ry, move.z};
+        if (k(Qt::Key_Q) || k(Qt::Key_Space)) move.z += 1;
+        if (k(Qt::Key_E) || k(Qt::Key_C)) move.z -= 1;
+        if (k(Qt::Key_Left)) yaw_ += turn;
+        if (k(Qt::Key_Right)) yaw_ -= turn;
+        if (k(Qt::Key_Up)) pitch_ = std::min(1.5f, pitch_ + turn * 0.6f);
+        if (k(Qt::Key_Down)) pitch_ = std::max(-1.5f, pitch_ - turn * 0.6f);
+        if (walk_) {
+            const V3 want{eye_.x + move.x * speed, eye_.y + move.y * speed, eye_.z + move.z * speed};
+            if (!collide_ || !blocked(eye_, want)) {
+                eye_ = want;
+            } else {  // slide along the wall: try each axis on its own
+                const V3 xs{want.x, eye_.y, want.z}, ys{eye_.x, want.y, want.z};
+                if (!blocked(eye_, xs)) eye_ = xs;
+                else if (!blocked(eye_, ys)) eye_ = ys;
+                else eye_.z = want.z;
+            }
+        } else {
+            target_ = {target_.x + move.x * speed, target_.y + move.y * speed, target_.z + move.z * speed};
+        }
+        moved = true;
+    }
+    // Walking: feet on the floor - follow ramps and stairs, fall off ledges (even with no key held).
+    if (walk_ && collide_) {
+        const bool climbing = keys_.contains(Qt::Key_Q) || keys_.contains(Qt::Key_Space) || keys_.contains(Qt::Key_E) ||
+                              keys_.contains(Qt::Key_C);
+        fallen_ = false;
+        if (!climbing) {
+            const float before = eye_.z, feet = eye_.z - kEye;
+            float h = 0;
+            if (floors_ && floor_.heightAt(eye_.x, eye_.y, feet, 14, 8, &h)) {
+                eye_.z += (h + kEye - eye_.z) * std::min(1.0f, dt * 12);
+            } else if (floors_ && floor_.heightAt(eye_.x, eye_.y, feet, 600, 8, &h)) {
+                eye_.z -= std::min(feet - h, 260.0f * dt);  // walked off a ledge: fall
+                fallen_ = true;
+            } else if (!keys_.isEmpty()) {
+                bool found = false;
+                const float floor = floorUnder(eye_, &found);
+                if (found) eye_.z += (floor + kEye - eye_.z) * std::min(1.0f, dt * 10);
+            }
+            if (std::abs(eye_.z - before) > 0.01f) moved = true;
+        }
+    }
+    if (autoOrbit_ && !walk_ && button_ == Qt::NoButton && keys_.isEmpty() && isVisible()) {
+        yaw_ += 0.12f * dt;
+        moved = true;
+    }
+    if (moved) update();
+    if (keys_.isEmpty() && !fly_.active && !fallen_) {
+        if (autoOrbit_ && !walk_ && isVisible()) timer_.setInterval(40);  // back to the gentle idle pace
+        else timer_.stop();
+    }
+}
+
+void WireView::keyPressEvent(QKeyEvent* e) {
+    if (e->key() == Qt::Key_Escape && walk_) {
+        setWalking(false);
+        return;
+    }
+    static const QSet<int> kMove = {Qt::Key_W,  Qt::Key_A,     Qt::Key_S, Qt::Key_D,    Qt::Key_Q,     Qt::Key_E,
+                                    Qt::Key_Space, Qt::Key_C, Qt::Key_Left, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down};
+    if (!kMove.contains(e->key())) {
+        QWidget::keyPressEvent(e);
+        return;
+    }
+    if (e->isAutoRepeat()) return;
+    keys_.insert(e->key());
+    fly_.active = false;
+    wake();
+}
+
+void WireView::keyReleaseEvent(QKeyEvent* e) {
+    if (e->isAutoRepeat()) return;
+    keys_.remove(e->key());
+}
+
+void WireView::focusOutEvent(QFocusEvent*) {
+    keys_.clear();  // a key released while another window had focus would otherwise stick
+}
+
+void WireView::wheelEvent(QWheelEvent* e) {
+    const float steps = static_cast<float>(e->angleDelta().y()) / 120.0f;
+    fly_.active = false;
+    if (walk_) {
+        const Cam c = camera();
+        const float d = steps * 40;
+        eye_ = {eye_.x + c.fwd.x * d, eye_.y + c.fwd.y * d, eye_.z + c.fwd.z * d};
+    } else {
+        dist_ = std::clamp(dist_ * std::pow(0.85f, steps), 20.0f, 60000.0f);
+    }
+    update();
+}
+
+void WireView::mousePressEvent(QMouseEvent* e) {
+    setFocus();
+    last_ = e->pos();
+    button_ = e->button();
+    fly_.active = false;
+    if (e->button() == Qt::LeftButton)
+        for (const Hit& h : hits_)
+            if (h.rect.contains(e->position())) {
+                if (h.zone >= 0) emit exitActivated(h.zone);
+                else emit urlActivated(h.url);
+                button_ = Qt::NoButton;
+                return;
+            }
+}
+
+void WireView::mouseMoveEvent(QMouseEvent* e) {
+    bool overPin = false;
+    for (const Hit& h : hits_) overPin |= h.rect.contains(e->position());
+    setCursor(overPin ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    if (button_ == Qt::NoButton) return;
+    const QPoint d = e->pos() - last_;
+    last_ = e->pos();
+    if (button_ == Qt::LeftButton) {
+        yaw_ -= static_cast<float>(d.x()) * 0.007f;
+        pitch_ = std::clamp(pitch_ - static_cast<float>(d.y()) * 0.007f, -1.55f, 1.55f);
+    } else if (!walk_) {
+        const Cam c = camera();
+        const float k = dist_ * 0.0016f;
+        // Slide across the ground: right, and forward flattened onto it.
+        float fx = c.fwd.x, fy = c.fwd.y;
+        const float fl = std::sqrt(fx * fx + fy * fy);
+        if (fl > 1e-4f) fx /= fl, fy /= fl;
+        target_.x += (-c.right.x * static_cast<float>(d.x()) + fx * static_cast<float>(d.y())) * k;
+        target_.y += (-c.right.y * static_cast<float>(d.x()) + fy * static_cast<float>(d.y())) * k;
+    }
+    update();
+}
+
+void WireView::mouseReleaseEvent(QMouseEvent*) {
+    button_ = Qt::NoButton;
+    wake();  // slow orbit picks up again
+}
+
+void WireView::mouseDoubleClickEvent(QMouseEvent*) { setWalking(!walk_); }
+
+}  // namespace eqb::ui

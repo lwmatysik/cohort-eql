@@ -1,0 +1,89 @@
+#pragma once
+#include <QMainWindow>
+#include <QTimer>
+
+#include <vector>
+
+#include "core/Engine.h"
+#include "core/Store.h"
+
+class QAction;
+class QLabel;
+class QTabWidget;
+
+namespace eqb::ui {
+
+class AlertCenter;
+class AlertOverlay;
+class BuffsOverlay;
+class CombatPanel;
+class Gear;
+class TriggersPage;
+class CrawlOverlay;
+class CrawlPage;
+class CrawlTracker;
+class MapsPage;
+class LootPage;
+class OverlayWindow;
+class Page;
+class StatusStats;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    MainWindow(Engine& engine, Store& uiDb);
+    ~MainWindow() override;
+
+    // Pick the log to follow at startup: the saved one, else the newest discovered.
+    void chooseInitialLog();
+
+protected:
+    void closeEvent(QCloseEvent* e) override;
+
+private:
+    void buildMenus();
+    void onTimer();
+    void openLog(const std::string& path);
+    void onOpenLog();
+    void onChooseCharacter();
+    void onReimport();
+    void onTimeout();
+    void setOverlayVisible(bool show);
+    void setCrawlOverlayVisible(bool show);
+    void setAlertOverlayVisible(bool show);
+    void setBuffsOverlayVisible(bool show);
+    void screenshotTour(const QString& prefix);  // EQB_SCREENSHOT=/path/prefix: capture each tab, then quit
+
+    Engine& engine_;
+    Store& db_;
+    QTimer timer_;
+    QTabWidget* tabs_ = nullptr;
+    CombatPanel* meter_ = nullptr;
+    LootPage* lootPage_ = nullptr;
+    std::vector<Page*> pages_;  // by tab index; nullptr for the meter tab
+    OverlayWindow* overlay_ = nullptr;
+    QAction* overlayAction_ = nullptr;
+    CrawlTracker* crawl_ = nullptr;
+    CrawlPage* crawlPage_ = nullptr;
+    CrawlOverlay* crawlOverlay_ = nullptr;
+    QAction* crawlAction_ = nullptr;
+    MapsPage* maps_ = nullptr;
+    QLabel* statusMain_ = nullptr;
+    QLabel* statusChar_ = nullptr;
+    QLabel* statusZone_ = nullptr;
+    StatusStats* stats_ = nullptr;
+    Gear* gear_ = nullptr;
+    AlertCenter* alerts_ = nullptr;
+    AlertOverlay* alertOverlay_ = nullptr;
+    QAction* alertsAction_ = nullptr;
+    BuffsOverlay* buffsOverlay_ = nullptr;
+    QAction* buffsAction_ = nullptr;
+    TriggersPage* triggersPage_ = nullptr;
+
+    uint64_t lastVersion_ = 0;
+    uint64_t lastCommits_ = 0;
+    int64_t lastLogId_ = -1;
+    int lastTab_ = -1;
+};
+
+}  // namespace eqb::ui

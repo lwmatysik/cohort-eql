@@ -1,0 +1,118 @@
+#pragma once
+#include <QWidget>
+
+#include <deque>
+#include <functional>
+#include <vector>
+
+#include "core/Engine.h"
+#include "core/Store.h"
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QStackedWidget;
+class QTableView;
+
+namespace eqb::ui {
+
+class FnModel;
+
+// A tab. MainWindow calls updatePage() on the visible tab whenever the engine's state moves;
+// `dbChanged` is true when new rows were committed since the last call.
+class Page : public QWidget {
+public:
+    using QWidget::QWidget;
+    virtual void updatePage(const Snapshot& s, bool dbChanged) = 0;
+};
+
+class ItemView;
+
+class LootPage : public Page {
+public:
+    LootPage(Store& db, QWidget* parent = nullptr);
+    void updatePage(const Snapshot& s, bool dbChanged) override;
+    void showItem(const std::string& lootedName);  // open an item's page
+    void showList();
+
+private:
+    void reload();
+    Store& db_;
+    int64_t logId_ = 0;
+    QStackedWidget* stack_ = nullptr;
+    ItemView* itemView_ = nullptr;
+    QLineEdit* search_ = nullptr;
+    FnModel* model_ = nullptr;
+    std::vector<Store::LootRow> rows_;
+};
+
+class KillsPage : public Page {
+public:
+    KillsPage(Store& db, QWidget* parent = nullptr);
+    void updatePage(const Snapshot& s, bool dbChanged) override;
+
+private:
+    void reload();
+    void showDeath();
+    Store& db_;
+    int64_t logId_ = 0;
+    QLineEdit* search_ = nullptr;
+    FnModel* model_ = nullptr;
+    std::vector<Store::MobRow> rows_;
+    // Your deaths, and what hit you in the seconds before each.
+    QStackedWidget* stack_ = nullptr;
+    FnModel* deathsModel_ = nullptr;
+    QTableView* deathsTable_ = nullptr;
+    FnModel* whoModel_ = nullptr;
+    FnModel* whatModel_ = nullptr;
+    std::vector<Store::DeathRow> deaths_;
+};
+
+class HistoryPage : public Page {
+public:
+    HistoryPage(Store& db, QWidget* parent = nullptr);
+    void updatePage(const Snapshot& s, bool dbChanged) override;
+
+private:
+    Store& db_;
+    int64_t logId_ = 0;
+    FnModel* model_ = nullptr;
+    std::vector<Store::DayRow> rows_;
+};
+
+class FeedPage : public Page {
+public:
+    FeedPage(Engine& engine, QWidget* parent = nullptr);
+    void updatePage(const Snapshot& s, bool dbChanged) override;
+
+private:
+    bool passes(Kind k) const;
+    void rebuild();
+    Engine& engine_;
+    uint64_t lastSeq_ = 0;
+    std::deque<FeedItem> all_;
+    std::vector<const FeedItem*> shown_;
+    QComboBox* filter_ = nullptr;
+    QLineEdit* search_ = nullptr;
+    QLabel* count_ = nullptr;
+    std::string needle_;  // the search text, trimmed (UTF-8)
+    QCheckBox* follow_ = nullptr;
+    QTableView* view_ = nullptr;
+    FnModel* model_ = nullptr;
+};
+
+class UnparsedPage : public Page {
+public:
+    UnparsedPage(Engine& engine, QWidget* parent = nullptr);
+    void updatePage(const Snapshot& s, bool dbChanged) override;
+    std::function<void(const QString& shape)> onMakeTrigger;  // "Make a trigger from this"
+
+private:
+    Engine& engine_;
+    int tick_ = 0;
+    FnModel* model_ = nullptr;
+    std::vector<std::pair<std::string, uint32_t>> rows_;
+};
+
+}  // namespace eqb::ui

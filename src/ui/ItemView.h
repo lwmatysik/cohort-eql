@@ -1,0 +1,50 @@
+#pragma once
+#include <QWidget>
+
+#include <array>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/Store.h"
+
+class QLabel;
+
+namespace eqb::ui {
+
+class BarList;
+class Card;
+class FnModel;
+class MiniBars;
+class StatTile;
+
+// One item: what the wiki knows (stats, what drops it, what it's for) beside what your log
+// shows (how often, from whom, where, how fast, over time).
+class ItemView : public QWidget {
+public:
+    ItemView(Store& db, QWidget* parent = nullptr);
+    void showItem(int64_t logId, const std::string& lootedName);
+    const std::string& item() const { return item_; }
+
+    std::function<void()> onBack;
+
+private:
+    Store& db_;
+    std::string item_;
+
+    QLabel *icon_, *title_, *wikiLink_;
+    Card* card_ = nullptr;
+    QLabel* facts_ = nullptr;
+    std::array<StatTile*, 4> tiles_{};
+    QLabel* uses_ = nullptr;
+    BarList* fromMobs_ = nullptr;
+    FnModel* zonesModel_ = nullptr;
+    std::vector<Store::ItemHistory::Zone> zones_;
+    FnModel* wikiDropsModel_ = nullptr;
+    std::vector<std::pair<std::string, std::string>> wikiDrops_;  // zone, mob
+    Card* wikiDropsCard_ = nullptr;
+    MiniBars* overTime_ = nullptr;
+    QLabel* overTimeRange_ = nullptr;
+};
+
+}  // namespace eqb::ui

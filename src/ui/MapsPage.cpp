@@ -1,0 +1,1000 @@
+#include "ui/MapsPage.h"
+
+#include <QApplication>
+#include <QButtonGroup>
+#include <QScopeGuard>
+#include <QThread>
+#include <QMenu>
+#include <QToolButton>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTreeWidget>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <set>
+#include <cmath>
+
+#include "core/Crawl.h"
+#include "ui/MapAtlas.h"
+#include "ui/MapViews.h"
+#include "ui/Util.h"
+
+namespace eqb::ui {
+
+namespace {
+
+QLabel* heading(const QString& text, QWidget* parent) {
+    auto* l = new QLabel(text.toUpper(), parent);
+    QFont f = l->font();
+    f.setPointSizeF(f.pointSizeF() * 0.82);
+    f.setLetterSpacing(QFont::PercentageSpacing, 108);
+    l->setFont(f);
+    l->setEnabled(false);
+    return l;
+}
+
+QLabel* richLabel(QWidget* parent) {
+    auto* l = new QLabel(parent);
+    l->setWordWrap(true);
+    l->setTextFormat(Qt::RichText);
+    l->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    l->setOpenExternalLinks(false);
+    l->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    return l;
+}
+
+QString kindName(World::Kind k) {
+    switch (k) {
+        case World::Kind::Walk: return QObject::tr("Zone line");
+        case World::Kind::Translocator: return QObject::tr("Translocator");
+        case World::Kind::Port: return QObject::tr("Port");
+    }
+    return {};
+}
+
+QString classesText(const std::vector<std::pair<int, int>>& cls) {
+    QStringList parts;
+    for (auto [c, lvl] : cls) parts << QStringLiteral("%1 %2").arg(U(GameData::className(c))).arg(lvl);
+    return parts.join(", ");
+}
+
+QString row(const QString& k, const QString& v) {
+    return v.isEmpty() ? QString()
+                       : QStringLiteral("<tr><td style='padding-right:12px; color:palette(placeholder-text)'>%1</td><td>%2</td></tr>")
+                             .arg(k, v);
+}
+
+}  // namespace
+
+MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
+    QSettings& cfg = settings();
+
+    // Left: zones.
+    auto* left = new QWidget(this);
+    auto* lv = new QVBoxLayout(left);
+    lv->setContentsMargins(0, 0, 0, 0);
+    search_ = new QLineEdit(left);
+    search_->setPlaceholderText(tr("Find a zone"));
+    search_->setClearButtonEnabled(true);
+    list_ = new QListWidget(left);
+    list_->setUniformItemSizes(true);
+    follow_ = new QCheckBox(tr("Follow my zone"), left);
+    follow_->setChecked(cfg.value("Maps/Follow", true).toBool());
+    lv->addWidget(search_);
+    lv->addWidget(list_, 1);
+    lv->addWidget(follow_);
+
+    // Middle: the map and its controls.
+    auto* mid = new QWidget(this);
+    auto* mv = new QVBoxLayout(mid);
+    mv->setContentsMargins(0, 0, 0, 0);
+    auto* bar = new QHBoxLayout;
+    mode_ = new QButtonGroup(this);
+    auto* flat = new QPushButton(tr("Top-down"), mid);
+    auto* deep = new QPushButton(tr("3D"), mid);
+    auto* globe = new QPushButton(tr("World"), mid);
+    globe->setToolTip(tr("Every zone in Legends and how they connect"));
+    for (auto* b : {flat, deep, globe}) {
+        b->setCheckable(true);
+        b->setFlat(true);
+    }
+    mode_->addButton(flat, 0);
+    mode_->addButton(deep, 1);
+    mode_->addButton(globe, 2);
+    bar->addWidget(flat);
+    bar->addWidget(deep);
+    bar->addWidget(globe);
+    bar->addSpacing(12);
+    for (int i = 0; i < 4; ++i) {
+        layers_[i] = new QCheckBox(i == 0 ? tr("Base") : tr("Layer %1").arg(i), mid);
+        layers_[i]->setChecked(true);
+        bar->addWidget(layers_[i]);
+    }
+    labels_ = new QCheckBox(tr("Labels"), mid);
+    labels_->setChecked(cfg.value("Maps/Labels", true).toBool());
+    bar->addWidget(labels_);
+    mobs_ = new QComboBox(mid);
+    mobs_->addItems({tr("No mobs"), tr("Named mobs"), tr("All NPCs")});
+    mobs_->setToolTip(tr("Spawn points from the wiki's mob pages. Named = on the zone's rare/notable list."));
+    mobs_->setCurrentIndex(cfg.value("Maps/Mobs", 1).toInt());
+    bar->addWidget(mobs_);
+    band_ = new QComboBox(mid);
+    band_->setToolTip(tr("Zones with floors stacked on each other: show one height at a time"));
+    bar->addWidget(band_);
+    phosphor_ = new QComboBox(mid);
+    phosphor_->addItems({tr("Green phosphor"), tr("Amber phosphor"), tr("White phosphor"), tr("Map colours")});
+    phosphor_->setCurrentIndex(cfg.value("Maps/Phosphor", 0).toInt());
+    bar->addWidget(phosphor_);
+    walls_ = new QComboBox(mid);
+    walls_->addItems({tr("Flat lines"), tr("Low walls"), tr("Walls"), tr("Tall walls")});
+    walls_->setToolTip(tr("Raise each map line into a wireframe wall"));
+    walls_->setCurrentIndex(cfg.value("Maps/Walls", 2).toInt());
+    bar->addWidget(walls_);
+    walk_ = new QPushButton(tr("Walk"), mid);
+    walk_->setCheckable(true);
+    walk_->setToolTip(tr("First person: W A S D to move, drag or arrows to look, Esc to stop"));
+    bar->addWidget(walk_);
+    bar->addStretch(1);
+    display_ = new QToolButton(mid);
+    display_->setText(tr("Display"));
+    display_->setPopupMode(QToolButton::InstantPopup);
+    auto* displayMenu = new QMenu(display_);
+    auto* smooth = displayMenu->addAction(tr("Smooth lines"));
+    smooth->setCheckable(true);
+    smooth->setChecked(cfg.value("Maps/Smooth", false).toBool());
+    smooth->setToolTip(tr("Antialiased lines: rounder, but softer"));
+    auto* scan = displayMenu->addAction(tr("Scanlines"));
+    scan->setCheckable(true);
+    scan->setChecked(cfg.value("Maps/Scanlines", false).toBool());
+    displayMenu->addSeparator();
+    auto* solid = displayMenu->addAction(tr("Solid walls"));
+    solid->setCheckable(true);
+    solid->setChecked(cfg.value("Maps/Solid", true).toBool());
+    solid->setToolTip(tr("Walls hide what's behind them"));
+    auto* floors = displayMenu->addAction(tr("Floors"));
+    floors->setCheckable(true);
+    floors->setChecked(cfg.value("Maps/Floors", true).toBool());
+    floors->setToolTip(tr("Floors rebuilt from the walls, with a grid; walking follows them"));
+    auto* ghost = displayMenu->addAction(tr("Walk through walls"));
+    ghost->setCheckable(true);
+    ghost->setChecked(cfg.value("Maps/Ghost", false).toBool());
+    auto* mini = displayMenu->addAction(tr("Minimap while walking"));
+    mini->setCheckable(true);
+    mini->setChecked(cfg.value("Maps/Minimap", true).toBool());
+    auto* orbit = displayMenu->addAction(tr("Slow orbit"));
+    orbit->setCheckable(true);
+    orbit->setChecked(cfg.value("Maps/AutoOrbit", false).toBool());
+    orbit->setToolTip(tr("Turn the 3D view slowly while you're not touching it"));
+    display_->setMenu(displayMenu);
+    bar->addWidget(display_);
+    connect(smooth, &QAction::toggled, this, [this](bool on) {
+        settings().setValue("Maps/Smooth", on);
+        wire_->setSmooth(on);
+        atlas_->setSmooth(on);
+    });
+    connect(scan, &QAction::toggled, this, [this](bool on) {
+        settings().setValue("Maps/Scanlines", on);
+        wire_->setScanlines(on);
+        atlas_->setScanlines(on);
+    });
+    smoothOn_ = smooth->isChecked();
+    scanOn_ = scan->isChecked();
+    fit_ = new QPushButton(tr("Fit"), mid);
+    bar->addWidget(fit_);
+    mv->addLayout(bar);
+    views_ = new QStackedWidget(mid);
+    map2d_ = new MapView2D(views_);
+    wire_ = new WireView(views_);
+    wire_->setSmooth(smoothOn_);
+    wire_->setScanlines(scanOn_);
+    {
+        wire_->setSolid(solid->isChecked());
+        wire_->setFloors(floors->isChecked());
+        connect(floors, &QAction::toggled, this, [this](bool on) {
+            settings().setValue("Maps/Floors", on);
+            wire_->setFloors(on);
+        });
+        wire_->setCollide(!ghost->isChecked());
+        wire_->setMinimap(mini->isChecked());
+        wire_->setAutoOrbit(orbit->isChecked());
+        connect(solid, &QAction::toggled, this, [this](bool on) {
+            settings().setValue("Maps/Solid", on);
+            wire_->setSolid(on);
+        });
+        connect(ghost, &QAction::toggled, this, [this](bool on) {
+            settings().setValue("Maps/Ghost", on);
+            wire_->setCollide(!on);
+        });
+        connect(mini, &QAction::toggled, this, [this](bool on) {
+            settings().setValue("Maps/Minimap", on);
+            wire_->setMinimap(on);
+        });
+        connect(orbit, &QAction::toggled, this, [this](bool on) {
+            settings().setValue("Maps/AutoOrbit", on);
+            wire_->setAutoOrbit(on);
+        });
+    }
+    views_->addWidget(map2d_);
+    views_->addWidget(wire_);
+    atlas_ = new AtlasView(views_);
+    atlas_->setSmooth(smoothOn_);
+    atlas_->setScanlines(scanOn_);
+    views_->addWidget(atlas_);
+    mv->addWidget(views_, 1);
+    hover_ = new QLabel(mid);
+    hover_->setEnabled(false);
+    status_ = new QLabel(mid);
+    status_->setEnabled(false);
+    status_->setWordWrap(true);
+    auto* foot = new QHBoxLayout;
+    foot->addWidget(hover_, 1);
+    foot->addWidget(status_);
+    mv->addLayout(foot);
+
+    // Right: what's known about the zone.
+    auto* side = new QWidget(this);
+    auto* sv = new QVBoxLayout(side);
+    sv->setContentsMargins(8, 0, 4, 0);
+    title_ = new QLabel(side);
+    QFont tf = title_->font();
+    tf.setBold(true);
+    tf.setPointSizeF(tf.pointSizeF() * 1.3);
+    title_->setFont(tf);
+    title_->setWordWrap(true);
+    info_ = richLabel(side);
+    links_ = new QTreeWidget(side);
+    links_->setColumnCount(4);
+    links_->setHeaderLabels({tr("Zone"), tr("How"), tr("Game"), tr("Wiki")});
+    links_->headerItem()->setToolTip(2, tr("Marked as an exit on the game map of this zone"));
+    links_->headerItem()->setToolTip(3, tr("Listed as adjacent on the wiki"));
+    links_->setRootIsDecorated(false);
+    links_->setUniformRowHeights(true);
+    links_->header()->setStretchLastSection(false);
+    links_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    links_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+    links_->header()->resizeSection(1, 120);
+    for (int c = 2; c < 4; ++c) links_->header()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    links_->setTextElideMode(Qt::ElideRight);
+    links_->setMinimumHeight(140);
+    named_ = new QListWidget(side);
+    named_->setToolTip(tr("Click to fly there; double-click for the wiki page"));
+    named_->setMaximumHeight(160);
+    ports_ = richLabel(side);
+    route_ = richLabel(side);
+    routePorts_ = new QCheckBox(tr("Druid or wizard ports"), side);
+    routeTransloc_ = new QCheckBox(tr("Translocators"), side);
+    routeTransloc_->setChecked(true);
+    routePorts_->setChecked(cfg.value("Maps/RoutePorts", false).toBool());
+    auto* credit = new QLabel(side);
+    credit->setWordWrap(true);
+    credit->setEnabled(false);
+    credit->setText(tr("Maps and exits from your own game folder. Zone facts and mob spawn points from the EverQuest Legends Wiki; dungeon "
+                       "levels and ZEM from EQL Source (eqlsource.com)."));
+    QFont small = credit->font();
+    small.setPointSizeF(small.pointSizeF() * 0.85);
+    credit->setFont(small);
+
+    sv->addWidget(title_);
+    sv->addWidget(info_);
+    sv->addWidget(heading(tr("Connections"), side));
+    sv->addWidget(links_, 1);
+    sv->addWidget(heading(tr("Named here"), side));
+    sv->addWidget(named_);
+    sv->addWidget(heading(tr("Ports here"), side));
+    sv->addWidget(ports_);
+    sv->addWidget(heading(tr("Route from where you are"), side));
+    auto* opts = new QHBoxLayout;
+    opts->addWidget(routeTransloc_);
+    opts->addWidget(routePorts_);
+    opts->addStretch(1);
+    sv->addLayout(opts);
+    sv->addWidget(route_);
+    sv->addStretch(0);
+    sv->addWidget(credit);
+    auto* sideScroll = new QScrollArea(this);
+    sideScroll->setWidget(side);
+    sideScroll->setWidgetResizable(true);
+    sideScroll->setFrameShape(QFrame::NoFrame);
+    sideScroll->setMinimumWidth(330);
+
+    auto* split = new QSplitter(this);
+    split->addWidget(left);
+    split->addWidget(mid);
+    split->addWidget(sideScroll);
+    split->setStretchFactor(1, 1);
+    split->setChildrenCollapsible(false);
+    split->setSizes({200, 800, 380});
+    if (cfg.contains("Maps/Split")) split->restoreState(cfg.value("Maps/Split").toByteArray());
+    connect(split, &QSplitter::splitterMoved, this, [split] { settings().setValue("Maps/Split", split->saveState()); });
+    auto* root = new QHBoxLayout(this);
+    root->setContentsMargins(6, 6, 6, 6);
+    root->addWidget(split);
+
+    // Behaviour.
+    const int mode = std::clamp(cfg.value("Maps/Mode", 0).toInt(), 0, 2);
+    mode_->button(mode)->setChecked(true);
+    views_->setCurrentIndex(mode);
+    auto syncModeControls = [this] {
+        const int m = views_->currentIndex();
+        const bool flatMap = m == 0, three = m == 1, world = m == 2;
+        phosphor_->setVisible(three || world);
+        display_->setVisible(three || world);
+        walls_->setVisible(three);
+        walk_->setVisible(three);
+        labels_->setVisible(flatMap);
+        mobs_->setVisible(!world);
+        band_->setVisible(!world && !bands_.empty());
+        for (auto* l : layers_) l->setVisible(!world);
+    };
+    syncModeControls();
+    connect(mode_, &QButtonGroup::idClicked, this, [this, syncModeControls](int id) {
+        views_->setCurrentIndex(id);
+        settings().setValue("Maps/Mode", id);
+        syncModeControls();
+        if (id == 1) wire_->setFocus();
+    });
+    connect(search_, &QLineEdit::textChanged, this, [this] { fillList(); });
+    connect(list_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* it) {
+        if (!it) return;
+        const int z = it->data(Qt::UserRole).toInt();
+        if (z >= 0 && z != zone_) loadZone(z, true);
+    });
+    for (auto* l : layers_) connect(l, &QCheckBox::toggled, this, [this] { pushContent(false); });
+    connect(labels_, &QCheckBox::toggled, this, [this](bool on) {
+        settings().setValue("Maps/Labels", on);
+        pushContent(false);
+    });
+    connect(band_, &QComboBox::currentIndexChanged, this, [this] { pushContent(false); });
+    connect(mobs_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        settings().setValue("Maps/Mobs", i);
+        pushContent(false);
+    });
+    connect(phosphor_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        settings().setValue("Maps/Phosphor", i);
+        wire_->setPhosphor(static_cast<WireView::Phosphor>(i));
+        atlas_->setPhosphor(static_cast<Phosphor>(i));
+    });
+    wire_->setPhosphor(static_cast<WireView::Phosphor>(phosphor_->currentIndex()));
+    atlas_->setPhosphor(static_cast<Phosphor>(phosphor_->currentIndex()));
+    connect(atlas_, &AtlasView::zoneSelected, this, &MapsPage::showZone);
+    connect(atlas_, &AtlasView::zoneOpened, this, [this](int z) {
+        mode_->button(1)->click();
+        showZone(z);
+    });
+    auto applyWalls = [this](int i) {
+        static const float kHeights[] = {0, 8, 18, 32};
+        wire_->setWallHeight(kHeights[std::clamp(i, 0, 3)]);
+    };
+    applyWalls(walls_->currentIndex());
+    connect(walls_, &QComboBox::currentIndexChanged, this, [applyWalls](int i) {
+        settings().setValue("Maps/Walls", i);
+        applyWalls(i);
+    });
+    connect(walk_, &QPushButton::toggled, wire_, &WireView::setWalking);
+    connect(wire_, &WireView::walkingChanged, walk_, [this](bool on) {
+        QSignalBlocker b(walk_);
+        walk_->setChecked(on);
+    });
+    connect(fit_, &QPushButton::clicked, this, [this] {
+        map2d_->fit();
+        wire_->resetView();
+        atlas_->resetView();
+    });
+    connect(follow_, &QCheckBox::toggled, this, [this](bool on) {
+        settings().setValue("Maps/Follow", on);
+        if (on && current_ >= 0) showZone(current_);
+    });
+    connect(map2d_, &MapView2D::exitActivated, this, &MapsPage::showZone);
+    connect(map2d_, &MapView2D::urlActivated, this, [](const QString& u) { QDesktopServices::openUrl(QUrl(u)); });
+    connect(wire_, &WireView::urlActivated, this, [](const QString& u) { QDesktopServices::openUrl(QUrl(u)); });
+    connect(wire_, &WireView::exitActivated, this, &MapsPage::showZone);
+    connect(map2d_, &MapView2D::hoverText, hover_, &QLabel::setText);
+    auto onLink = [this](const QString& link) {
+        if (link.startsWith("zone:")) showZone(link.mid(5).toInt());
+        else QDesktopServices::openUrl(QUrl(link));
+    };
+    for (QLabel* l : {info_, route_, ports_}) connect(l, &QLabel::linkActivated, this, onLink);
+    connect(links_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* it) {
+        if (it->data(1, Qt::UserRole).isValid())
+            flyTo(it->data(1, Qt::UserRole).toFloat(), it->data(2, Qt::UserRole).toFloat(), it->data(3, Qt::UserRole).toFloat());
+    });
+    connect(named_, &QListWidget::itemClicked, this, [this](QListWidgetItem* it) {
+        flyTo(it->data(Qt::UserRole + 1).toFloat(), it->data(Qt::UserRole + 2).toFloat(), it->data(Qt::UserRole + 3).toFloat());
+    });
+    connect(named_, &QListWidget::itemDoubleClicked, this,
+            [](QListWidgetItem* it) { QDesktopServices::openUrl(QUrl(it->data(Qt::UserRole).toString())); });
+    connect(links_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* it) {
+        const int z = it->data(0, Qt::UserRole).toInt();
+        if (z >= 0) showZone(z);
+    });
+    connect(routePorts_, &QCheckBox::toggled, this, [this](bool on) {
+        settings().setValue("Maps/RoutePorts", on);
+        fillRoute();
+    });
+    connect(routeTransloc_, &QCheckBox::toggled, this, [this] { fillRoute(); });
+}
+
+void MapsPage::ensureWorld(const std::string& logPath) {
+    const std::string install = GameData::installFor(logPath);
+    if (built_ && install == install_) return;
+    built_ = true;
+    install_ = install;
+    std::map<std::string, std::vector<GameData::Exit>> exits;
+    std::vector<GameData::Port> ports;
+    if (!install.empty() && game_.open(install)) {
+        exits = game_.scanExits();  // ~15 ms
+        ports = game_.ports();      // ~20 ms
+    }
+    world_.build(knowledge(), game_.isOpen() ? &game_ : nullptr, exits, ports);
+    zoneInfo_.clear();
+    for (auto& z : knowledge().zones()) zoneInfo_.emplace(z.id, z);
+    notes_ = knowledge().zoneNotes();
+    buildAtlas();
+    const auto& st = world_.stats();
+    status_->setText(game_.isOpen()
+                         ? tr("%1 maps · zone lines: %2 on both, %3 game map only, %4 wiki only")
+                               .arg(game_.mapNames().size())
+                               .arg(st.walkBoth)
+                               .arg(st.walkGameOnly)
+                               .arg(st.walkWikiOnly)
+                         : tr("Game folder not found next to the log, so there are no maps"));
+    status_->setToolTip(tr("Each connection is checked against two sources: the exits marked on the game's own map "
+                           "files, and the wiki's adjacent-zone lists."));
+    fillList();
+}
+
+MapsPage::~MapsPage() {
+    stopTiles_ = true;
+    if (tiles_.joinable()) tiles_.join();
+}
+
+// The atlas: Legends zones that have a map (not Kunark or Velious yet), joined by zone lines and
+// translocators, laid out from the zone-line graph alone so each continent clusters together.
+void MapsPage::buildAtlas() {
+    std::vector<AtlasZone> zones;
+    std::vector<int> indexOf(world_.zones().size(), -1);
+    for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
+        const auto& wz = world_.zones()[static_cast<size_t>(z)];
+        if (wz.mapName.empty() || wz.future() || !wz.knowledgeId) continue;
+        indexOf[static_cast<size_t>(z)] = static_cast<int>(zones.size());
+        AtlasZone a;
+        a.zone = z;
+        a.name = U(wz.name);
+        zones.push_back(std::move(a));
+    }
+    std::vector<AtlasLink> links;
+    std::vector<std::pair<int, int>> walks;
+    std::set<std::pair<int, int>> seen;
+    for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
+        const int a = indexOf[static_cast<size_t>(z)];
+        if (a < 0) continue;
+        for (const auto& e : world_.edges(z)) {
+            if (e.to < 0 || e.kind == World::Kind::Port) continue;
+            const int b = indexOf[static_cast<size_t>(e.to)];
+            if (b < 0 || a == b) continue;
+            const bool transloc = e.kind == World::Kind::Translocator;
+            if (!seen.insert({std::min(a, b) * 2 + transloc, std::max(a, b)}).second) continue;
+            links.push_back({a, b, transloc});
+            if (!transloc) walks.push_back({a, b});
+        }
+    }
+    const auto pos = atlasLayout(static_cast<int>(zones.size()), walks);
+    for (size_t i = 0; i < zones.size(); ++i) zones[i].pos = pos[i];
+    std::vector<std::pair<int, std::string>> jobs;
+    for (size_t i = 0; i < zones.size(); ++i)
+        jobs.push_back({static_cast<int>(i), world_.zones()[static_cast<size_t>(zones[i].zone)].mapName});
+    atlas_->setWorld(std::move(zones), std::move(links));
+    pushVisits();
+
+    // Miniatures: each map's longest lines, squeezed into a unit square, loaded off the UI thread.
+    stopTiles_ = true;
+    if (tiles_.joinable()) tiles_.join();
+    stopTiles_ = false;
+    if (!game_.isOpen()) return;
+    tiles_ = std::thread([this, game = game_, jobs = std::move(jobs)] {
+        for (const auto& [index, name] : jobs) {
+            if (stopTiles_) return;
+            auto m = game.loadMap(name);
+            if (!m) continue;
+            std::vector<GameData::Line> all = m->lines[0];
+            if (all.size() < 50)
+                for (int l = 1; l < 4; ++l) all.insert(all.end(), m->lines[static_cast<size_t>(l)].begin(), m->lines[static_cast<size_t>(l)].end());
+            auto len = [](const GameData::Line& l) { return std::hypot(l.x2 - l.x1, l.y2 - l.y1); };
+            if (all.size() > 500) {
+                std::nth_element(all.begin(), all.begin() + 500, all.end(),
+                                 [&](const GameData::Line& a, const GameData::Line& b) { return len(a) > len(b); });
+                all.resize(500);
+            }
+            const float cx = (m->minX + m->maxX) / 2, cy = (m->minY + m->maxY) / 2;
+            const float span = std::max({m->maxX - m->minX, m->maxY - m->minY, 1.0f});
+            std::vector<QLineF> tile;
+            tile.reserve(all.size());
+            for (const auto& l : all)
+                tile.emplace_back((l.x1 - cx) / span, (l.y1 - cy) / span, (l.x2 - cx) / span, (l.y2 - cy) / span);
+            QMetaObject::invokeMethod(atlas_, [this, index, tile = std::move(tile)]() mutable { atlas_->setTile(index, std::move(tile)); },
+                                      Qt::QueuedConnection);
+        }
+    });
+}
+
+void MapsPage::pushVisits() {
+    std::vector<int> byZone(world_.zones().size(), 0);
+    for (const auto& v : visits_)
+        if (const int z = world_.find(v.zone); z >= 0) byZone[static_cast<size_t>(z)] += static_cast<int>(v.visits);
+    std::vector<int> byIndex;
+    for (int i = 0; i < atlas_->count(); ++i) byIndex.push_back(byZone[static_cast<size_t>(atlas_->zoneAt(i))]);
+    atlas_->setVisits(byIndex);
+}
+
+void MapsPage::fillList() {
+    QSignalBlocker block(list_);
+    list_->clear();
+    const QString q = search_->text().trimmed();
+    std::vector<int> wiki, other;
+    for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
+        const auto& zone = world_.zones()[static_cast<size_t>(z)];
+        if (!q.isEmpty() && !U(zone.name).contains(q, Qt::CaseInsensitive) && !U(zone.shortName).contains(q, Qt::CaseInsensitive))
+            continue;
+        (zone.knowledgeId ? wiki : other).push_back(z);
+    }
+    auto byName = [this](int a, int b) {
+        return QString::compare(U(world_.zones()[static_cast<size_t>(a)].name), U(world_.zones()[static_cast<size_t>(b)].name),
+                                Qt::CaseInsensitive) < 0;
+    };
+    std::sort(wiki.begin(), wiki.end(), byName);
+    std::sort(other.begin(), other.end(), byName);
+    const QColor dim = palette().color(QPalette::PlaceholderText);
+    auto add = [&](int z) {
+        const auto& zone = world_.zones()[static_cast<size_t>(z)];
+        auto* it = new QListWidgetItem((z == current_ ? QStringLiteral("● ") : QString()) + U(zone.name), list_);
+        it->setData(Qt::UserRole, z);
+        if (zone.mapName.empty()) {
+            it->setForeground(dim);
+            it->setToolTip(tr("No map file for this zone in your game folder"));
+        } else if (zone.future()) {
+            it->setForeground(dim);
+            it->setToolTip(tr("%1 era: not open in Legends yet, so routes go around it").arg(U(zone.era)));
+        }
+        if (z == current_) {
+            QFont f = it->font();
+            f.setBold(true);
+            it->setFont(f);
+        }
+        if (z == zone_) list_->setCurrentItem(it);
+    };
+    for (int z : wiki) add(z);
+    if (!other.empty()) {
+        auto* sep = new QListWidgetItem(tr("Other maps in your game folder"), list_);
+        sep->setFlags(Qt::NoItemFlags);
+        sep->setData(Qt::UserRole, -1);
+        QFont f = sep->font();
+        f.setPointSizeF(f.pointSizeF() * 0.85);
+        sep->setFont(f);
+        for (int z : other) add(z);
+    }
+}
+
+const Knowledge::Zone* MapsPage::infoFor(int zone) const {
+    if (zone < 0 || zone >= static_cast<int>(world_.zones().size())) return nullptr;
+    auto it = zoneInfo_.find(world_.zones()[static_cast<size_t>(zone)].knowledgeId);
+    return it == zoneInfo_.end() ? nullptr : &it->second;
+}
+
+std::vector<MapMarker> MapsPage::markersFor(int zone) const {
+    std::vector<MapMarker> out;
+    for (const World::Edge& e : world_.edges(zone))
+        for (const auto& ex : e.exits) {
+            QString text = e.to >= 0 ? U(world_.zones()[static_cast<size_t>(e.to)].name) : U(e.target);
+            if (!ex.note.empty()) text += " (" + U(ex.note) + ")";
+            // One dock, several destinations: one pin that names them all.
+            auto same = std::find_if(out.begin(), out.end(), [&](const MapMarker& o) {
+                return std::abs(o.x - ex.x) < 2 && std::abs(o.y - ex.y) < 2 && std::abs(o.z - ex.z) < 2;
+            });
+            if (same != out.end()) {
+                same->text += " / " + text;
+                continue;
+            }
+            MapMarker m;
+            m.kind = MapMarker::Exit;
+            m.x = ex.x, m.y = ex.y, m.z = ex.z;
+            m.text = text;
+            m.zone = e.to;
+            out.push_back(m);
+        }
+    // You: your last reported /loc, if it was in this zone. Bind /loc to a key and it follows you.
+    {
+        Store::LocRow last{0, {}, 0, 0, 0};
+        if (!locs_.empty()) last = locs_.back();
+        if (liveLoc_.ts > last.ts) last = {liveLoc_.ts, liveLoc_.zone, liveLoc_.x, liveLoc_.y, liveLoc_.z};
+        if (last.ts && world_.find(last.zone) == zone) {
+            MapMarker m;
+            m.kind = MapMarker::You;
+            // A /loc of "Y, X, Z" is drawn at (-X, -Y) on the map.
+            m.x = static_cast<float>(-last.x), m.y = static_cast<float>(-last.y), m.z = static_cast<float>(last.z);
+            m.ts = last.ts;
+            m.text = tr("You (/loc %1)").arg(clockTime(last.ts));
+            out.push_back(m);
+        }
+    }
+    // Mobs from the wiki, where this zone's map actually has room for them.
+    if (mobs_->currentIndex() > 0 && map_) {
+        for (const auto& mob : zoneMobs_) {
+            if (mobs_->currentIndex() == 1 && !mob.rare) continue;
+            const auto kill = kills_.find(S(U(mob.name).toLower()));
+            QStringList bits;
+            if (!mob.level.empty()) bits << tr("level %1").arg(U(mob.level));
+            if (!mob.cls.empty()) bits << U(mob.cls);
+            if (!mob.respawn.empty()) bits << tr("respawn %1").arg(U(mob.respawn));
+            if (kill != kills_.end()) bits << tr("you've killed it %n time(s)", nullptr, static_cast<int>(kill->second));
+            for (const auto& sp : mob.spots) {
+                const float x = -sp.x, y = -sp.y;  // /loc order (Y, X) -> map point (-X, -Y)
+                if (!onMap(x, y)) continue;
+                MapMarker m;
+                m.kind = mob.rare ? MapMarker::Named : MapMarker::Npc;
+                m.x = x, m.y = y;
+                m.z = sp.hasZ ? sp.z : floorAt(x, y);
+                m.text = U(mob.name);
+                QStringList d = bits;
+                if (!sp.chance.empty()) d.insert(std::min<qsizetype>(1, d.size()), tr("%1 here").arg(U(sp.chance)));
+                m.detail = d.join("  ·  ");
+                m.url = U(mob.page);
+                out.push_back(std::move(m));
+            }
+        }
+    }
+    // The wiki's succor point, when it names exactly one.
+    if (const Knowledge::Zone* k = infoFor(zone); k && !k->succor.empty()) {
+        static const QRegularExpression re(R"((-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?))");
+        auto it = re.globalMatch(U(k->succor));
+        std::vector<QRegularExpressionMatch> found;
+        while (it.hasNext()) found.push_back(it.next());
+        if (found.size() == 1) {
+            MapMarker m;
+            m.kind = MapMarker::Succor;
+            m.x = -found[0].captured(2).toFloat();
+            m.y = -found[0].captured(1).toFloat();
+            m.text = tr("Succor");
+            // Height unknown: put it on the nearest line's level so the 3D view shows it on the ground.
+            m.z = map_ ? (map_->minZ + map_->maxZ) / 2 : 0;
+            out.push_back(m);
+        }
+    }
+    return out;
+}
+
+bool MapsPage::onMap(float x, float y) const {
+    if (!map_) return false;
+    const float mx = (map_->maxX - map_->minX) * 0.05f + 20, my = (map_->maxY - map_->minY) * 0.05f + 20;
+    return x >= map_->minX - mx && x <= map_->maxX + mx && y >= map_->minY - my && y <= map_->maxY + my;
+}
+
+float MapsPage::floorAt(float x, float y) const {
+    if (!map_) return 0;
+    float best = 1e30f, z = (map_->minZ + map_->maxZ) / 2;
+    for (const auto& layer : map_->lines)
+        for (const auto& l : layer) {
+            const float d1 = (l.x1 - x) * (l.x1 - x) + (l.y1 - y) * (l.y1 - y);
+            const float d2 = (l.x2 - x) * (l.x2 - x) + (l.y2 - y) * (l.y2 - y);
+            if (d1 < best) best = d1, z = l.z1;
+            if (d2 < best) best = d2, z = l.z2;
+        }
+    return z;
+}
+
+void MapsPage::flyTo(float mapX, float mapY, float mapZ) {
+    if (views_->currentIndex() == 1) wire_->flyTo(mapX, mapY, mapZ);
+    else map2d_->centerOn(mapX, mapY);
+}
+
+void MapsPage::showMob(const QString& zone, const QString& mob) {
+    const int z = world_.find(S(zone));
+    if (z < 0) return;
+    showZone(z);
+    const std::string key = crawl::nameKey(S(mob));
+    for (const auto& m : zoneMobs_) {
+        if (crawl::nameKey(m.name) != key) continue;
+        for (const auto& sp : m.spots) {
+            const float x = -sp.x, y = -sp.y;
+            if (!onMap(x, y)) continue;
+            if (!m.rare && mobs_->currentIndex() == 1) mobs_->setCurrentIndex(2);  // make its pin visible
+            flyTo(x, y, sp.hasZ ? sp.z : floorAt(x, y));
+            return;
+        }
+    }
+    hover_->setText(tr("The wiki has no spawn point for %1.").arg(mob));
+}
+
+void MapsPage::fillNamed() {
+    named_->clear();
+    for (const auto& mob : zoneMobs_) {
+        if (!mob.rare) continue;
+        for (const auto& sp : mob.spots) {
+            const float x = -sp.x, y = -sp.y;  // /loc order (Y, X) -> map point (-X, -Y)
+            if (!onMap(x, y)) continue;
+            auto* it = new QListWidgetItem(U(mob.name) + (mob.level.empty() ? QString() : tr("  · %1").arg(U(mob.level))), named_);
+            it->setData(Qt::UserRole, U(mob.page));
+            it->setData(Qt::UserRole + 1, x);
+            it->setData(Qt::UserRole + 2, y);
+            it->setData(Qt::UserRole + 3, sp.hasZ ? sp.z : floorAt(x, y));
+            break;  // one row per mob: its first spot here
+        }
+    }
+    named_->setVisible(named_->count() > 0);
+}
+
+void MapsPage::loadZone(int zone, bool refit) {
+    zone_ = zone;
+    const auto& z = world_.zones()[static_cast<size_t>(zone)];
+    map_.reset();
+    if (!z.mapName.empty())
+        if (auto m = game_.loadMap(z.mapName)) map_ = std::make_shared<const GameData::Map>(std::move(*m));
+    bands_ = map_ ? heightBands(*map_) : std::vector<std::pair<float, float>>{};
+    zoneMobs_ = z.knowledgeId ? knowledge().mobsIn(z.knowledgeId) : std::vector<Knowledge::NamedMob>{};
+    {
+        QSignalBlocker b(band_);
+        band_->clear();
+        band_->addItem(tr("All heights"));
+        for (size_t i = bands_.size(); i-- > 0;)
+            band_->addItem(tr("Level %1  (%2 to %3)").arg(i + 1).arg(bands_[i].first, 0, 'f', 0).arg(bands_[i].second, 0, 'f', 0),
+                           static_cast<int>(i));
+        band_->setVisible(!bands_.empty() && views_->currentIndex() != 2);
+    }
+    for (int i = 0; i < 4; ++i) layers_[i]->setEnabled(map_ && !(map_->lines[static_cast<size_t>(i)].empty() && map_->labels[static_cast<size_t>(i)].empty()));
+    pushContent(refit);
+    fillSide();
+    fillNamed();
+    // Keep the list's selection in step without re-entering loadZone.
+    QSignalBlocker block(list_);
+    for (int i = 0; i < list_->count(); ++i)
+        if (list_->item(i)->data(Qt::UserRole).toInt() == zone) {
+            list_->setCurrentRow(i);
+            list_->scrollToItem(list_->item(i));
+            break;
+        }
+}
+
+void MapsPage::pushContent(bool refit) {
+    if (zone_ < 0) return;
+    MapContent c;
+    c.map = map_;
+    for (int i = 0; i < 4; ++i) c.layers[static_cast<size_t>(i)] = layers_[i]->isChecked();
+    c.labels = labels_->isChecked();
+    if (band_->currentIndex() > 0) {
+        const auto& b = bands_[static_cast<size_t>(band_->currentData().toInt())];
+        c.zMin = b.first - 5;
+        c.zMax = b.second + 5;
+    }
+    c.markers = markersFor(zone_);
+    if (band_->currentIndex() > 0)  // mobs on other floors would float over this one
+        c.markers.erase(std::remove_if(c.markers.begin(), c.markers.end(),
+                                       [&](const MapMarker& m) {
+                                           return (m.kind == MapMarker::Named || m.kind == MapMarker::Npc) &&
+                                                  (m.z < c.zMin - 15 || m.z > c.zMax + 15);
+                                       }),
+                        c.markers.end());
+    map2d_->setContent(c, refit);
+    wire_->setContent(c, refit, U(world_.zones()[static_cast<size_t>(zone_)].name));
+}
+
+void MapsPage::showZone(int zone) {
+    if (zone < 0 || zone >= static_cast<int>(world_.zones().size())) return;
+    if (zone != current_ && follow_->isChecked()) {
+        QSignalBlocker b(follow_);
+        follow_->setChecked(false);  // looking elsewhere: stop jumping back
+        settings().setValue("Maps/Follow", false);
+    }
+    loadZone(zone, true);
+}
+
+void MapsPage::fillSide() {
+    const auto& z = world_.zones()[static_cast<size_t>(zone_)];
+    title_->setText(U(z.name));
+    QString html = "<table cellspacing='0' cellpadding='1'>";
+    const Knowledge::Zone* k = infoFor(zone_);
+    if (k) {
+        html += row(tr("Monsters"), U(k->levels).toHtmlEscaped());
+        html += row(tr("ZEM"), U(k->zem).toHtmlEscaped());
+        html += row(tr("Respawn"), U(k->spawnTimer).toHtmlEscaped());
+        html += row(tr("Min. level"), U(k->minLevel).toHtmlEscaped());
+        html += row(tr("Succor"), U(k->succor).toHtmlEscaped().replace("\n", "<br>"));
+    }
+    // EQL Source's survey, when it has one.
+    for (const auto& n : notes_) {
+        const auto ids = knowledge().zonesFor(n.zoneKey);
+        if (!k || std::find(ids.begin(), ids.end(), k->id) == ids.end()) continue;
+        QString v = U(n.levels).toHtmlEscaped();
+        if (!n.zem.empty()) v += tr(" · ZEM %1").arg(U(n.zem));
+        if (!n.url.empty()) v += QStringLiteral(" · <a href='%1'>%2</a>").arg(U(n.url), tr("survey"));
+        html += row(U(n.source), v);
+    }
+    // Your history here.
+    int64_t visits = 0, last = 0, kills = 0;
+    for (const auto& v : visits_)
+        if (world_.find(v.zone) == zone_) {
+            visits += v.visits;
+            last = std::max(last, v.last);
+            kills += v.kills;
+        }
+    if (visits || kills)
+        html += row(tr("You"), tr("%1 visits, %2 kills · last %3").arg(visits).arg(kills).arg(last ? dateTime(last) : QString("-")));
+    html += row(tr("Map file"), z.mapName.empty() ? tr("none in your game folder") : U(z.mapName));
+    if (k && !k->page.empty()) html += row(tr("Wiki"), QStringLiteral("<a href='%1'>%2</a>").arg(U(k->page), tr("zone page")));
+    html += "</table>";
+    if (k && !k->npcs.empty())
+        html += "<p style='margin-top:6px'><span style='color:palette(placeholder-text)'>" + tr("Notable") + ":</span> " +
+                U(k->npcs).toHtmlEscaped() + "</p>";
+    info_->setText(html);
+
+    // Connections, each with where we know it from.
+    links_->clear();
+    const QString yes = QStringLiteral("✓"), no = QStringLiteral("–");
+    std::vector<const World::Edge*> edges;
+    for (const auto& e : world_.edges(zone_)) edges.push_back(&e);
+    std::sort(edges.begin(), edges.end(), [this](const World::Edge* a, const World::Edge* b) {
+        if ((a->to < 0) != (b->to < 0)) return a->to >= 0;
+        if (a->kind != b->kind) return a->kind < b->kind;
+        const std::string& na = a->to >= 0 ? world_.zones()[static_cast<size_t>(a->to)].name : a->target;
+        const std::string& nb = b->to >= 0 ? world_.zones()[static_cast<size_t>(b->to)].name : b->target;
+        return na < nb;
+    });
+    const QColor dim = palette().color(QPalette::PlaceholderText);
+    for (const World::Edge* e : edges) {
+        auto* it = new QTreeWidgetItem(links_);
+        it->setText(0, e->to >= 0 ? U(world_.zones()[static_cast<size_t>(e->to)].name) : U(e->target));
+        QString how = kindName(e->kind);
+        if (!e->note.empty() && e->kind == World::Kind::Walk) how += " · " + U(e->note);
+        if (e->to < 0) how = tr("Not in Legends");
+        it->setText(1, how);
+        it->setToolTip(0, it->text(0));
+        it->setToolTip(1, how);
+        if (e->kind == World::Kind::Translocator) it->setToolTip(1, tr("Hail %1 at the dock").arg(U(e->note)));
+        it->setText(2, e->kind == World::Kind::Translocator ? QString() : (e->sources & World::FromGame) ? yes : no);
+        it->setText(3, (e->sources & World::FromWiki) ? yes : no);
+        it->setTextAlignment(2, Qt::AlignCenter);
+        it->setTextAlignment(3, Qt::AlignCenter);
+        it->setData(0, Qt::UserRole, e->to);
+        if (!e->exits.empty()) {  // where to fly when the row is clicked
+            it->setData(1, Qt::UserRole, e->exits.front().x);
+            it->setData(2, Qt::UserRole, e->exits.front().y);
+            it->setData(3, Qt::UserRole, e->exits.front().z);
+        }
+        if (e->to < 0)
+            for (int c = 0; c < 4; ++c) it->setForeground(c, dim);
+        if (e->kind == World::Kind::Walk && e->sources == World::FromWiki)
+            it->setToolTip(0, tr("The wiki lists this connection; the game's map of this zone marks no exit to it."));
+        else if (e->kind == World::Kind::Walk && e->sources == World::FromGame)
+            it->setToolTip(0, tr("The game's map marks this exit; the wiki doesn't list it."));
+    }
+
+    // Ports.
+    const auto& ports = world_.portsTo(zone_);
+    if (ports.empty()) {
+        ports_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>").arg(tr("No spell ports here.")));
+    } else {
+        QStringList lines;
+        for (const auto& p : ports)
+            lines << QStringLiteral("%1 <span style='color:palette(placeholder-text)'>· %2%3</span>")
+                         .arg(U(p.spell).toHtmlEscaped(), classesText(p.classes), p.group ? tr(" · group") : QString());
+        ports_->setText(lines.join("<br>") + "<br><span style='color:palette(placeholder-text)'><small>" +
+                        tr("From the spell file in your game folder") + "</small></span>");
+    }
+    fillRoute();
+}
+
+void MapsPage::fillRoute() {
+    if (zone_ < 0) return;
+    std::vector<int> routeZones;
+    auto tellAtlas = qScopeGuard([&] { atlas_->setState(current_, zone_, routeZones); });
+    if (current_ < 0) {
+        route_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>")
+                            .arg(tr("Zone into somewhere and the route from there shows up here.")));
+        return;
+    }
+    if (current_ == zone_) {
+        route_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>").arg(tr("You're here.")));
+        return;
+    }
+    World::RouteOptions opt;
+    opt.ports = routePorts_->isChecked();
+    opt.translocators = routeTransloc_->isChecked();
+    const auto steps = world_.route(current_, zone_, opt);
+    if (steps.empty()) {
+        route_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>")
+                            .arg(tr("No known way from %1.").arg(U(world_.zones()[static_cast<size_t>(current_)].name).toHtmlEscaped())));
+        return;
+    }
+    QString html = "<ol style='margin-left:-20px'>";
+    for (size_t i = 0; i < steps.size(); ++i) {
+        const auto& st = steps[i];
+        routeZones.push_back(st.zone);
+        QString how;
+        if (i > 0 && st.kind == World::Kind::Translocator) how = tr(" · translocator %1").arg(U(st.note).toHtmlEscaped());
+        else if (i > 0 && st.kind == World::Kind::Port) how = tr(" · cast %1").arg(U(st.note).toHtmlEscaped());
+        html += QStringLiteral("<li><a href='zone:%1'>%2</a><span style='color:palette(placeholder-text)'>%3</span></li>")
+                    .arg(st.zone)
+                    .arg(U(world_.zones()[static_cast<size_t>(st.zone)].name).toHtmlEscaped(), how);
+    }
+    html += "</ol>";
+    route_->setText(html + QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>")
+                               .arg(tr("%n zone line(s) to cross", nullptr, static_cast<int>(steps.size()) - 1)));
+}
+
+void MapsPage::updatePage(const Snapshot& s, bool dbChanged) {
+    ensureWorld(s.status.path);
+    bool refresh = false;
+    if (s.status.logId != logId_ || dbChanged) {
+        logId_ = s.status.logId;
+        locs_ = logId_ ? db_.locs(logId_) : std::vector<Store::LocRow>{};
+        visits_ = logId_ ? db_.zoneVisits(logId_) : std::vector<Store::ZoneVisit>{};
+        kills_ = logId_ ? db_.killCounts(logId_) : std::unordered_map<std::string, int64_t>{};
+        pushVisits();
+        refresh = true;
+    }
+    if (s.session.loc.ts != liveLoc_.ts) {
+        liveLoc_ = s.session.loc;
+        refresh = true;
+    }
+    if (s.session.zone != currentName_) {
+        currentName_ = s.session.zone;
+        const int was = current_;
+        current_ = world_.find(currentName_);
+        if (current_ != was) fillList();
+        if (follow_->isChecked() && current_ >= 0) {
+            loadZone(current_, true);
+            return;
+        }
+        refresh = true;
+    }
+    if (zone_ < 0) {
+        const int start = current_ >= 0 ? current_ : world_.find("East Freeport");
+        if (start >= 0) loadZone(start, true);
+        return;
+    }
+    if (refresh) {
+        pushContent(false);
+        fillSide();
+    }
+}
+
+void MapsPage::captureExtras(const QString& prefix) {
+    auto shot = [&](const QString& name) {
+        QApplication::processEvents();
+        window()->grab().save(QStringLiteral("%1-%2.png").arg(prefix, name));
+    };
+    struct Pose { const char* zone; int view; int phosphor; bool walk; const char* name; };
+    const Pose poses[] = {{"Lower Guk", 0, 0, false, "guk-2d"},     {"Lower Guk", 1, 0, false, "guk-3d"},
+                          {"Lower Guk", 1, 0, true, "guk-walk"},    {"East Freeport", 1, 1, false, "efp-3d-amber"},
+                          {"Butcherblock Mountains", 0, 0, false, "bb-2d"}, {"Butcherblock Mountains", 2, 0, false, "world"}};
+    for (const Pose& p : poses) {
+        const int z = world_.find(p.zone);
+        if (z < 0) continue;
+        mode_->button(p.view)->click();
+        phosphor_->setCurrentIndex(p.phosphor);
+        showZone(z);
+        wire_->setWalking(p.walk);
+        if (p.view == 2) {  // let the map miniatures arrive
+            for (int i = 0; i < 40; ++i) {
+                QApplication::processEvents();
+                QThread::msleep(25);
+            }
+        }
+        shot(QString::fromLatin1(p.name));
+        wire_->setWalking(false);
+    }
+    mode_->button(0)->click();
+}
+
+}  // namespace eqb::ui

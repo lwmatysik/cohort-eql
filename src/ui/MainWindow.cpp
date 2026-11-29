@@ -1,0 +1,551 @@
+#include "ui/MainWindow.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDir>
+#include <QFileInfo>
+#include <QFileDialog>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QLabel>
+#include <QPushButton>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QScrollArea>
+#include <QStatusBar>
+#include <QSysInfo>
+#include <QTabWidget>
+
+#include <filesystem>
+#include <memory>
+
+#include "core/LogDiscovery.h"
+#include "core/Knowledge.h"
+#include "core/Paths.h"
+#include "ui/CombatPanel.h"
+#include "ui/OverlayWindow.h"
+#include "ui/Overview.h"
+#include "ui/Pages.h"
+#include "ui/AAPage.h"
+#include "ui/AlertOverlay.h"
+#include "ui/BuffsOverlay.h"
+#include "ui/DocDialog.h"
+#include "ui/Alerts.h"
+#include "ui/FactionsPage.h"
+#include "ui/Gear.h"
+#include "ui/HuntPage.h"
+#include "ui/KitsPage.h"
+#include "ui/TimersPage.h"
+#include "ui/TriggersPage.h"
+#include "ui/AssistantPage.h"
+#include "ui/CrawlOverlay.h"
+#include "ui/CrawlPage.h"
+#include "ui/CrawlTracker.h"
+#include "ui/MapsPage.h"
+#include "ui/Platform.h"
+#include "ui/StatusStats.h"
+#include "ui/Util.h"
+
+namespace eqb::ui {
+
+MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb) {
+    setWindowTitle("EQ Legends Buddy");
+    tabs_ = new QTabWidget(this);
+    tabs_->setDocumentMode(true);
+    auto addPage = [this](Page* p, const QString& title) {
+        pages_.push_back(p);
+        tabs_->addTab(p, title);
+    };
+    auto* overview = new OverviewPage(engine_, db_);
+    connect(overview, &OverviewPage::navigate, this, [this](int tab) { tabs_->setCurrentIndex(tab); });
+    addPage(overview, tr("Overview"));
+    meter_ = new CombatPanel(engine_, db_);
+    pages_.push_back(nullptr);
+    tabs_->addTab(meter_, tr("Combat"));
+    lootPage_ = new LootPage(db_);
+    addPage(lootPage_, tr("Loot"));
+    connect(overview, &OverviewPage::openItem, this, [this](const QString& name) {
+        tabs_->setCurrentWidget(lootPage_);
+        lootPage_->showItem(S(name));
+    });
+    addPage(new KillsPage(db_), tr("Kills"));
+    addPage(new HistoryPage(db_), tr("History"));
+    maps_ = new MapsPage(db_);
+    addPage(maps_, tr("Maps"));
+    crawl_ = new CrawlTracker(db_, this);
+    crawlPage_ = new CrawlPage(*crawl_);
+    addPage(crawlPage_, tr("Crawl"));
+    crawlOverlay_ = new CrawlOverlay(*crawl_);
+    auto showOnMap = [this](const QString& zone, const QString& mob) {
+        tabs_->setCurrentWidget(maps_);
+        maps_->updatePage(engine_.snapshot(), true);
+        maps_->showMob(zone, mob);
+    };
+    connect(crawlPage_, &CrawlPage::showOnMap, this, showOnMap);
+    connect(crawlOverlay_, &CrawlOverlay::showOnMap, this, [this, showOnMap](const QString& zone, const QString& mob) {
+        showNormal();
+        raise();
+        activateWindow();
+        showOnMap(zone, mob);
+    });
+    connect(crawlOverlay_, &CrawlOverlay::hidden, this, [this] { setCrawlOverlayVisible(false); });
+    connect(crawlPage_->overlayButton(), &QPushButton::toggled, this, [this](bool on) { setCrawlOverlayVisible(on); });
+    addPage(new AAPage(db_), tr("AAs"));
+
+    // Gear (kits, what you've looted, the treasure hunt) and alerts follow the log whichever tab is up.
+    gear_ = new Gear(db_, this);
+    alerts_ = new AlertCenter(engine_, *gear_, this);
+    alertOverlay_ = new AlertOverlay(*alerts_);
+    buffsOverlay_ = new BuffsOverlay(*alerts_);
+    connect(buffsOverlay_, &BuffsOverlay::hidden, this, [this] { setBuffsOverlayVisible(false); });
+    auto* kits = new KitsPage(*gear_);
+    auto* hunt = new HuntPage(*gear_, db_);
+    auto openItem = [this](const QString& name) {
+        tabs_->setCurrentWidget(lootPage_);
+        lootPage_->showItem(S(name));
+    };
+    connect(kits, &KitsPage::openItem, this, openItem);
+    connect(hunt, &HuntPage::openItem, this, openItem);
+    connect(kits, &KitsPage::openHunt, this, [this, hunt] { tabs_->setCurrentWidget(hunt); });
+    connect(hunt, &HuntPage::showOnMap, this, showOnMap);
+    addPage(kits, tr("Kits"));
+    addPage(hunt, tr("Treasure Hunt"));
+    addPage(new TimersPage(*alerts_, *gear_, db_), tr("Timers"));
+    addPage(new FactionsPage(db_), tr("Factions"));
+    triggersPage_ = new TriggersPage(*alerts_);
+    connect(triggersPage_, &TriggersPage::overlayRequested, this, [this](bool on) { setAlertOverlayVisible(on); });
+    addPage(triggersPage_, tr("Triggers"));
+    connect(alertOverlay_, &AlertOverlay::hidden, this, [this] { setAlertOverlayVisible(false); });
+    // Something fired: bring the alerts overlay up (unless you've put it away).
+    connect(alerts_, &AlertCenter::fired, this, [this] {
+        if (!alertOverlay_->isVisible() && settings().value("AlertOverlay/Show", true).toBool() && !std::getenv("EQB_SCREENSHOT"))
+            setAlertOverlayVisible(true);
+    });
+    {
+        // The assistant's search index lives beside the database.
+        const QString dataDir = QFileInfo(U(db_.path())).absolutePath();
+        auto* assistant = new AssistantPage(engine_, *crawl_, S(QDir(dataDir).filePath("rag.sqlite")));
+        assistant->setGear(gear_);
+        addPage(assistant, tr("Assistant"));
+    }
+    addPage(new FeedPage(engine_), tr("Live feed"));
+    auto* unparsed = new UnparsedPage(engine_);
+    unparsed->onMakeTrigger = [this](const QString& shape) {
+        tabs_->setCurrentWidget(triggersPage_);
+        triggersPage_->newFromLine(shape);
+    };
+    addPage(unparsed, tr("Unparsed"));
+    setCentralWidget(tabs_);
+
+    statusMain_ = new QLabel(this);
+    statusChar_ = new QLabel(this);
+    statusZone_ = new QLabel(this);
+    statusBar()->addWidget(statusMain_, 1);
+    stats_ = new StatusStats(engine_, db_.path(), this);
+    statusBar()->addPermanentWidget(stats_);
+    statusBar()->addPermanentWidget(statusChar_);
+    statusBar()->addPermanentWidget(statusZone_);
+
+    overlay_ = new OverlayWindow(engine_);
+    connect(overlay_, &OverlayWindow::hidden, this, [this] {
+        overlayAction_->setChecked(false);
+        settings().setValue("Overlay/Show", false);
+    });
+    buildMenus();
+
+    QSettings& cfg = settings();
+    if (!restoreGeometry(cfg.value("Window/Geometry").toByteArray())) resize(1400, 900);
+    meter_->setMergePets(cfg.value("Meter/MergePets", true).toBool());
+    tabs_->setCurrentIndex(std::clamp(cfg.value("Window/Tab", 1).toInt(), 0, tabs_->count() - 1));
+    if (cfg.value("Overlay/Show", false).toBool()) setOverlayVisible(true);
+    if (cfg.value("CrawlOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setCrawlOverlayVisible(true);
+    if (cfg.value("BuffsOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setBuffsOverlayVisible(true);
+
+    connect(tabs_, &QTabWidget::currentChanged, this, [this] { lastTab_ = -1; });  // refresh the new tab now
+    connect(&timer_, &QTimer::timeout, this, &MainWindow::onTimer);
+    timer_.start(400);
+
+    if (const char* shot = std::getenv("EQB_SCREENSHOT")) screenshotTour(QString::fromUtf8(shot));
+    // Profiling: EQB_TABS=all (or "5,8") visits those tabs a couple of seconds each, then stays put.
+    if (const char* visit = std::getenv("EQB_TABS")) {
+        QList<int> order;
+        if (QString(visit) == "all")
+            for (int i = 0; i < tabs_->count(); ++i) order << i;
+        else
+            for (const QString& n : QString(visit).split(',', Qt::SkipEmptyParts)) order << n.toInt();
+        for (int k = 0; k < order.size(); ++k)
+            QTimer::singleShot(3000 + 2000 * k, this, [this, i = order[k]] { tabs_->setCurrentIndex(i); });
+    }
+}
+
+MainWindow::~MainWindow() {
+    delete alertOverlay_;
+    delete buffsOverlay_;
+    delete overlay_;
+    delete crawlOverlay_;
+}
+
+// Who the game data comes from, as its licence (CC BY-SA 4.0) asks.
+static QString knowledgeCredits() {
+    if (!knowledge().isOpen()) return QObject::tr("<p><small>Item knowledge not installed.</small></p>");
+    QString html = "<p>" + U(knowledge().meta("credit")).toHtmlEscaped();
+    for (const char* key : {"credit_eqlsource", "credit_trioforge"})
+        if (const std::string c = knowledge().meta(key); !c.empty()) html += "<br>" + U(c).toHtmlEscaped();
+    html += "</p><p><small>";
+    if (const std::string l = knowledge().meta("license"); !l.empty()) html += U(l).toHtmlEscaped() + "<br>";
+    html += QObject::tr("Data snapshot: %1").arg(U(knowledge().meta("scraped_at")).left(10)) + "</small></p>";
+    return html;
+}
+
+void MainWindow::buildMenus() {
+    QMenu* file = menuBar()->addMenu(tr("&File"));
+    file->addAction(tr("&Choose Character..."), QKeySequence(tr("Ctrl+K")), this, &MainWindow::onChooseCharacter);
+    file->addAction(tr("&Open Log File..."), QKeySequence::Open, this, &MainWindow::onOpenLog);
+    file->addSeparator();
+    file->addAction(tr("&Re-import This Log"), this, &MainWindow::onReimport);
+    file->addSeparator();
+    file->addAction(tr("&Quit"), QKeySequence::Quit, this, &QWidget::close);
+
+    QMenu* view = menuBar()->addMenu(tr("&View"));
+    overlayAction_ = view->addAction(tr("Floating &Meter"), QKeySequence(tr("Ctrl+M")), this,
+                                     [this](bool on) { setOverlayVisible(on); });
+    overlayAction_->setCheckable(true);
+    crawlAction_ = view->addAction(tr("Crawl &Checklist"), QKeySequence(tr("Ctrl+L")), this,
+                                   [this](bool on) { setCrawlOverlayVisible(on); });
+    crawlAction_->setCheckable(true);
+    alertsAction_ = view->addAction(tr("&Alerts Overlay"), QKeySequence(tr("Ctrl+J")), this,
+                                    [this](bool on) { setAlertOverlayVisible(on); });
+    alertsAction_->setCheckable(true);
+    buffsAction_ = view->addAction(tr("&Buffs Overlay"), QKeySequence(tr("Ctrl+B")), this,
+                                   [this](bool on) { setBuffsOverlayVisible(on); });
+    buffsAction_->setCheckable(true);
+
+    QMenu* set = menuBar()->addMenu(tr("&Settings"));
+    QAction* follow = set->addAction(tr("&Follow Active Character"), this, [this](bool on) {
+        engine_.setAutoFollow(on);
+        settings().setValue("AutoFollow", on);
+    });
+    follow->setCheckable(true);
+    follow->setChecked(settings().value("AutoFollow", true).toBool());
+    follow->setToolTip(tr("Switch automatically to whichever character log is being written"));
+    set->addAction(tr("&Encounter Timeout..."), this, &MainWindow::onTimeout);
+    stats_->addToMenu(set->addMenu(tr("Status &Bar")));
+
+    QMenu* help = menuBar()->addMenu(tr("&Help"));
+    help->addAction(tr("&Help Documentation"), QKeySequence::HelpContents, this, [this] {
+        (new DocDialog(tr("EQ Legends Buddy - Help"), {{tr("Help"), ":/docs/docs/HELP.md", true}}, this))->show();
+    });
+    help->addAction(tr("What's &New (Changelog)"), this, [this] {
+        (new DocDialog(tr("EQ Legends Buddy - Changelog"), {{tr("Changelog"), ":/docs/CHANGELOG.md", true}}, this))->show();
+    });
+    help->addAction(tr("&License"), this, [this] {
+        (new DocDialog(tr("EQ Legends Buddy - License"),
+                       {{tr("License"), ":/docs/LICENSE", false},
+                        {tr("Third-party notices"), ":/docs/THIRD_PARTY_NOTICES.md", true},
+                        {tr("Sound samples"), ":/docs/data/sounds/NOTICE.txt", false}},
+                       this))
+            ->show();
+    });
+    help->addSeparator();
+    help->addAction(tr("&About EQ Legends Buddy"), this, [this] {
+        QMessageBox::about(this, tr("About EQ Legends Buddy"),
+                           tr("<h3>EQ Legends Buddy %1</h3>"
+                              "<p>A lightweight companion for EverQuest Legends. It reads the log file the game writes - "
+                              "nothing is injected, nothing is automated.</p>"
+                              "<p>Copyright &copy; 2026 Lance Matysik. Released under the BSD 3-Clause License "
+                              "(Help &gt; License).</p>"
+                              "<p><small>Version %1 &middot; Qt %2 (built with %3) &middot; %4 &middot; display: %5</small></p>%6"
+                              "<p><small>An unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company. "
+                              "EverQuest is a registered trademark of Daybreak Game Company LLC.</small></p>")
+                               .arg(QCoreApplication::applicationVersion(), qVersion(), QT_VERSION_STR,
+                                    QSysInfo::prettyProductName(), platform::sessionName(), knowledgeCredits()));
+    });
+    help->addAction(tr("About &Qt"), this, [this] { QMessageBox::aboutQt(this, tr("About Qt")); });
+}
+
+void MainWindow::openLog(const std::string& path) {
+    settings().setValue("LogPath", U(path));
+    engine_.openLog(path);
+}
+
+void MainWindow::chooseInitialLog() {
+    const QString saved = settings().value("LogPath").toString();
+    std::error_code ec;
+    if (!saved.isEmpty() && std::filesystem::exists(toPath(S(saved)), ec)) {
+        engine_.openLog(S(saved));
+        return;
+    }
+    auto logs = discoverLogs();
+    if (!logs.empty()) {
+        openLog(logs.front().path);
+        return;
+    }
+    statusMain_->setText(tr("No EverQuest Legends logs found - use File > Open Log File (and turn on /log in game)."));
+}
+
+void MainWindow::onOpenLog() {
+    auto dirs = candidateLogDirs();
+    QString path = QFileDialog::getOpenFileName(this, tr("Open EverQuest log"), dirs.empty() ? QString() : U(dirs.front()),
+                                                tr("EverQuest logs (eqlog_*.txt);;All files (*)"));
+    if (!path.isEmpty()) openLog(S(path));
+}
+
+void MainWindow::onChooseCharacter() {
+    auto logs = discoverLogs();
+    if (logs.empty()) {
+        QMessageBox::information(this, tr("Choose Character"),
+                                 tr("No character logs were found in the usual places.\nUse File > Open Log File to pick one."));
+        return;
+    }
+    QStringList items;
+    for (const auto& l : logs)
+        items << tr("%1  @ %2    (%3B, last played %4)")
+                     .arg(U(l.character), U(l.server), compact(static_cast<double>(l.size)), dateTime(l.modified));
+    bool ok = false;
+    QString pick = QInputDialog::getItem(this, tr("Choose Character"), tr("Which character?"), items, 0, false, &ok);
+    if (ok) openLog(logs[static_cast<size_t>(items.indexOf(pick))].path);
+}
+
+void MainWindow::onReimport() {
+    if (QMessageBox::question(this, tr("Re-import"),
+                              tr("Forget everything parsed from this log and read it again from the beginning?\n\n"
+                                 "Useful after an update that improves the parser. It only takes a few seconds.")) ==
+        QMessageBox::Yes)
+        engine_.reimport();
+}
+
+void MainWindow::onTimeout() {
+    bool ok = false;
+    int v = QInputDialog::getInt(this, tr("Encounter Timeout"), tr("End a fight after this many seconds without combat:"),
+                                 settings().value("EncounterTimeout", 15).toInt(), 3, 600, 1, &ok);
+    if (ok) {
+        settings().setValue("EncounterTimeout", v);
+        engine_.setEncounterTimeout(v);
+    }
+}
+
+void MainWindow::setCrawlOverlayVisible(bool show) {
+    {
+        QSignalBlocker a(crawlAction_), b(crawlPage_->overlayButton());
+        crawlAction_->setChecked(show);
+        crawlPage_->overlayButton()->setChecked(show);
+    }
+    settings().setValue("CrawlOverlay/Show", show);
+    if (show) {
+        crawlOverlay_->show();
+    } else {
+        crawlOverlay_->saveGeometry();
+    if (alertOverlay_->isVisible()) alertOverlay_->saveGeometry();
+    if (buffsOverlay_->isVisible()) buffsOverlay_->saveGeometry();
+        crawlOverlay_->hide();
+    }
+}
+
+void MainWindow::setAlertOverlayVisible(bool show) {
+    {
+        QSignalBlocker a(alertsAction_);
+        alertsAction_->setChecked(show);
+        if (auto* b = triggersPage_->findChild<QPushButton*>("alertsOverlayButton")) {
+            QSignalBlocker bb(b);
+            b->setChecked(show);
+        }
+    }
+    settings().setValue("AlertOverlay/Show", show);
+    if (show) {
+        alertOverlay_->show();
+    } else {
+        alertOverlay_->saveGeometry();
+        alertOverlay_->hide();
+    }
+}
+
+void MainWindow::setBuffsOverlayVisible(bool show) {
+    {
+        QSignalBlocker a(buffsAction_);
+        buffsAction_->setChecked(show);
+    }
+    settings().setValue("BuffsOverlay/Show", show);
+    if (show) {
+        buffsOverlay_->show();
+    } else {
+        buffsOverlay_->saveGeometry();
+        buffsOverlay_->hide();
+    }
+}
+
+void MainWindow::setOverlayVisible(bool show) {
+    overlayAction_->setChecked(show);
+    settings().setValue("Overlay/Show", show);
+    if (show) {
+        overlay_->setMergePets(meter_->mergePets());
+        overlay_->updateFrom(engine_.snapshot());
+        overlay_->show();
+    } else {
+        overlay_->saveGeometry();
+        overlay_->hide();
+    }
+}
+
+void MainWindow::onTimer() {
+    const uint64_t v = engine_.version();
+    const int tab = tabs_->currentIndex();
+    if (v == lastVersion_ && tab == lastTab_) return;
+    lastVersion_ = v;
+    const bool tabChanged = tab != lastTab_;
+    lastTab_ = tab;
+
+    const Snapshot s = engine_.snapshot();
+    const bool dbChanged = s.status.commits != lastCommits_ || s.status.logId != lastLogId_;
+    lastCommits_ = s.status.commits;
+    lastLogId_ = s.status.logId;
+
+    const auto& st = s.status;
+    if (!st.error.empty()) statusMain_->setText(U(st.error));
+    else if (st.path.empty()) statusMain_->setText(tr("No log open"));
+    else if (st.missing) statusMain_->setText(tr("Log file not found: %1").arg(U(st.path)));
+    else if (st.catchingUp)
+        statusMain_->setText(tr("Importing history... %1%")
+                                 .arg(st.size ? 100.0 * static_cast<double>(st.offset) / static_cast<double>(st.size) : 0.0, 0, 'f', 0));
+    else statusMain_->setText(tr("Live: %1").arg(U(fromPath(toPath(st.path).filename()))));  // the folder's in the tooltip
+    statusMain_->setToolTip(U(st.path));
+    statusChar_->setText(st.character.empty() ? QString() : U(st.character) + " @ " + U(st.server));
+    statusZone_->setText(U(s.session.zone));
+    setWindowTitle(st.character.empty() ? QString("EQ Legends Buddy") : "EQ Legends Buddy - " + U(st.character));
+
+    crawl_->update(s, dbChanged);  // the crawl overlay follows along whichever tab is up
+    gear_->update(s, dbChanged);
+    alerts_->poll(s);
+
+    // Only the visible tab does work. The feed also keeps up while hidden, or its ring would lap it.
+    Page* visible = (tab >= 0 && tab < static_cast<int>(pages_.size())) ? pages_[static_cast<size_t>(tab)] : nullptr;
+    if (visible) visible->updatePage(s, dbChanged || tabChanged);
+    else if (tabs_->currentWidget() == meter_) meter_->updateFrom(s);
+    for (Page* p : pages_)
+        if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
+    if (overlay_->isVisible()) {
+        overlay_->setMergePets(meter_->mergePets());
+        overlay_->updateFrom(s);
+    }
+}
+
+void MainWindow::closeEvent(QCloseEvent* e) {
+    timer_.stop();
+    QSettings& cfg = settings();
+    cfg.setValue("Window/Geometry", QMainWindow::saveGeometry());
+    cfg.setValue("Window/Tab", tabs_->currentIndex());
+    cfg.setValue("Meter/MergePets", meter_->mergePets());
+    cfg.setValue("Overlay/Show", overlay_->isVisible());
+    overlay_->saveGeometry();
+    overlay_->hide();
+    cfg.setValue("CrawlOverlay/Show", crawlOverlay_->isVisible());
+    crawlOverlay_->saveGeometry();
+    crawlOverlay_->hide();
+    cfg.sync();
+    e->accept();
+}
+
+void MainWindow::screenshotTour(const QString& prefix) {
+    auto* t = new QTimer(this);
+    auto step = std::make_shared<int>(0);
+    connect(t, &QTimer::timeout, this, [this, t, step, prefix] {
+        const int i = (*step)++;
+        const int n = tabs_->count();
+        if (i == 0) {
+            // Settle: let the first import and refresh land before capturing.
+        } else if (i <= n * 2) {
+            const int tab = (i - 1) / 2;
+            auto* assistant = qobject_cast<AssistantPage*>(tabs_->widget(tab));
+            if ((i - 1) % 2 == 0) {
+                tabs_->setCurrentIndex(tab);  // select, capture on the next tick
+                if (assistant && std::getenv("EQB_ASK")) assistant->askForCapture(QString::fromUtf8(std::getenv("EQB_ASK")));
+            } else if (assistant && assistant->busy()) {
+                --*step;  // still answering: capture when it's done
+            } else {
+                grab().save(QString("%1-%2.png").arg(prefix).arg(tab));
+                if (auto* sa = tabs_->widget(tab)->findChild<QScrollArea*>())  // scrolling pages: the whole thing
+                    sa->widget()->grab().save(QString("%1-%2-full.png").arg(prefix).arg(tab));
+                if (tabs_->widget(tab) == lootPage_) {  // two item pages
+                    int k = 0;
+                    for (const char* item : {"Phosphorous Powder", "Fine Steel Rapier +4"}) {
+                        lootPage_->showItem(item);
+                        QApplication::processEvents();
+                        grab().save(QString("%1-%2-item%3.png").arg(prefix).arg(tab).arg(k++));
+                    }
+                    lootPage_->showList();
+                }
+                if (dynamic_cast<KitsPage*>(tabs_->widget(tab))) {  // fill the (scratch) hunt list for the next tab
+                    for (auto* b : tabs_->widget(tab)->findChildren<QPushButton*>())
+                        if (b->text() == tr("Hunt every missing pick") && b->isEnabled()) b->click();
+                    tabs_->setCurrentIndex(tab);
+                }
+                if (auto* feed = dynamic_cast<FeedPage*>(tabs_->widget(tab))) {  // a search on top of a filter
+                    auto* filter = feed->findChild<QComboBox*>();
+                    auto* box = feed->findChild<QLineEdit*>();
+                    filter->setCurrentIndex(1);  // Combat
+                    box->setText("YOU");
+                    QApplication::processEvents();
+                    grab().save(QString("%1-%2-search.png").arg(prefix).arg(tab));
+                    box->clear();
+                    filter->setCurrentIndex(0);
+                }
+                if (auto* maps = qobject_cast<MapsPage*>(tabs_->widget(tab)))
+                    maps->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
+                if (tabs_->widget(tab) == meter_) {  // the combat tab's other views
+                    int longest = 0;  // the longest of the recent fights shows the chart best
+                    const Snapshot s = engine_.snapshot();
+                    for (size_t k = 0; k < s.recent.size() && k < 40; ++k)
+                        if (s.recent[k]->duration() > s.recent[static_cast<size_t>(longest)]->duration()) longest = static_cast<int>(k);
+                    meter_->showForCapture(false, longest + (s.active ? 1 : 0));
+                    QApplication::processEvents();  // let layouts catch up with the new text
+                    grab().save(QString("%1-%2-fight.png").arg(prefix).arg(tab));
+                    meter_->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
+                    meter_->showForCapture(true, -1);
+                    QApplication::processEvents();
+                    grab().save(QString("%1-%2-overall.png").arg(prefix).arg(tab));
+                    meter_->showForCapture(false, 0);
+                }
+            }
+        } else {
+            if (overlay_->isVisible()) overlay_->grab().save(prefix + "-overlay.png");  // never pop it up over the game
+            crawlOverlay_->grab().save(prefix + "-crawl-overlay.png");                // rendered off screen
+            {  // the alerts overlay with a few test alerts and a countdown (silent: screenshot runs are quiet)
+                const auto d = AlertCenter::defaults();
+                alerts_->fireForTest(d[0], "Soandso tells you, 'want to group for Nagafen?'");
+                Trigger cd = d.back();
+                cd.timerLabel = "Dooming Darkness";
+                alerts_->fireForTest(cd, cd.pattern);
+                alerts_->fireForTest(d[1], "You have been slain by a fire giant warrior!");
+                alertOverlay_->resize(340, 220);
+                alertOverlay_->grab().save(prefix + "-alerts-overlay.png");
+                for (const char* sp : {"Symbol of Ryltan", "Stamina", "Strength", "Resist Magic", "Guard of Vie",
+                                       "Blessing of Faith", "Spirit of the Puma", "Heat Blood", "Dooming Darkness"})
+                    alerts_->landForTest(sp);
+                alerts_->landLineForTest("You feel stronger.");  // shared by several spells: which isn't known
+                alerts_->landLineForTest("Your eyes tingle.");
+                alerts_->cooldownForTest("Harm Touch", 17 * 60 + 41);
+                buffsOverlay_->resize(460, 190);
+                buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
+                // The Help menu's documents.
+                int docNo = 0;
+                for (const auto& [title, pages] : std::vector<std::pair<QString, std::vector<DocDialog::Page>>>{
+                         {"Help", {{"Help", ":/docs/docs/HELP.md", true}}},
+                         {"Changelog", {{"Changelog", ":/docs/CHANGELOG.md", true}}},
+                         {"License", {{"License", ":/docs/LICENSE", false}, {"Third-party notices", ":/docs/THIRD_PARTY_NOTICES.md", true}}}}) {
+                    auto* dlg = new DocDialog(title, pages, this);
+                    dlg->show();
+                    QApplication::processEvents();
+                    dlg->grab().save(QString("%1-doc%2.png").arg(prefix).arg(docNo++));
+                    dlg->close();
+                }
+            }
+            t->stop();
+            close();
+            QApplication::quit();
+        }
+    });
+    t->start(1500);
+}
+
+}  // namespace eqb::ui
