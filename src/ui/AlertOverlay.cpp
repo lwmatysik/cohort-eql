@@ -1,0 +1,116 @@
+#include "ui/AlertOverlay.h"
+
+#include <QDateTime>
+#include <QMenu>
+#include <QPainter>
+
+#include <algorithm>
+
+#include "ui/Util.h"
+
+namespace eqb::ui {
+
+namespace {
+// The tint each kind of alert's stripe gets (the text stays in the text colour).
+QColor stripe(const QString& sound) {
+    if (sound == "low") return QColor(220, 60, 61);       // the reserved red: bad news only
+    if (sound == "found") return QColor(46, 158, 106);
+    if (sound == "upgrade") return QColor(222, 170, 60);
+    if (sound == "timer") return QColor(120, 150, 230);
+    return QColor(150, 156, 168);
+}
+}  // namespace
+
+AlertOverlay::AlertOverlay(AlertCenter& alerts)
+    : FloatingPanel("AlertOverlay", tr("EQ Legends Buddy - Alerts"), QSize(320, 200), QPoint(80, 120)), alerts_(alerts) {
+    holdSecs_ = settings().value("AlertOverlay/HoldSecs", 12).toInt();
+    setHeader(tr("Alerts"), QString(), false);
+    frame_.setInterval(100);
+    connect(&frame_, &QTimer::timeout, this, [this] {
+        update();
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const bool fading = !alerts_.recent().empty() && now - alerts_.recent().front().at < holdSecs_ * 1000LL;
+        if (!fading && alerts_.countdowns().empty()) frame_.stop();
+    });
+    connect(&alerts_, &AlertCenter::fired, this, [this] { frame_.start(); });
+    connect(&alerts_, &AlertCenter::countdownsChanged, this, [this] { frame_.start(); });
+}
+
+void AlertOverlay::paintEvent(QPaintEvent* e) {
+    FloatingPanel::paintEvent(e);
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const QFontMetrics fm(font());
+    const int lineH = fm.height() + 4, left = 10, right = width() - 10;
+    int y = headerHeight() + 6;
+    const QColor text(225, 228, 234), dim(150, 156, 168);
+
+    // Countdowns first: they're what you plan around.
+    const auto& cds = alerts_.countdowns();
+    for (const auto& c : cds) {
+        if (y + lineH > height() - 6) break;
+        const double total = std::max<qint64>(1, c.end - c.start);
+        const double left01 = std::clamp((c.end - now) / total, 0.0, 1.0);
+        const QRectF bar(left, y + lineH - 4, (right - left) * left01, 3);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c.done ? QColor(220, 60, 61) : QColor(120, 150, 230));
+        p.drawRoundedRect(bar, 1.5, 1.5);
+        p.setPen(c.done ? QColor(240, 120, 120) : text);
+        const QString remain = c.done ? tr("up!") : duration((c.end - now + 999) / 1000);
+        int textLeft = left;
+        if (!c.spell.isEmpty()) {  // a spell timer wears its spell's icon
+            const int sz = lineH - 6;
+            p.drawPixmap(QRect(left, y + 1, sz, sz), abilityIcon(c.spell));
+            textLeft += sz + 5;
+        }
+        p.drawText(QRect(textLeft, y, right - textLeft, lineH - 4), Qt::AlignLeft | Qt::AlignVCenter,
+                   fm.elidedText(c.label, Qt::ElideRight, right - textLeft - fm.horizontalAdvance(remain) - 10));
+        p.drawText(QRect(left, y, right - left, lineH - 4), Qt::AlignRight | Qt::AlignVCenter, remain);
+        y += lineH + 2;
+    }
+    if (!cds.empty()) y += 4;
+
+    // Then what fired lately, newest first, fading over its last few seconds.
+    int shown = 0;
+    for (const auto& f : alerts_.recent()) {
+        const qint64 age = now - f.at;
+        if (age > holdSecs_ * 1000LL || f.text.isEmpty()) continue;
+        const QRect r(left + 8, y, right - left - 8, height() - y - 6);
+        const QRect need = fm.boundingRect(r, Qt::AlignLeft | Qt::TextWordWrap, f.text);
+        if (y + need.height() > height() - 6) break;
+        const double fade = std::clamp((holdSecs_ * 1000.0 - age) / 2500.0, 0.0, 1.0);
+        p.setOpacity(fade);
+        p.setPen(Qt::NoPen);
+        p.setBrush(stripe(f.sound));
+        p.drawRoundedRect(QRectF(left, y + 2, 3, need.height() - 4), 1.5, 1.5);
+        p.setPen(text);
+        p.drawText(r, Qt::AlignLeft | Qt::TextWordWrap, f.text);
+        p.setOpacity(1);
+        y += need.height() + 4;
+        ++shown;
+    }
+    if (shown == 0 && cds.empty()) {
+        p.setPen(dim);
+        p.drawText(QRect(left, y, right - left, height() - y - 6), Qt::AlignLeft | Qt::TextWordWrap,
+                   tr("Alerts and countdowns show up here. Set them up on the Triggers tab."));
+    }
+}
+
+void AlertOverlay::addMenuItems(QMenu& menu, const QPoint&) {
+    QMenu* hold = menu.addMenu(tr("Keep alerts up for"));
+    for (int s : {6, 12, 20, 40}) {
+        QAction* a = hold->addAction(tr("%1 seconds").arg(s));
+        a->setCheckable(true);
+        a->setChecked(s == holdSecs_);
+        connect(a, &QAction::triggered, this, [this, s] {
+            holdSecs_ = s;
+            settings().setValue("AlertOverlay/HoldSecs", s);
+        });
+    }
+    menu.addSeparator();
+}
+
+void AlertOverlay::menuDone() { update(); }
+
+}  // namespace eqb::ui
