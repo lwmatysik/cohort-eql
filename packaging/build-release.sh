@@ -31,8 +31,10 @@ git archive HEAD | tar -x -C "$src"
 [ -f data/knowledge.sqlite ] && cp data/knowledge.sqlite "$src/data/"
 
 echo "== Linux AppImage (Docker, Ubuntu 22.04)"
-docker build -q -t eqb-appimage packaging/linux >/dev/null
-docker run --rm --user "$(id -u):$(id -g)" -v "$src:/src:ro" -v "$PWD/$out:/out" eqb-appimage \
+# The host's network rather than Docker's bridge: no per-container interface is needed, so it
+# works even when the bridge can't be set up (e.g. a kernel updated without a reboot yet).
+docker build -q --network=host -t eqb-appimage packaging/linux >/dev/null
+docker run --rm --network=host --user "$(id -u):$(id -g)" -v "$src:/src:ro" -v "$PWD/$out:/out" eqb-appimage \
   bash /src/packaging/linux/build-appimage.sh "$version"
 
 if [ -n "${MAC_HOST:-}" ]; then
