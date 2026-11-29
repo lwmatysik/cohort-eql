@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2f6e"/>
+      <stop offset="1" stop-color="#151735"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6d47a"/>
+      <stop offset="1" stop-color="#c8902e"/>
+    </linearGradient>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3f8f"/>
+      <stop offset="1" stop-color="#22265a"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <!-- the shield -->
+  <path d="M128 30 L206 58 L206 122 C206 172 172 206 128 226 C84 206 50 172 50 122 L50 58 Z"
+        fill="url(#field)" stroke="url(#gold)" stroke-width="12" stroke-linejoin="round"/>
+  <!-- three rising meter bars -->
+  <rect x="84"  y="132" width="24" height="44" rx="5" fill="url(#gold)"/>
+  <rect x="116" y="108" width="24" height="68" rx="5" fill="url(#gold)"/>
+  <rect x="148" y="82"  width="24" height="94" rx="5" fill="url(#gold)"/>
+</svg>

@@ -1,0 +1,39 @@
+# The project site (GitHub Pages): site/ as it is, plus the in-app help and the changelog, so the
+# site and the app always say the same thing. Enable Pages with "GitHub Actions" as the source.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/HELP.md", "CHANGELOG.md", "packaging/icons/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -r site/. _site/
+          cp docs/HELP.md CHANGELOG.md _site/
+          cp packaging/icons/eqlegendsbuddy.svg packaging/icons/eqlegendsbuddy.png _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

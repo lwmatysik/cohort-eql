@@ -1,0 +1,90 @@
+# Build and test on every push and pull request: Linux, Windows and macOS, plus the core and tests
+# under AddressSanitizer and UndefinedBehaviorSanitizer.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: "6.8.*"
+  EQB_TEST_CHARACTER: Brannock
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+          - name: Windows
+            os: windows-2022
+          - name: macOS
+            os: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libsqlite3-dev libgl1-mesa-dev libxkbcommon-dev libfontconfig1-dev \
+            libfreetype-dev libdbus-1-dev
+
+      - name: macOS build tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtmultimedia qtspeech
+          cache: true
+
+      - name: Configure
+        # LayerShellQt isn't in Qt's packages; the Linux build here makes ordinary overlay windows.
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEQB_LAYER_SHELL=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  sanitizers:
+    name: Sanitizers (core and tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libsqlite3-dev
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DEQB_BUILD_GUI=OFF
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        # Leak checks off: SQLite's own handles left open at exit aren't worth failing over.
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./build/eqb_tests

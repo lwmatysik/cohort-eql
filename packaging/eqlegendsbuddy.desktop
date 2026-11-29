@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=EQ Legends Buddy
+GenericName=EverQuest Legends companion
+Comment=Meters, checklists, alerts and answers from your EverQuest Legends log
+Exec=eqlegendsbuddy
+Icon=eqlegendsbuddy
+Terminal=false
+Categories=Game;Utility;
+Keywords=EverQuest;EQ;log;parser;DPS;meter;
+StartupWMClass=eqlegendsbuddy
