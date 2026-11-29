@@ -6,6 +6,9 @@
 
 namespace eqb::ui {
 
+// Here, not in the header: comparing a QPointer needs the complete type (older compilers insist).
+bool LlmClient::busy() const { return reply_ != nullptr; }
+
 namespace {
 QNetworkRequest toRequest(const llm::HttpCall& c, int timeoutMs) {
     QNetworkRequest q{QUrl(c.url)};

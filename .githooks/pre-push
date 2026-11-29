@@ -22,7 +22,9 @@ while read -r _lref lsha rref rsha; do
   if [ "$rsha" != "$zero" ]; then
     base="$rsha"
   else
-    oldest=$(git rev-list --reverse "$commit" --not --remotes="$remote" | head -1)
+    # sed reads it all: with `head -1`, git could be killed by a closed pipe, which pipefail
+    # turns into a silent exit.
+    oldest=$(git rev-list --reverse "$commit" --not --remotes="$remote" | sed -n 1p)
     [ -z "$oldest" ] && continue
     base=$(git rev-parse -q --verify "$oldest^" || echo "$empty_tree")
   fi

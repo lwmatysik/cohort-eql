@@ -19,7 +19,7 @@ public:
     explicit LlmClient(QObject* parent = nullptr);
     void send(const llm::Request& r);
     void cancel();
-    bool busy() const { return reply_ != nullptr; }
+    bool busy() const;
     void listModels(llm::Wire wire, const QString& base, const QString& key);
 
     struct Usage {
