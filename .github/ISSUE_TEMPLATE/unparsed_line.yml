@@ -1,0 +1,22 @@
+name: A line the app doesn't understand
+description: From the Unparsed tab, or a line it reads wrongly.
+labels: [parser]
+body:
+  - type: textarea
+    id: lines
+    attributes:
+      label: The line(s), exactly as in the log (names replaced)
+      description: Include the timestamp. Several examples of the same kind help.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: meaning
+    attributes:
+      label: What it means in game
+      placeholder: "It's what you see when your pet's charm wears off..."
+  - type: input
+    id: count
+    attributes:
+      label: How often you see it
+      description: The count from the Unparsed tab, if it's there.

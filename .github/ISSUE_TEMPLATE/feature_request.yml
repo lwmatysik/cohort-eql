@@ -1,0 +1,28 @@
+name: Idea or feature request
+description: Something the app could do for you.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do, or know, while playing?
+      description: The need first - "I want to know when my charm is about to break" - then any idea how.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How you picture it
+  - type: textarea
+    id: lines
+    attributes:
+      label: Log lines it would use (names removed)
+      description: The app can only know what the game writes to the log or its own files.
+      render: text
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Ground rules
+      options:
+        - label: This works from the log or game files - no memory reading, injection or automation.
+          required: true
