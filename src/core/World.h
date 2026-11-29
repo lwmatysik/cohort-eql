@@ -1,0 +1,84 @@
+#pragma once
+#include <cstdint>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/GameData.h"
+#include "core/Knowledge.h"
+
+namespace eqb {
+
+// Norrath as a graph: zones from the wiki and the game's map files, connections from both.
+// Every connection says where it came from, so first-party (the game's own map exits) and
+// third-party (wiki adjacency, translocators) can be shown side by side and cross-checked.
+class World {
+public:
+    enum Source : uint8_t { FromGame = 1, FromWiki = 2 };
+    enum class Kind : uint8_t { Walk, Translocator, Port };
+
+    struct Zone {
+        std::string name;      // "West Freeport"
+        std::string shortName; // wiki /who name, or the map file's name for map-only zones
+        std::string mapName;   // map file to draw ("" if the install has none)
+        int64_t knowledgeId = 0;  // 0 for zones only the game's maps know
+        std::string era;          // wiki era category
+        // Kunark and Velious zones: the client has their maps, but Legends hasn't opened them yet.
+        bool future() const { return era == "Kunark" || era == "Velious"; }
+    };
+    struct Edge {
+        int to = -1;               // -1: an exit to a zone we can't place (Luclin and beyond)
+        Kind kind = Kind::Walk;
+        uint8_t sources = 0;
+        std::string target;        // the exit's own wording when `to` is -1
+        std::string note;          // translocator NPC, "(click)", ...
+        std::vector<GameData::Exit> exits;  // where the game map marks it, in this zone's coordinates
+    };
+    struct PortTo {
+        std::string spell;
+        std::vector<std::pair<int, int>> classes;
+        bool group = false;
+    };
+    struct Step {
+        int zone = -1;
+        Kind kind = Kind::Walk;  // how you got here from the previous step
+        std::string note;        // spell or NPC
+    };
+    struct Stats {
+        int walkBoth = 0, walkGameOnly = 0, walkWikiOnly = 0, unplacedExits = 0, translocators = 0, ports = 0;
+    };
+
+    // `exits` and `ports` come from GameData (may be empty if there is no install).
+    void build(const Knowledge& k, const GameData* game, const std::map<std::string, std::vector<GameData::Exit>>& exits,
+               const std::vector<GameData::Port>& ports);
+
+    const std::vector<Zone>& zones() const { return zones_; }
+    const std::vector<Edge>& edges(int zone) const;
+    const std::vector<PortTo>& portsTo(int zone) const;
+    // A zone by any name the log or a map label uses. -1 if unknown.
+    int find(std::string_view name) const;
+    int findByMap(std::string_view mapName) const;
+    const Stats& stats() const { return stats_; }
+
+    struct RouteOptions {
+        bool ports = false;          // a druid or wizard is along
+        bool translocators = true;
+    };
+    // Fewest-steps route, walking preferred on ties. Empty if unreachable; [from] if from == to.
+    std::vector<Step> route(int from, int to, RouteOptions opt) const;
+
+private:
+    int addZone(Zone z);
+    Edge& edge(int from, int to, Kind kind);
+
+    const Knowledge* k_ = nullptr;
+    std::vector<Zone> zones_;
+    std::vector<std::vector<Edge>> edges_;
+    std::vector<std::vector<PortTo>> portsTo_;
+    std::map<int64_t, int> byKnowledge_;
+    std::map<std::string, int> byMap_;
+    Stats stats_;
+};
+
+}  // namespace eqb

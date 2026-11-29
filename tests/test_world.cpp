@@ -1,0 +1,131 @@
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+
+#include <sqlite3.h>
+
+#include "check.h"
+#include "core/GameData.h"
+#include "core/Knowledge.h"
+#include "core/Parser.h"
+#include "core/World.h"
+
+using namespace eqb;
+namespace fs = std::filesystem;
+
+TEST(loc_lines_parse_in_the_games_y_x_z_order) {
+    Parser p(check::me());
+    Event ev;
+    CHECK(p.parse("[Fri Nov 20 19:53:08 2026] Your Location is 2718.60, -5523.80, -107.33", ev));
+    CHECK(ev.kind == Kind::Location);
+    CHECK(ev.y > 2718.5 && ev.y < 2718.7);
+    CHECK(ev.x < -5523.7 && ev.x > -5523.9);
+    CHECK(ev.z < -107.3 && ev.z > -107.4);
+}
+
+TEST(zone_keys_match_the_knowledge_builder) {
+    // Same cases as zone_key() in tools/knowledge/build_knowledge.py.
+    CHECK_EQ(Knowledge::zoneKey("The Ruins of Old Guk 1 (Awakened)"), "ruins of old guk");
+    CHECK_EQ(Knowledge::zoneKey("The Plane of Hate - Solo 2 (Adaptive)"), "plane of hate");
+    CHECK_EQ(Knowledge::zoneKey("Befallen 4 (Refined)"), "befallen");
+    CHECK_EQ(Knowledge::zoneKey("Neriak - Commons"), "neriak - commons");
+    CHECK_EQ(Knowledge::zoneKey("The_Northern_Desert_of_Ro"), "northern desert of ro");
+    CHECK_EQ(Knowledge::zoneKey("  West   Freeport "), "west freeport");
+    CHECK_EQ(Knowledge::zoneKey("Chardok (Pre-Revamp)"), "chardok (pre-revamp)");  // not an instance suffix
+}
+
+TEST(map_lines_and_labels_parse) {
+    GameData::Line l{};
+    GameData::Label p;
+    bool label = true;
+    CHECK(GameData::parseLine("L 909.6200, 615.7500, -111.9700,  881.6600, 615.7500, -111.9700,  0, 0, 0", &l, &p, &label));
+    CHECK(!label);
+    CHECK(l.x1 > 909.6f && l.x1 < 909.7f);
+    CHECK(l.z2 < -111.9f);
+    CHECK(GameData::parseLine("P -760.9199, 23.2347, -28.8014,  150, 0, 200,  3,  to_East_Commonlands", &l, &p, &label));
+    CHECK(label);
+    CHECK_EQ(p.text, "to East Commonlands");
+    CHECK_EQ(p.size, 3);
+    CHECK(!GameData::parseLine("garbage", &l, &p, &label));
+
+    GameData::Exit e;
+    CHECK(GameData::exitFromLabel("to_The_Plane_of_Hate_(click)", e));
+    CHECK_EQ(e.target, "The Plane of Hate");
+    CHECK_EQ(e.note, "click");
+    CHECK(GameData::exitFromLabel("portal_to_Innothule_Swamp", e));
+    CHECK_EQ(e.target, "Innothule Swamp");
+    CHECK_EQ(e.note, "portal");
+    CHECK(GameData::exitFromLabel("to Nagafen's Lair (SolB) One-Way", e));
+    CHECK_EQ(e.target, "Nagafen's Lair");
+    CHECK_EQ(e.note, "SolB, One-Way");
+    CHECK(!GameData::exitFromLabel("Guard Tower", e));
+}
+
+namespace {
+// A three-zone world: A - B by both sources, B - C only by the wiki, a translocator C -> A,
+// and a map file for A and B in a fake install.
+struct Fixture {
+    std::string install, knowledge;
+    Fixture() {
+        const fs::path root = fs::temp_directory_path() / "eqb_test_world";
+        fs::remove_all(root);
+        fs::create_directories(root / "maps");
+        std::ofstream(root / "maps" / "alpha.txt") << "L 0, 0, 0, 100, 0, 0, 0, 0, 0\nP 90, 0, 0, 150, 0, 200, 3, to_Beta_Woods\n";
+        std::ofstream(root / "maps" / "beta.txt") << "L 0, 0, 0, 0, 100, 0, 0, 0, 0\nP 0, 5, 0, 150, 0, 200, 3, to_Alpha_Plains\n";
+        install = root.string();
+        knowledge = (root / "k.sqlite").string();
+        sqlite3* db = nullptr;
+        sqlite3_open(knowledge.c_str(), &db);
+        sqlite3_exec(db, R"SQL(
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE items(id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
+CREATE TABLE zones(id INTEGER PRIMARY KEY, name TEXT NOT NULL, page TEXT, short_name TEXT, levels TEXT, monsters TEXT,
+  npcs TEXT, spawn_timer TEXT, succor TEXT, zem TEXT, min_level TEXT);
+CREATE TABLE zone_aliases(key TEXT NOT NULL, zone_id INTEGER NOT NULL, PRIMARY KEY(key, zone_id)) WITHOUT ROWID;
+CREATE TABLE zone_links(from_key TEXT NOT NULL, to_key TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, note TEXT);
+CREATE TABLE zone_notes(zone_key TEXT NOT NULL, source TEXT NOT NULL, levels TEXT, zem TEXT, url TEXT);
+INSERT INTO zones(id, name, short_name) VALUES(1, 'Alpha Plains', 'alpha'), (2, 'Beta Woods', 'beta'), (3, 'Gamma Keep', 'gamma');
+INSERT INTO zone_aliases VALUES('alpha plains', 1), ('alpha', 1), ('beta woods', 2), ('beta', 2), ('gamma keep', 3);
+INSERT INTO zone_links VALUES('alpha plains', 'beta woods', 'walk', 'eqlwiki', NULL), ('beta woods', 'gamma keep', 'walk', 'eqlwiki', NULL),
+  ('gamma keep', 'alpha plains', 'translocator', 'eqlwiki', 'Translocator Bob');
+)SQL",
+                     nullptr, nullptr, nullptr);
+        sqlite3_close(db);
+    }
+};
+}  // namespace
+
+TEST(world_merges_game_exits_with_wiki_links) {
+    Fixture fx;
+    Knowledge k;
+    CHECK(k.open(fx.knowledge));
+    GameData g;
+    CHECK(g.open(fx.install));
+    CHECK_EQ(g.mapNames().size(), size_t(2));
+    World w;
+    w.build(k, &g, g.scanExits(), {});
+    const int a = w.find("The Alpha Plains 2 (Adaptive)"), b = w.find("Beta Woods"), c = w.find("Gamma Keep");
+    CHECK(a >= 0 && b >= 0 && c >= 0);
+    if (a < 0 || b < 0 || c < 0) return;
+    CHECK_EQ(w.zones()[static_cast<size_t>(a)].mapName, "alpha");
+    CHECK(w.zones()[static_cast<size_t>(c)].mapName.empty());
+    // A -> B: the game's map and the wiki agree.
+    bool found = false;
+    for (const auto& e : w.edges(a))
+        if (e.to == b && e.kind == World::Kind::Walk) {
+            found = true;
+            CHECK_EQ(int(e.sources), int(World::FromGame | World::FromWiki));
+            CHECK_EQ(e.exits.size(), size_t(1));
+        }
+    CHECK(found);
+    CHECK_EQ(w.stats().walkWikiOnly, 1);  // B -> C
+    // Walking A -> C goes through B; the translocator only runs C -> A.
+    auto r = w.route(a, c, {});
+    CHECK_EQ(r.size(), size_t(3));
+    if (r.size() == 3) CHECK_EQ(r[1].zone, b);
+    r = w.route(c, a, {});
+    CHECK_EQ(r.size(), size_t(2));
+    if (r.size() == 2) CHECK(r[1].kind == World::Kind::Translocator);
+    r = w.route(c, a, {false, false});  // without translocators there's no way back from C
+    CHECK(r.empty());
+}

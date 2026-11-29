@@ -1,0 +1,77 @@
+#include <random>
+
+#include "check.h"
+#include "core/Delaunay.h"
+
+using namespace eqb;
+
+TEST(delaunay_triangles_have_empty_circumcircles) {
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> u(-500, 500);
+    std::vector<double> xy;
+    for (int i = 0; i < 400; ++i) xy.push_back(std::round(u(rng))), xy.push_back(std::round(u(rng)));  // integer grid: collinear runs too
+    const auto t = delaunay(xy);
+    CHECK(t.size() >= 3 * 600);  // ~2n triangles
+    int bad = 0;
+    for (size_t k = 0; k + 2 < t.size(); k += 3) {
+        const double ax = xy[2 * t[k]], ay = xy[2 * t[k] + 1], bx = xy[2 * t[k + 1]], by = xy[2 * t[k + 1] + 1];
+        const double cx = xy[2 * t[k + 2]], cy = xy[2 * t[k + 2] + 1];
+        const double area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if (area == 0) ++bad;
+        // Circumcircle.
+        const double d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+        const double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+        const double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+        const double r2 = (ax - ux) * (ax - ux) + (ay - uy) * (ay - uy);
+        for (size_t p = 0; p < xy.size() / 2; ++p) {
+            if (p == t[k] || p == t[k + 1] || p == t[k + 2]) continue;
+            const double dd = (xy[2 * p] - ux) * (xy[2 * p] - ux) + (xy[2 * p + 1] - uy) * (xy[2 * p + 1] - uy);
+            if (dd < r2 * (1 - 1e-9) - 1e-6) ++bad;
+        }
+    }
+    CHECK_EQ(bad, 0);
+    // Too few points, or all on one line: nothing.
+    CHECK(delaunay({0, 0, 1, 1}).empty());
+    CHECK(delaunay({0, 0, 1, 1, 2, 2, 3, 3}).empty());
+}
+
+#include "core/Floor.h"
+
+namespace {
+void square(std::vector<WallLine>& w, float x0, float y0, float size, float z, float gap = 0) {
+    w.push_back({x0, y0, z, x0 + size, y0, z});
+    w.push_back({x0 + size, y0, z, x0 + size, y0 + size, z});
+    w.push_back({x0 + size, y0 + size, z, x0, y0 + size, z});
+    // The left wall, with a doorway in the middle when gap > 0.
+    if (gap > 0) {
+        w.push_back({x0, y0 + size, z, x0, y0 + size / 2 + gap / 2, z});
+        w.push_back({x0, y0 + size / 2 - gap / 2, z, x0, y0, z});
+    } else {
+        w.push_back({x0, y0 + size, z, x0, y0, z});
+    }
+}
+double area(const FloorMesh& m, float zlo, float zhi) {
+    double a = 0;
+    for (const auto& t : m.tris) {
+        const float z = (t.z[0] + t.z[1] + t.z[2]) / 3;
+        if (z < zlo || z > zhi) continue;
+        a += std::abs((t.x[1] - t.x[0]) * (t.y[2] - t.y[0]) - (t.y[1] - t.y[0]) * (t.x[2] - t.x[0])) / 2;
+    }
+    return a;
+}
+}  // namespace
+
+TEST(floor_fills_rooms_not_the_space_around_them) {
+    std::vector<WallLine> w;
+    square(w, 0, 0, 200, 0, 10);        // a room with a narrow opening (sealed by the thickened walls)
+    square(w, 400, 0, 100, 0);          // a room off to the side: the gap between is rock
+    square(w, 0, 0, 200, 100);          // a room stacked over the first
+    const auto m = buildFloor(w, {{-10, 50}, {50, 150}});
+    CHECK(std::abs(area(m, -10, 50) - (200.0 * 200 + 100.0 * 100)) < 200);  // both ground rooms, nothing between
+    CHECK(std::abs(area(m, 50, 150) - 200.0 * 200) < 200);                   // the upper room, on its own floor
+    float z = 0;
+    CHECK(m.heightAt(100, 100, 2, 14, 8, &z) && std::abs(z) < 0.5f);          // walking the ground floor
+    CHECK(m.heightAt(100, 100, 98, 14, 8, &z) && std::abs(z - 100) < 0.5f);   // and the upper one
+    CHECK(!m.heightAt(300, 100, 0, 14, 8, &z));                               // no floor in the rock
+    CHECK(!m.grid.empty());
+}

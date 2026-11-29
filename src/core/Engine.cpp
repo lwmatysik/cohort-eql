@@ -1,0 +1,365 @@
+#include "core/Engine.h"
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+
+#include "core/LogDiscovery.h"
+#include "core/Paths.h"
+
+namespace eqb {
+
+namespace {
+constexpr size_t kRingSize = 4000;
+constexpr size_t kUnknownCap = 20000;
+constexpr uint64_t kBatchBytes = 4u << 20;     // bytes parsed per database commit
+constexpr uint64_t kSliceBytes = 128u << 10;   // bytes parsed per lock hold (~0.6 ms), so the UI never waits long
+constexpr uint64_t kCatchUpSlack = 256u << 10; // "live" once within this of EOF
+
+std::string shapeOf(std::string_view text) {
+    std::string s;
+    s.reserve(text.size());
+    bool inDigits = false;
+    for (char c : text) {
+        if (c >= '0' && c <= '9') {
+            if (!inDigits) s.push_back('#');
+            inDigits = true;
+        } else {
+            s.push_back(c);
+            inDigits = false;
+        }
+    }
+    return s;
+}
+}  // namespace
+
+Engine::Engine(Options opt) : opt_(std::move(opt)), autoFollow_(opt_.autoFollow) {
+    parser_.setSpellMessages(opt_.spellMessages);
+    ring_.resize(kRingSize);
+    Tracker::Config cfg;
+    cfg.encounterTimeout = opt_.encounterTimeout;
+    tracker_.setConfig(cfg);
+}
+
+Engine::~Engine() { stop(); }
+
+bool Engine::start(std::string* err) {
+    if (thread_.joinable()) return true;
+    if (!store_.open(opt_.dbPath, err)) return false;
+    stop_ = false;
+    thread_ = std::thread([this] { run(); });
+    return true;
+}
+
+void Engine::stop() {
+    if (!thread_.joinable()) return;
+    {
+        const auto lk = uiLock();
+        stop_ = true;
+    }
+    cv_.notify_all();
+    thread_.join();
+}
+
+void Engine::openLog(const std::string& path) {
+    {
+        const auto lk = uiLock();
+        requestOpen_ = path;
+        requestReset_ = false;
+    }
+    cv_.notify_all();
+}
+
+void Engine::reimport() {
+    {
+        const auto lk = uiLock();
+        if (status_.path.empty()) return;
+        requestOpen_ = status_.path;
+        requestReset_ = true;
+    }
+    cv_.notify_all();
+}
+
+void Engine::setEncounterTimeout(int seconds) {
+    const auto lk = uiLock();
+    requestTimeout_ = seconds;
+}
+
+void Engine::setPet(const std::string& pet, const std::string& owner) {
+    {
+        const auto lk = uiLock();
+        requestPets_.emplace_back(pet, owner);
+    }
+    cv_.notify_all();
+}
+
+Snapshot Engine::snapshot() const {
+    const auto lk = uiLock();
+    Snapshot s;
+    s.version = version_.load();
+    s.status = status_;
+    s.session = tracker_.session();
+    if (const Encounter* a = tracker_.active()) s.active = std::make_shared<Encounter>(*a);
+    s.recent.assign(tracker_.recent().begin(), tracker_.recent().end());
+    s.pets.insert(tracker_.pets().begin(), tracker_.pets().end());
+    return s;
+}
+
+uint64_t Engine::feedSince(uint64_t afterSeq, std::vector<FeedItem>& out, size_t max) const {
+    const auto lk = uiLock();
+    uint64_t oldest = feedSeq_ > kRingSize ? feedSeq_ - kRingSize + 1 : 1;
+    uint64_t from = std::max(afterSeq + 1, oldest);
+    if (feedSeq_ >= from && feedSeq_ - from + 1 > max) from = feedSeq_ - max + 1;
+    for (uint64_t s = from; s <= feedSeq_; ++s) out.push_back(ring_[s % kRingSize]);
+    return feedSeq_;
+}
+
+std::optional<Tracker::Con> Engine::considerOf(const std::string& mob) const {
+    const auto lk = uiLock();
+    if (const Tracker::Con* c = tracker_.considerOf(mob)) return *c;
+    return std::nullopt;
+}
+
+std::vector<std::pair<std::string, uint32_t>> Engine::unknownTop(size_t n) const {
+    // Rank by pointer and copy only the top n strings: tens of thousands of shapes, under the lock.
+    const auto lk = uiLock();
+    std::vector<const std::pair<const std::string, uint32_t>*> ptrs;
+    ptrs.reserve(unknown_.size());
+    for (const auto& e : unknown_) ptrs.push_back(&e);
+    const size_t k = std::min(n, ptrs.size());
+    std::partial_sort(ptrs.begin(), ptrs.begin() + static_cast<std::ptrdiff_t>(k), ptrs.end(),
+                      [](const auto* a, const auto* b) { return a->second > b->second; });
+    std::vector<std::pair<std::string, uint32_t>> v;
+    v.reserve(k);
+    for (size_t i = 0; i < k; ++i) v.emplace_back(ptrs[i]->first, ptrs[i]->second);
+    return v;
+}
+
+void Engine::onLine(std::string_view line, uint64_t endOffset) {
+    const uint64_t start = endOffset > lineStart_ ? lineStart_ : 0;  // 0 after a truncation
+    lineStart_ = endOffset;
+    if (!parser_.parse(line, ev_)) return;
+    tracker_.setPosition(start, endOffset);
+    tracker_.apply(ev_);
+    ++status_.lines;
+
+    FeedItem& f = ring_[(++feedSeq_) % kRingSize];
+    f.seq = feedSeq_;
+    f.value = ev_.kind == Kind::System && ev_.extra == "cooldown" ? ev_.amount
+              : ev_.kind == Kind::SpellEmote && ev_.target == "You" ? 1 : 0;
+    f.ts = ev_.ts;
+    f.kind = ev_.kind;
+    f.text.assign(ev_.text);
+    switch (ev_.kind) {
+        case Kind::Loot: f.subject.assign(ev_.mods.empty() ? ev_.skill : ev_.mods); break;
+        case Kind::Kill:
+        case Kind::Zone: f.subject.assign(ev_.target); break;
+        // Your own spells: what it was (the spell timers follow these).
+        case Kind::CastBegin:
+        case Kind::CastFizzle:
+        case Kind::CastInterrupt:
+        case Kind::BuffFade:
+        case Kind::Resist:
+            if (ev_.actor == "You") f.subject.assign(ev_.skill);
+            else f.subject.clear();
+            break;
+        case Kind::SpellEmote:  // a spell landing on you: which (when only one spell says that)
+            if (ev_.target == "You") f.subject.assign(ev_.skill);
+            else f.subject.clear();
+            break;
+        case Kind::System:  // an ability's cooldown: which, and how long
+            if (ev_.extra == "cooldown") f.subject.assign(ev_.skill);
+            else f.subject.clear();
+            break;
+        default: f.subject.clear();
+    }
+
+    if (ev_.kind == Kind::Unknown) {
+        ++status_.unknown;
+        std::string shape = shapeOf(ev_.text);
+        auto it = unknown_.find(shape);
+        if (it != unknown_.end()) ++it->second;
+        else if (unknown_.size() < kUnknownCap) unknown_.emplace(std::move(shape), 1);
+    }
+}
+
+void Engine::commitPending() {
+    Pending batch;
+    uint64_t offset;
+    int64_t logId;
+    {
+        std::lock_guard lk(m_);
+        std::swap(batch, tracker_.pending());
+        offset = tailer_.checkpoint();
+        logId = status_.logId;
+    }
+    if (logId == 0) return;
+    if (!store_.commit(logId, offset, headSig_, batch)) {
+        std::lock_guard lk(m_);
+        status_.error = "database write failed: " + store_.lastError();
+        return;
+    }
+    if (!batch.empty()) {
+        std::lock_guard lk(m_);
+        ++status_.commits;
+        version_++;
+    }
+}
+
+void Engine::switchLog(const std::string& path, bool reset) {
+    // Finish whatever the previous log had in flight.
+    {
+        std::lock_guard lk(m_);
+        tracker_.flush();
+    }
+    commitPending();
+
+    LogInfo info = describeLog(path);
+    Store::LogRow row = store_.logFor(path, info.character, info.server);
+    if (reset) {
+        store_.resetLog(row.id);
+        row.offset = 0;
+        row.headSig.clear();
+    }
+    std::string sig = Tailer::headSignature(path);
+    // A full-length head that no longer matches means the file was replaced, not appended to.
+    if (row.offset > 0 && row.headSig.size() > 4 && row.headSig.substr(row.headSig.size() - 4) == ":256" &&
+        sig != row.headSig)
+        row.offset = 0;
+
+    SessionStats session = store_.loadSession(row.id);
+    auto recent = store_.recentEncounters(row.id, static_cast<int>(Tracker::Config{}.recentLimit));
+    auto pets = store_.pets(row.id);
+
+    std::lock_guard lk(m_);
+    Tracker::Config cfg;
+    cfg.encounterTimeout = opt_.encounterTimeout;
+    tracker_ = Tracker(cfg);
+    tracker_.seed(std::move(session), std::move(recent), std::move(pets));
+    parser_ = Parser(info.character);
+    parser_.setSpellMessages(opt_.spellMessages);
+    tailer_.open(path, row.offset);
+    lineStart_ = row.offset;
+    headSig_ = sig;
+    status_ = EngineStatus{};
+    status_.path = path;
+    status_.character = info.character;
+    status_.server = info.server;
+    status_.logId = row.id;
+    status_.offset = row.offset;
+    status_.size = info.size;
+    status_.catchingUp = info.size > row.offset + kCatchUpSlack;
+    unknown_.clear();
+    version_++;
+}
+
+void Engine::maybeAutoFollow() {
+    if (!autoFollow_) return;
+    int64_t now = static_cast<int64_t>(std::time(nullptr));
+    if (now - lastFollowCheck_ < 5) return;
+    lastFollowCheck_ = now;
+    std::string current;
+    {
+        std::lock_guard lk(m_);
+        current = status_.path;
+    }
+    if (current.empty()) return;
+    std::string dir = fromPath(toPath(current).parent_path());
+    auto logs = discoverLogs({dir});
+    if (logs.empty() || logs.front().path == current) return;
+    LogInfo cur = describeLog(current);
+    // Only switch to a log that is actively being written and is newer than ours.
+    if (logs.front().modified > cur.modified && now - logs.front().modified < 60) switchLog(logs.front().path, false);
+}
+
+void Engine::run() {
+    using clock = std::chrono::steady_clock;
+    auto importStart = clock::now();
+    uint64_t importBytes = 0;
+
+    while (!stop_) {
+        std::optional<std::string> open;
+        bool reset = false;
+        {
+            std::lock_guard lk(m_);
+            open.swap(requestOpen_);
+            reset = requestReset_;
+            requestReset_ = false;
+            if (requestTimeout_) {
+                opt_.encounterTimeout = *requestTimeout_;
+                Tracker::Config cfg;
+                cfg.encounterTimeout = *requestTimeout_;
+                tracker_.setConfig(cfg);
+                requestTimeout_.reset();
+            }
+            for (auto& [pet, owner] : requestPets_) tracker_.setPet(pet, owner, static_cast<int64_t>(std::time(nullptr)));
+            if (!requestPets_.empty()) version_++;
+            requestPets_.clear();
+        }
+        if (open) {
+            switchLog(*open, reset);
+            importStart = clock::now();
+            importBytes = 0;
+        }
+
+        bool haveLog;
+        {
+            std::lock_guard lk(m_);
+            haveLog = !status_.path.empty();
+        }
+        if (!haveLog) {
+            std::unique_lock lk(m_);
+            cv_.wait_for(lk, std::chrono::milliseconds(300), [this] { return stop_ || requestOpen_; });
+            continue;
+        }
+
+        // Parse up to a commit's worth, a slice at a time: the lock (which snapshot() and the
+        // feed take) is let go between slices, so a big import never stalls the UI thread.
+        uint64_t bytesRead = 0;
+        bool idle = false;
+        while (!stop_) {
+            while (uiWaiting_.load(std::memory_order_acquire) > 0) std::this_thread::yield();  // the UI goes first
+            std::lock_guard lk(m_);
+            const Tailer::PollResult r =
+                tailer_.poll(kSliceBytes, [this](std::string_view line, uint64_t end) { onLine(line, end); });
+            bytesRead += r.bytesRead;
+            status_.missing = r.missing;
+            if (!r.missing) status_.size = r.fileSize;
+            status_.offset = tailer_.checkpoint();
+            bool wasCatchingUp = status_.catchingUp;
+            status_.catchingUp = status_.size > status_.offset + kCatchUpSlack;
+            if (wasCatchingUp) {
+                importBytes += r.bytesRead;
+                double secs = std::chrono::duration<double>(clock::now() - importStart).count();
+                if (secs > 0) status_.importMBps = (importBytes / 1048576.0) / secs;
+            }
+            if (r.lines) version_++;
+            if (r.bytesRead == 0 && bytesRead == 0) {
+                bool had = tracker_.active() != nullptr;
+                tracker_.tick(static_cast<int64_t>(std::time(nullptr)));
+                if (had && !tracker_.active()) version_++;
+            }
+            if (r.bytesRead < kSliceBytes || bytesRead >= kBatchBytes || requestOpen_) {
+                idle = r.bytesRead < kSliceBytes;
+                break;
+            }
+        }
+        commitPending();
+
+        if (idle) {
+            maybeAutoFollow();
+            std::unique_lock lk(m_);
+            cv_.wait_for(lk, std::chrono::milliseconds(250),
+                         [this] { return stop_ || requestOpen_ || !requestPets_.empty(); });
+        }
+    }
+
+    {
+        std::lock_guard lk(m_);
+        tracker_.flush();
+    }
+    commitPending();
+}
+
+}  // namespace eqb

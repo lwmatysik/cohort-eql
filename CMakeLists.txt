@@ -1,0 +1,263 @@
+cmake_minimum_required(VERSION 3.21)
+project(EQLegendsBuddy VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+option(EQB_BUILD_GUI   "Build the Qt desktop app"        ON)
+option(EQB_BUILD_TESTS "Build the unit tests"            ON)
+option(EQB_BUILD_TOOLS "Build the command-line tools"    ON)
+
+find_package(Threads REQUIRED)
+
+# SQLite: the system's on Linux (distributions build it with FTS5, which search needs). Windows has
+# none and macOS's may lack FTS5, so there the official amalgamation is fetched (hash-checked) and
+# compiled in with FTS5 on.
+if(WIN32 OR APPLE)
+  set(EQB_BUNDLED_SQLITE_DEFAULT ON)
+else()
+  set(EQB_BUNDLED_SQLITE_DEFAULT OFF)
+endif()
+option(EQB_BUNDLED_SQLITE "Compile SQLite in (downloads the amalgamation) instead of using the system's" ${EQB_BUNDLED_SQLITE_DEFAULT})
+if(EQB_BUNDLED_SQLITE)
+  include(FetchContent)
+  FetchContent_Declare(sqlite_amalgamation
+    URL https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip
+    URL_HASH SHA3_256=92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+  FetchContent_MakeAvailable(sqlite_amalgamation)
+  add_library(eqb_sqlite3 STATIC ${sqlite_amalgamation_SOURCE_DIR}/sqlite3.c)
+  target_include_directories(eqb_sqlite3 PUBLIC ${sqlite_amalgamation_SOURCE_DIR})
+  target_compile_definitions(eqb_sqlite3 PRIVATE SQLITE_ENABLE_FTS5 SQLITE_THREADSAFE=1 SQLITE_DEFAULT_FOREIGN_KEYS=0
+                                                 SQLITE_OMIT_LOAD_EXTENSION)
+  if(NOT WIN32)
+    target_link_libraries(eqb_sqlite3 PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+  endif()
+  set(EQB_SQLITE eqb_sqlite3)
+else()
+  find_package(SQLite3 REQUIRED)
+  if(TARGET SQLite3::SQLite3)
+    set(EQB_SQLITE SQLite3::SQLite3)
+  else()
+    set(EQB_SQLITE SQLite::SQLite3)
+  endif()
+endif()
+
+if(MSVC)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX UNICODE _UNICODE)
+  set(EQB_WARNINGS /W4 /permissive- /utf-8)
+else()
+  set(EQB_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wno-unused-parameter)
+endif()
+
+# ---- core: log tailing, parsing, fight tracking, storage. No GUI dependency. ----
+add_library(eqb_core STATIC
+  src/core/Timestamp.cpp
+  src/core/Parser.cpp
+  src/core/Tailer.cpp
+  src/core/Tracker.cpp
+  src/core/Store.cpp
+  src/core/LogDiscovery.cpp
+  src/core/Engine.cpp
+  src/core/Combat.cpp
+  src/core/SearchQuery.cpp
+  src/core/Knowledge.cpp
+  src/core/GameData.cpp
+  src/core/World.cpp
+  src/core/Crawl.cpp
+  src/core/Delaunay.cpp
+  src/core/Floor.cpp
+  src/core/Rag.cpp
+  src/core/Kits.cpp
+  src/core/Respawn.cpp
+  src/core/Tiers.cpp
+)
+target_include_directories(eqb_core PUBLIC src)
+target_link_libraries(eqb_core PUBLIC ${EQB_SQLITE} Threads::Threads)
+target_compile_options(eqb_core PRIVATE ${EQB_WARNINGS})
+
+# ---- GUI: Qt 6 Widgets ----
+if(EQB_BUILD_GUI)
+  set(CMAKE_AUTOMOC ON)
+  find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network)
+  qt_standard_project_setup()
+  qt_add_executable(eqlegendsbuddy WIN32 MACOSX_BUNDLE
+    src/ui/main.cpp
+    src/ui/MainWindow.cpp
+    src/ui/CombatPanel.cpp
+    src/ui/Actors.cpp
+    src/ui/OverlayWindow.cpp
+    src/ui/FloatingPanel.cpp
+    src/ui/Pages.cpp
+    src/ui/Overview.cpp
+    src/ui/Charts.cpp
+    src/ui/Timeline.cpp
+    src/ui/FightBrowser.cpp
+    src/ui/ItemView.cpp
+    src/ui/MapViews.cpp
+    src/ui/MapsPage.cpp
+    src/ui/MapAtlas.cpp
+    src/ui/CrawlTracker.cpp
+    src/ui/CrawlPage.cpp
+    src/ui/CrawlOverlay.cpp
+    src/ui/AAPage.cpp
+    src/ui/AbilityCard.cpp
+    src/ui/BarList.cpp
+    src/ui/Platform.cpp
+    src/ui/StatusStats.cpp
+    src/ui/AssistantPage.cpp
+    src/ui/LlmClient.cpp
+    src/ui/LlmWire.cpp
+    src/ui/Util.cpp
+    src/ui/Gear.cpp
+    src/ui/Alerts.cpp
+    src/ui/AlertOverlay.cpp
+    src/ui/BuffsOverlay.cpp
+    src/ui/DocDialog.cpp
+    src/ui/KitsPage.cpp
+    src/ui/HuntPage.cpp
+    src/ui/TriggersPage.cpp
+    src/ui/TimersPage.cpp
+    src/ui/FactionsPage.cpp
+  )
+  target_link_libraries(eqlegendsbuddy PRIVATE eqb_core Qt6::Widgets Qt6::Network)
+  # The alert sounds (tools/sounds/make_sounds.py renders them).
+  # Six packs: data/sounds (day shift), and the night, starship-day, starship-night, faire and
+  # overdrive folders.
+  set(EQB_SOUND_FILES "")
+  foreach(pack_dir "" "night/" "starship-day/" "starship-night/" "faire/" "overdrive/")
+    foreach(sound tell alert upgrade found timer low)
+      list(APPEND EQB_SOUND_FILES "data/sounds/${pack_dir}${sound}.wav")
+    endforeach()
+  endforeach()
+  qt_add_resources(eqlegendsbuddy "sounds" PREFIX "/sounds" BASE data/sounds FILES ${EQB_SOUND_FILES})
+  # Help > Help Documentation, Changelog and License read these, built in (they work offline).
+  qt_add_resources(eqlegendsbuddy "docs" PREFIX "/docs" BASE .
+    FILES docs/HELP.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md data/sounds/NOTICE.txt)
+  # One version number for the whole project: project(... VERSION) above.
+  target_compile_definitions(eqlegendsbuddy PRIVATE EQB_VERSION="${PROJECT_VERSION}")
+  # The app's icon: the window's (built in), Windows' (.rc, with version info), macOS's (.icns).
+  qt_add_resources(eqlegendsbuddy "icons" PREFIX "/icons" BASE packaging/icons FILES packaging/icons/eqlegendsbuddy.png)
+  if(WIN32)
+    configure_file(packaging/eqlegendsbuddy.rc.in ${CMAKE_BINARY_DIR}/eqlegendsbuddy.rc @ONLY)
+    target_sources(eqlegendsbuddy PRIVATE ${CMAKE_BINARY_DIR}/eqlegendsbuddy.rc)
+  elseif(APPLE)
+    set(EQB_ICNS ${CMAKE_SOURCE_DIR}/packaging/icons/eqlegendsbuddy.icns)
+    set_source_files_properties(${EQB_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(eqlegendsbuddy PRIVATE ${EQB_ICNS})
+    set_target_properties(eqlegendsbuddy PROPERTIES
+      MACOSX_BUNDLE_BUNDLE_NAME "EQ Legends Buddy"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.eqlegendsbuddy"
+      MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+      MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+      MACOSX_BUNDLE_ICON_FILE eqlegendsbuddy.icns
+      MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Lance Matysik, BSD 3-Clause License")
+  endif()
+  # Optional: sound effects (Multimedia), spoken alerts (TextToSpeech), desktop notifications on
+  # Linux (DBus). Without them alerts beep, stay silent, or use the tray icon.
+  find_package(Qt6 QUIET COMPONENTS Multimedia TextToSpeech DBus)
+  if(TARGET Qt6::Multimedia)
+    target_link_libraries(eqlegendsbuddy PRIVATE Qt6::Multimedia)
+    target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_MULTIMEDIA)
+  endif()
+  if(TARGET Qt6::TextToSpeech)
+    target_link_libraries(eqlegendsbuddy PRIVATE Qt6::TextToSpeech)
+    target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_TTS)
+  endif()
+  if(TARGET Qt6::DBus AND UNIX AND NOT APPLE)
+    target_link_libraries(eqlegendsbuddy PRIVATE Qt6::DBus)
+    target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_DBUS)
+  endif()
+  # Development runs find the item knowledge in the source tree; installs carry their own copy.
+  target_compile_definitions(eqlegendsbuddy PRIVATE EQB_DEV_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+  target_compile_options(eqlegendsbuddy PRIVATE ${EQB_WARNINGS})
+
+  # Wayland: LayerShellQt turns the floating meter into an always-on-top overlay layer, the only
+  # way a Wayland client can stay above other windows. Optional; Plasma ships it.
+  if(UNIX AND NOT APPLE)
+    option(EQB_LAYER_SHELL "Use LayerShellQt so the floating meter stays on top on Wayland" ON)
+    if(EQB_LAYER_SHELL)
+      find_package(LayerShellQt QUIET)
+      find_package(PkgConfig QUIET)
+      if(PkgConfig_FOUND)
+        pkg_check_modules(WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
+      endif()
+      if(LayerShellQt_FOUND AND WAYLAND_CLIENT_FOUND)
+        target_link_libraries(eqlegendsbuddy PRIVATE LayerShellQt::Interface PkgConfig::WAYLAND_CLIENT)
+        target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_LAYER_SHELL)
+        message(STATUS "LayerShellQt ${LayerShellQt_VERSION}: native Wayland overlay enabled")
+      else()
+        message(WARNING "LayerShellQt not found: on Wayland the floating meter will be an ordinary window "
+                        "(install layer-shell-qt / liblayershellqtinterface-dev for an always-on-top overlay)")
+      endif()
+    endif()
+  endif()
+
+  install(TARGETS eqlegendsbuddy RUNTIME DESTINATION bin BUNDLE DESTINATION .)
+  # The licence, notices, changelog and help travel with every install too.
+  if(WIN32)
+    set(EQB_DOC_DIR bin)
+  elseif(APPLE)
+    set(EQB_DOC_DIR eqlegendsbuddy.app/Contents/Resources)
+  else()
+    set(EQB_DOC_DIR share/doc/eqlegendsbuddy)
+  endif()
+  install(FILES LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/HELP.md DESTINATION ${EQB_DOC_DIR})
+  if(UNIX AND NOT APPLE)  # menu entry and icon, for distributions and the AppImage
+    install(FILES packaging/eqlegendsbuddy.desktop DESTINATION share/applications)
+    install(FILES packaging/icons/eqlegendsbuddy.svg DESTINATION share/icons/hicolor/scalable/apps)
+    install(FILES packaging/icons/eqlegendsbuddy.png DESTINATION share/icons/hicolor/256x256/apps)
+  endif()
+  # The alert sounds are built into the app; their samples' licence notice ships beside it.
+  if(WIN32)
+    install(FILES data/sounds/NOTICE.txt DESTINATION bin RENAME SOUNDS-NOTICE.txt)
+  elseif(APPLE)
+    install(FILES data/sounds/NOTICE.txt DESTINATION eqlegendsbuddy.app/Contents/Resources RENAME SOUNDS-NOTICE.txt)
+  else()
+    install(FILES data/sounds/NOTICE.txt DESTINATION share/doc/eqlegendsbuddy RENAME SOUNDS-NOTICE.txt)
+  endif()
+  # Item knowledge (built by tools/knowledge/build_knowledge.py) ships beside the app:
+  # Windows next to the .exe, Linux in share/eqlegendsbuddy, macOS in the bundle's Resources.
+  if(EXISTS "${CMAKE_SOURCE_DIR}/data/knowledge.sqlite")
+    if(WIN32)
+      install(FILES data/knowledge.sqlite DESTINATION bin)
+    elseif(APPLE)
+      install(FILES data/knowledge.sqlite DESTINATION eqlegendsbuddy.app/Contents/Resources)
+    else()
+      install(FILES data/knowledge.sqlite DESTINATION share/eqlegendsbuddy)
+    endif()
+  endif()
+endif()
+
+# ---- tools ----
+if(EQB_BUILD_TOOLS)
+  add_executable(eqb-scan tools/eqb_scan.cpp)
+  target_link_libraries(eqb-scan PRIVATE eqb_core)
+  target_compile_options(eqb-scan PRIVATE ${EQB_WARNINGS})
+  add_executable(eqb-rag tools/eqb_rag.cpp)
+  target_link_libraries(eqb-rag PRIVATE eqb_core)
+  target_compile_options(eqb-rag PRIVATE ${EQB_WARNINGS})
+endif()
+
+# ---- tests ----
+if(EQB_BUILD_TESTS)
+  enable_testing()
+  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp)
+  target_link_libraries(eqb_tests PRIVATE eqb_core)
+  target_compile_definitions(eqb_tests PRIVATE EQB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")  # for .eqb-test.env
+  target_compile_options(eqb_tests PRIVATE ${EQB_WARNINGS})
+  add_test(NAME eqb_tests COMMAND eqb_tests)
+  if(EQB_BUILD_GUI)  # the assistant's wire formats: Qt Core and Network, no GUI
+    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp src/ui/LlmWire.cpp)
+    target_include_directories(eqb_wire_tests PRIVATE src)
+    target_link_libraries(eqb_wire_tests PRIVATE Qt6::Core Qt6::Network)
+    target_compile_options(eqb_wire_tests PRIVATE ${EQB_WARNINGS})
+    add_test(NAME eqb_wire_tests COMMAND eqb_wire_tests)
+  endif()
+endif()

@@ -1,0 +1,132 @@
+#pragma once
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+#include "core/Event.h"
+#include "core/Parser.h"
+#include "core/Store.h"
+#include "core/Tailer.h"
+#include "core/Tracker.h"
+
+namespace eqb {
+
+struct FeedItem {
+    uint64_t seq = 0;
+    int64_t ts = 0;
+    Kind kind = Kind::Unknown;
+    std::string text;
+    // What the line is about: Loot, the item you ended up with (what a combine created, else what
+    // you looted); Kill, who died; Zone, where you went; your own casts, fizzles, interruptions,
+    // resisted spells and fades: the spell. Empty otherwise.
+    std::string subject;
+    int64_t value = 0;  // System "cooldown": the ability's seconds; SpellEmote: 1 if it landed on you
+};
+
+struct EngineStatus {
+    std::string path, character, server;
+    int64_t logId = 0;
+    uint64_t offset = 0;
+    uint64_t size = 0;
+    uint64_t lines = 0;          // lines parsed since this log was opened (this run)
+    uint64_t unknown = 0;        // ...of which the parser didn't recognise
+    bool catchingUp = false;     // still importing history
+    bool missing = false;        // log file not found
+    double importMBps = 0;
+    uint64_t commits = 0;        // bumps whenever new rows hit the database
+    std::string error;
+};
+
+struct Snapshot {
+    uint64_t version = 0;
+    EngineStatus status;
+    SessionStats session;
+    EncounterPtr active;               // in-progress encounter (copy), may be null
+    std::vector<EncounterPtr> recent;  // finished encounters, newest first
+    std::unordered_map<std::string, std::string> pets;  // pet -> owner
+};
+
+// Owns the worker thread: tail -> parse -> fold -> SQLite. The UI never touches the parser or
+// tracker directly; it polls snapshot() on a timer, which is a short lock and a few pointer copies.
+class Engine {
+public:
+    struct Options {
+        std::string dbPath;
+        int encounterTimeout = 15;
+        bool autoFollow = true;  // switch to whichever character log was written to most recently
+        std::shared_ptr<const Parser::SpellMessages> spellMessages;  // from the item knowledge, if there is any
+    };
+
+    explicit Engine(Options opt);
+    ~Engine();
+
+    bool start(std::string* err = nullptr);
+    void stop();
+
+    void openLog(const std::string& path);
+    void reimport();  // wipe this log's rows and parse it again from byte 0
+    void setEncounterTimeout(int seconds);
+    void setAutoFollow(bool on) { autoFollow_ = on; }
+    void setPet(const std::string& pet, const std::string& owner);
+
+    Snapshot snapshot() const;
+    uint64_t version() const { return version_.load(); }
+    // Feed lines with seq > afterSeq (at most `max`, newest kept). Returns the newest seq.
+    uint64_t feedSince(uint64_t afterSeq, std::vector<FeedItem>& out, size_t max = 2000) const;
+    std::vector<std::pair<std::string, uint32_t>> unknownTop(size_t n) const;
+    // The last /consider of a mob (level, description), if you've considered it this run.
+    std::optional<Tracker::Con> considerOf(const std::string& mob) const;
+
+private:
+    void run();
+    void switchLog(const std::string& path, bool reset);
+    void onLine(std::string_view line, uint64_t endOffset);
+    void commitPending();
+    void maybeAutoFollow();
+
+    Options opt_;
+    std::atomic<bool> autoFollow_{true};
+    std::atomic<bool> stop_{false};
+    std::atomic<uint64_t> version_{1};
+    std::thread thread_;
+
+    // The UI's way into m_: it flags itself as waiting, and the worker (which parses in short
+    // slices under m_) holds off taking the lock again until the UI has had its turn. A plain
+    // mutex isn't fair - the worker would win the re-lock nearly every time.
+    std::unique_lock<std::mutex> uiLock() const {
+        uiWaiting_.fetch_add(1, std::memory_order_acq_rel);
+        std::unique_lock lk(m_);
+        uiWaiting_.fetch_sub(1, std::memory_order_acq_rel);
+        return lk;
+    }
+    mutable std::atomic<int> uiWaiting_{0};
+
+    mutable std::mutex m_;  // guards everything below that the UI reads
+    std::condition_variable cv_;
+    std::optional<std::string> requestOpen_;
+    bool requestReset_ = false;
+    std::optional<int> requestTimeout_;
+    std::vector<std::pair<std::string, std::string>> requestPets_;
+
+    Store store_;  // worker thread only
+    Parser parser_;
+    Tracker tracker_;
+    Tailer tailer_;
+    Event ev_;
+    EngineStatus status_;
+    std::string headSig_;
+    int64_t lastFollowCheck_ = 0;
+    uint64_t lineStart_ = 0;  // file offset where the next line begins
+
+    std::vector<FeedItem> ring_;
+    uint64_t feedSeq_ = 0;
+    std::unordered_map<std::string, uint32_t> unknown_;
+};
+
+}  // namespace eqb

@@ -1,0 +1,45 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+
+namespace eqb {
+
+// Follows a growing log file by byte offset. Only complete lines (ending in '\n') are emitted;
+// a trailing partial line is held until the game finishes writing it. CRLF is handled.
+//
+// The file is re-opened on every poll, which is cheap at a few polls per second and makes the
+// tailer immune to the game (or the user) deleting, truncating or replacing the log.
+class Tailer {
+public:
+    struct PollResult {
+        uint64_t bytesRead = 0;
+        uint64_t lines = 0;
+        uint64_t fileSize = 0;
+        bool truncated = false;  // file shrank below our offset: restarted from 0
+        bool missing = false;
+    };
+
+    void open(std::string path, uint64_t offset);
+    const std::string& path() const { return path_; }
+
+    // Byte offset just past the last complete line handed out. Safe to persist and resume from.
+    uint64_t checkpoint() const { return offset_ - carry_.size(); }
+
+    // Read up to `budget` bytes of new data and call `onLine` for each complete line, with the
+    // byte offset just past that line's newline (where the next line starts).
+    using LineFn = std::function<void(std::string_view line, uint64_t endOffset)>;
+    PollResult poll(uint64_t budget, const LineFn& onLine);
+
+    // A short fingerprint of the first bytes of the file, used to notice the file was replaced.
+    static std::string headSignature(const std::string& path);
+
+private:
+    std::string path_;
+    uint64_t offset_ = 0;  // bytes consumed from the file (including the carried partial line)
+    std::string carry_;
+    std::string buf_;
+};
+
+}  // namespace eqb
