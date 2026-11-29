@@ -1,0 +1,8 @@
+# Changes to these need the maintainer's review: they run code on maintainers' machines or in CI,
+# or decide what gets built and shipped.
+/.github/          @lwmatysik
+/.githooks/        @lwmatysik
+/packaging/        @lwmatysik
+/tools/            @lwmatysik
+/CMakeLists.txt    @lwmatysik
+/.privacy-allow    @lwmatysik

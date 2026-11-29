@@ -1,0 +1,31 @@
+# The same privacy check the commit and push hooks run (tools/check_privacy.py): no keys or
+# tokens, email addresses, home paths, game logs or databases, or Daybreak's game files.
+# Pull requests: what they add. Pushes to main: the whole tree.
+name: Privacy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: What the pull request adds
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/check_privacy.py --no-local --range "$BASE...$HEAD"
+      - name: The whole tree
+        if: github.event_name != 'pull_request'
+        run: python3 tools/check_privacy.py --no-local --all

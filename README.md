@@ -237,20 +237,31 @@ cmake --build build
 
 ### Packages and releases
 
-`.github/workflows/release.yml` builds the portable packages when a version tag is pushed: an
-AppImage for Linux, a zip for Windows (unzip and run) and a universal dmg for macOS, attached to a
-GitHub release with that version's changelog section as its notes. To release:
+Releases are built locally, by the git hooks, from exactly what's committed:
 
-1. Bump `project(EQLegendsBuddy VERSION ...)` in CMakeLists.txt and move the changelog's
-   **Unreleased** notes under the new version.
-2. Commit, then `git tag v0.2.0 && git push origin main v0.2.0`.
+- **Linux**: an AppImage, built in an Ubuntu 22.04 container (Docker) so it runs on any Linux with
+  glibc 2.35 or newer, not just the machine that built it.
+- **Windows**: a portable zip (unzip and run), built over SSH on a Windows machine or VM with
+  MSVC (`WIN_HOST` / `WIN_PORT` in `.eqb-release.env`; one-time setup in
+  `packaging/windows/setup.ps1`).
+- **macOS**: a universal dmg, built over SSH on a Mac (`MAC_HOST=you@your-mac` in the git-ignored
+  `.eqb-release.env`; the Mac needs only Xcode's command line tools and python3).
 
-The packages carry the game knowledge from a GitHub release tagged `knowledge` (it isn't in git):
-publish it once with `gh release create knowledge data/knowledge.sqlite --title "Game knowledge"
---notes "Built by tools/knowledge"`, and refresh it with `gh release upload knowledge
-data/knowledge.sqlite --clobber`. `.github/workflows/ci.yml` builds and tests every push and pull
-request on all three systems, plus the core under the sanitizers; `pages.yml` publishes the site in
-`site/` (with the help and changelog) to GitHub Pages.
+Turn the hooks on once per clone with `tools/setup-hooks.sh`. Then, to release:
+
+1. Bump `project(EQLegendsBuddy VERSION ...)` in CMakeLists.txt, move the changelog's
+   **Unreleased** notes under the new version, and commit on `main`.
+2. Run `tools/release.sh`: it tags `v<version>` and pushes; the pre-push hook checks, builds and
+   tests, builds the packages into `dist/` and uploads them to a draft release; then the script
+   publishes it. `packaging/build-release.sh` builds the packages on their own.
+
+The packages carry `data/knowledge.sqlite` (build it with `tools/knowledge/build_knowledge.py`).
+
+GitHub Actions only checks: contributors' pull requests are built and tested on Linux (plus a
+sanitizer pass); CodeQL scans the C++, Python and workflows; the privacy check
+(`tools/check_privacy.py`, also run by the hooks) keeps keys, emails, home paths, logs and game
+files out; dependency review and zizmor guard against risky dependencies and workflow changes.
+`pages.yml` publishes the site in `site/` (with the help and changelog) to GitHub Pages.
 
 ## Layout
 
@@ -276,9 +287,11 @@ tools/      eqb-scan: run a whole log through the pipeline and report speed and 
             The soundfont's licence notice is in data/sounds/NOTICE.txt and installs with the app
 tests/      unit tests over real log lines (ctest, or ./build/eqb_tests)
 docs/       the user guide the app shows under Help (and the site renders)
-packaging/  the app icon (SVG, PNG, ICO, ICNS), the Linux desktop entry, Windows version resources
+packaging/  release builds (AppImage in Docker, macOS dmg over SSH), the app icon, desktop entry,
+            Windows version resources
 site/       the GitHub Pages site
-.github/    CI, release packaging, Pages deployment, issue forms and the pull request template
+.github/    checks (CI on pull requests, CodeQL, privacy, workflow review), Pages, issue forms, CODEOWNERS
+.githooks/  pre-commit (privacy) and pre-push (privacy, build, tests, release packages) - tools/setup-hooks.sh
 ```
 
 `eqb-scan <log> [--db out.sqlite] [--unknown N]` is the tool for parser work: it prints lines/s,

@@ -1,0 +1,40 @@
+# Two checks for the ways a malicious change usually sneaks in:
+#  - dependency review: flags pull requests that pull in third-party code (actions included)
+#    with known vulnerabilities or incompatible licences;
+#  - zizmor: a security linter for GitHub Actions workflows (injection through untrusted input,
+#    leaked tokens, over-broad permissions, unpinned or impostor actions).
+name: Review
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: [".github/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48  # v4.9.0
+        with:
+          fail-on-severity: moderate
+          deny-licenses: GPL-3.0-only, AGPL-3.0-only, AGPL-3.0-or-later
+
+  workflows:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1  # v0.9.2

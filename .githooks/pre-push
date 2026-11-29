@@ -1,0 +1,73 @@
+#!/bin/bash
+# Before each push:
+#  1. the privacy check on every commit going out (and who they say wrote them);
+#  2. an incremental build and the tests;
+#  3. for a version tag (v1.2.3): the release packages (packaging/build-release.sh), uploaded to a
+#     draft GitHub release for that tag. tools/release.sh publishes it once the push is done.
+# Skip with `git push --no-verify` (CI still checks pull requests).
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+remote="$1"
+zero=0000000000000000000000000000000000000000
+empty_tree=$(git hash-object -t tree /dev/null)
+pushing_commits=0
+tags=()
+
+while read -r _lref lsha rref rsha; do
+  [ "$lsha" = "$zero" ] && continue  # deleting a ref
+  commit=$(git rev-parse "$lsha^{commit}")
+  case "$rref" in refs/tags/v*) tags+=("${rref#refs/tags/}:$commit") ;; esac
+  # What the remote doesn't have yet.
+  if [ "$rsha" != "$zero" ]; then
+    base="$rsha"
+  else
+    oldest=$(git rev-list --reverse "$commit" --not --remotes="$remote" | head -1)
+    [ -z "$oldest" ] && continue
+    base=$(git rev-parse -q --verify "$oldest^" || echo "$empty_tree")
+  fi
+  [ "$(git rev-list --count "$commit" --not "$base" 2>/dev/null || echo 1)" = 0 ] && continue
+  echo "pre-push: privacy check of ${rref#refs/*/}"
+  python3 tools/check_privacy.py --range "$base..$commit"
+  pushing_commits=1
+done
+
+if [ "$pushing_commits" = 1 ] || [ ${#tags[@]} -gt 0 ]; then
+  echo "pre-push: build and tests"
+  [ -f build/CMakeCache.txt ] || cmake -S . -B build -G Ninja >/dev/null
+  cmake --build build
+  ctest --test-dir build --output-on-failure
+fi
+
+for t in "${tags[@]}"; do
+  tag="${t%%:*}" commit="${t#*:}"
+  version="${tag#v}"
+  cmake_version=$(git show "$commit:CMakeLists.txt" | sed -nE 's/^project\(EQLegendsBuddy VERSION ([0-9.]+).*/\1/p')
+  if [ "$cmake_version" != "$version" ]; then
+    echo "pre-push: $tag doesn't match the version in CMakeLists.txt ($cmake_version)." >&2
+    exit 1
+  fi
+  out="dist/$tag"
+  if [ "$(cat "$out/.commit" 2>/dev/null)" != "$commit" ]; then
+    if [ "$(git rev-parse HEAD)" != "$commit" ]; then
+      echo "pre-push: check out $tag first, so its packages can be built from it." >&2
+      exit 1
+    fi
+    echo "pre-push: building the $tag packages"
+    packaging/build-release.sh
+  fi
+  # Release notes: the version's CHANGELOG.md section, and how to run each download.
+  notes=$(mktemp)
+  git show "$commit:CHANGELOG.md" | awk -v v="$version" '$0 ~ "^## "v"( |$)" {on=1; next} on && /^## / {exit} on' > "$notes"
+  printf '\n---\nDownloads: the AppImage for Linux (make it executable and run it); the zip for Windows (unzip it and run eqlegendsbuddy.exe); the dmg for macOS (not notarized yet: right-click the app and choose Open the first time).\n' >> "$notes"
+  echo "pre-push: uploading the $tag packages to a draft release"
+  if gh release view "$tag" >/dev/null 2>&1; then
+    gh release upload "$tag" "$out"/EQ_Legends_Buddy-* --clobber
+    gh release edit "$tag" --notes-file "$notes"
+  else
+    gh release create "$tag" "$out"/EQ_Legends_Buddy-* --draft --target "$commit" \
+      --title "EQ Legends Buddy $tag" --notes-file "$notes"
+  fi
+  rm -f "$notes"
+  echo "pre-push: draft ready - tools/release.sh publishes it after the push (or: gh release edit $tag --draft=false)"
+done

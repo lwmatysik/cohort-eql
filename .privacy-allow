@@ -1,0 +1,5 @@
+# Things tools/check_privacy.py may flag that belong here (one regular expression per line,
+# matched against the finding's text).
+
+# The FluidR3 soundfont's licence, which must be reproduced as is.
+getfrank@gmail\.com

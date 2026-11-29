@@ -10,3 +10,7 @@ __pycache__/
 *.pyc
 # Your own test settings (the character tests play as): see CONTRIBUTING.md
 .eqb-test.env
+# Your own release settings (packaging/build-release.sh)
+.eqb-release.env
+# Built packages
+dist/

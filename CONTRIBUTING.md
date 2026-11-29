@@ -21,6 +21,8 @@ These aren't up for debate in a pull request - they're what the project is.
 ## Before you start
 
 - **Small fixes** (a typo, a crash, a parser rule for one line): open a pull request straight away.
+- Changes to workflows, hooks, packaging, tools or the build need the maintainer's review
+  (`.github/CODEOWNERS`) - they run code on people's machines.
 - **Anything bigger** (a new tab, a new data source, a change to how something works): open an
   issue first so we can agree on the approach before you spend the time.
 - Bugs and ideas go in [the issue tracker](../../issues), using its forms.
@@ -38,6 +40,11 @@ ctest --test-dir build          # or ./build/eqb_tests
 - The build must stay **warning-free** with the project's flags (`-Wall -Wextra -Wpedantic
   -Wshadow`, `/W4` on MSVC).
 - **All tests pass.** New behaviour comes with tests; fixed bugs come with a test that failed before.
+- **Hooks**: run `tools/setup-hooks.sh` once. Before each commit they run the privacy check
+  (`tools/check_privacy.py`: no keys, emails, home paths, logs, databases or game files - and not
+  your character's name or real email, read from your own config); before each push, the privacy
+  check, a build and the tests. Commit with your GitHub noreply email
+  (`git config user.email <id>+<user>@users.noreply.github.com`).
 - **Memory safety**: before a bigger change, run the tests once under the sanitizers - a debug
   build with `-DCMAKE_CXX_FLAGS="-fsanitize=address,undefined"` (add `-DEQB_BUILD_GUI=OFF` to
   build just the core and tests). The parser's events point into the line they came from, so a
