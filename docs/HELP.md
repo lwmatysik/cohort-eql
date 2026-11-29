@@ -1,0 +1,164 @@
+# EQ Legends Buddy - Help
+
+EQ Legends Buddy reads the log file EverQuest Legends writes and turns it into meters, checklists,
+alerts and answers. It never touches the game itself: nothing is injected, nothing is automated.
+
+## Getting started
+
+1. **Turn logging on in game**: type `/log on` (it stays on between sessions).
+2. **Start the app.** It finds your logs by itself - a Windows install, or Wine, Lutris, Steam
+   Proton and Bottles prefixes on Linux, CrossOver on macOS - and follows whichever character
+   you're playing. If it can't find yours, use **File > Open Log File**.
+3. The first time it reads a log it imports the whole history (a large log takes a few seconds).
+   After that it only reads what's new.
+4. Optional but worth it: type `/outputfile inventory` in game now and then. The app picks the
+   file up by itself and the **Kits** tab then knows what you're wearing and what you own.
+
+The status bar shows the log being read, how many lines a minute are arriving, how long since the
+last one (it keeps climbing if `/log` is off), how much of the log the app understood, and the
+app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
+
+## The tabs
+
+- **Overview** - a dashboard: the current fight, your pace over the last hour (XP, AA, kills and
+  coin per hour, time to the next level), your target's history and drops, recent drops and kills,
+  and what killed you last.
+- **Combat** - one fight or the whole session ("Overall"): damage, healing and damage taken per
+  person and per ability, DPS over time, procs, stances. Click a fight in the browser for its
+  details and its own log lines; share a fight to chat or Discord. Right-click a name to mark it
+  as your pet.
+- **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
+  the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest
+  for you, and what it's for.
+- **Kills** - kills per mob, and **Your deaths**: each one with who and what hit you in the last
+  15 seconds.
+- **History** - experience, kills, fights, loot and coin per day.
+- **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
+- **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
+  they die. Correct the list yourself (right-click) and the app remembers.
+- **AAs** - every AA with ranks, costs and requirements, next to what you've trained.
+- **Kits** - your class trio's best gear, solved by TrioForge, for each role and item tier, with
+  the next three options for every slot (and how much of the kit's value each gives up).
+  - Your trio is guessed from the spells you use; change it with the three class boxes.
+  - With an inventory file, the **Wearing** column shows what's in each slot (green = the pick,
+    amber = a runner-up and its rank), the role your gear is closest to, and the items you already
+    own that the kit ranks higher - with the actual stat trade at both items' tiers, because the
+    kit compares every item at one tier.
+  - ✓ means you have it (looted, worn, in your bags, bank or equipment storage), ⌖ that it's on
+    your treasure hunt.
+  - Double-click an item for its page; right-click to add it to your treasure hunt.
+- **Treasure Hunt** - your shopping list of gear. For each item: where it comes from (drops,
+  quests, crafting), how often you've killed what drops it and when that's back up, and for quest
+  rewards the parts you hand in (ticked have/need) with **Hunt the parts**. **Where to go** ranks
+  zones by how many of your items drop there. Looting a hunted item plays a fanfare.
+- **Timers** - countdowns (your triggers, spell and ability timers), named mobs you've seen die
+  with when the wiki says they're back, and your tasks (weekly ones marked with how far into the
+  week they are).
+- **Factions** - every faction change the log reported, for this session and all time. The game
+  prints changes, not standings, so these are sums of what your log saw.
+- **Triggers** - what the app watches for and how it tells you (see below).
+- **Assistant** - ask questions about the game (see below).
+- **Live feed** - every line as the app understood it. Filter by type, search with **Ctrl+F**
+  (Esc clears).
+- **Unparsed** - the lines the app doesn't understand yet, grouped by shape. Double-click one to
+  make a trigger from it.
+
+## Overlays
+
+Small always-on-top panels to park over the game. Drag to move, drag the corner to resize,
+right-click for opacity, lock (click-through) and their own options. On Wayland desktops with
+layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
+
+| Overlay | Opens with | Shows |
+|---|---|---|
+| Floating meter | View > Floating Meter (Ctrl+M) | the current fight's damage |
+| Crawl checklist | View > Crawl Checklist (Ctrl+L) | rares still to kill |
+| Alerts | View > Alerts Overlay (Ctrl+J) | what just fired, and countdowns |
+| Buffs | View > Buffs Overlay (Ctrl+B) | the spells on you, with time left |
+
+The **Buffs overlay** shows every spell on you - yours or anyone's - as an icon with the time it
+has left: beneficial first, detrimental in red, then your abilities' cooldowns. Durations come from
+the wiki and are the longest a spell can last; a buff from a lower-level caster ends early and its
+tile goes when the game says it wore off. When several spells say the same thing as they land
+("You feel stronger."), the one you just cast is it; otherwise the tile names the family and
+shows "?".
+
+## Triggers and alerts
+
+A trigger watches for a line - text it contains, or a regular expression - and can show text on
+the alerts overlay, play a sound, speak, pop a desktop notification and start a countdown (with an
+optional warning before it ends). In the text, `{1}`, `{2}`... are what the expression's groups
+caught and `{line}` is the whole line. "Quiet for" stops a trigger repeating too often.
+
+The starter triggers cover tells, deaths, charm breaks, being summoned, invisibility fading, pet
+buffs and level-ups; **Add defaults** brings back any you deleted. Share triggers with **Copy
+share code** (one line starting `EQB1:`) or **Export**, and add someone else's with **Paste share
+code** or **Import**.
+
+Built-in alerts, each with its own switch: kit upgrades looted, treasure hunt items looted, hunt
+items that drop in the zone you just entered, named mobs going down (with when they're back), and
+spell & ability timers. Pick a **sound pack** and the volume at the top of the Triggers tab. Only
+new lines fire alerts - history being imported never does.
+
+## The assistant
+
+Ask in plain words: *where does an evil eye spawn in Lower Guk?*, *what drops Blood's Unity?*,
+*what's my best primary?* Answers come from the wiki and TrioForge notes the app finds for the
+question, plus (if you allow it) a summary of your character from your log: level, zone, trio,
+kit, treasure hunt, faction changes, tasks, last death. Sources are listed under each answer.
+
+Choose who answers with the box at the top and **Connection...**:
+
+- **On your own machine or network, free**: Ollama, or any OpenAI-compatible server (llama.cpp,
+  LM Studio, vLLM). Point it at the server's address and pick a model (⟳ lists them).
+- **Hosted, paid per use**: Claude (Anthropic), OpenAI, Meta's Llama API, or any OpenAI-compatible
+  service. Paste an API key; you can keep it for this run only.
+
+Reasoning models answer much faster with thinking off (the default); turn it on under Connection
+for hard questions.
+
+## Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| F1 | this help |
+| Ctrl+K | choose character |
+| Ctrl+O | open a log file |
+| Ctrl+M / Ctrl+L / Ctrl+J / Ctrl+B | floating meter / crawl checklist / alerts / buffs overlay |
+| Ctrl+F | search the live feed (on that tab) |
+| Enter / Shift+Enter | send / new line, in the assistant |
+| Ctrl+Q | quit |
+
+## Your data
+
+Everything stays on your computer. The app keeps its own database of what it read from your logs,
+your treasure hunt and your corrections:
+
+- Linux: `~/.local/share/EQLegendsBuddy/` (settings and triggers in `~/.config/EQLegendsBuddy/`)
+- Windows: `%APPDATA%\EQLegendsBuddy\`
+- macOS: `~/Library/Application Support/EQLegendsBuddy/`
+
+The only time anything leaves your computer is when you ask the assistant a question using a
+hosted model - the question, the game notes it found and (if allowed) your character summary go to
+that provider. Local models keep it on your machine or network.
+
+## Troubleshooting
+
+- **Nothing updates** - make sure `/log on` is set in game, and that the status bar names the
+  right log. **File > Choose Character** switches between characters.
+- **Numbers look wrong after an update** - **File > Re-import This Log** reads it again from the
+  start.
+- **The floating overlays aren't on top (Linux)** - on GNOME, which doesn't offer layer-shell,
+  start the app with `EQB_FORCE_X11=1` so they can stay on top through XWayland.
+- **No sounds** - check the volume on the Triggers tab and that the trigger has a sound. Builds
+  without Qt Multimedia can only beep.
+- **"Say" is greyed out** - no text-to-speech voice is installed (on Linux: speech-dispatcher).
+- **The Kits tab doesn't know what you wear** - type `/outputfile inventory` in game; the file
+  appears in the game folder and the app reads it within a few seconds.
+
+## About the data
+
+Item, spell, zone, quest and mob facts come from the EverQuest Legends Wiki, and best-gear kits and
+tier rules from TrioForge, both under CC BY-SA 4.0; zone notes from EQL Source. See **Help >
+License** for every notice. EQ Legends Buddy is an unofficial fan tool, not affiliated with
+Daybreak Game Company.
