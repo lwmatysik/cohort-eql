@@ -541,8 +541,11 @@ void AlertCenter::onLandedShared(const QString& line) {
         if (info.secs <= 0 && !info.permanent) return;  // an instant among them: not something that stays
     }
     auto same = std::find_if(buffs_.begin(), buffs_.end(), [&](const Buff& x) { return x.spell == b.spell; });
-    if (same != buffs_.end()) *same = b;
-    else buffs_.push_back(b);
+    if (same != buffs_.end()) {
+        *same = b;
+    } else {
+        buffs_.push_back(b);
+    }
     emit buffsChanged();
 }
 

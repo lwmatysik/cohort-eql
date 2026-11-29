@@ -85,6 +85,11 @@ target_compile_options(eqb_core PRIVATE ${EQB_WARNINGS})
 # ---- GUI: Qt 6 Widgets ----
 if(EQB_BUILD_GUI)
   set(CMAKE_AUTOMOC ON)
+  if(APPLE)
+    # Qt 6.8's FindWrapOpenGL links Apple's old AGL framework, which recent macOS SDKs (26+) no
+    # longer have: point it at OpenGL, which every SDK has and Qt links anyway.
+    set(WrapOpenGL_AGL "-framework OpenGL" CACHE STRING "What Qt links in place of AGL")
+  endif()
   find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network)
   qt_standard_project_setup()
   qt_add_executable(eqlegendsbuddy WIN32 MACOSX_BUNDLE

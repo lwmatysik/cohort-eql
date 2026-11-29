@@ -178,9 +178,9 @@ void BuffsOverlay::addMenuItems(QMenu& menu, const QPoint&) {
         QAction* a = size->addAction(label);
         a->setCheckable(true);
         a->setChecked(size_ == px);
-        connect(a, &QAction::triggered, this, [this, px = px] {
-            size_ = px;
-            settings().setValue("BuffsOverlay/TileSize", px);
+        connect(a, &QAction::triggered, this, [this, tile = px] {
+            size_ = tile;
+            settings().setValue("BuffsOverlay/TileSize", tile);
         });
     }
     QAction* n = menu.addAction(tr("Show names"));
