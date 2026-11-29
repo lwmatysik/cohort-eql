@@ -1,0 +1,102 @@
+:root {
+  --bg: #0f1026;
+  --bg2: #171a3d;
+  --card: #1c1f4a;
+  --line: #2c3170;
+  --text: #e8e9f5;
+  --dim: #a6a9cc;
+  --gold: #f0c766;
+  --gold2: #c8902e;
+  --link: #9fb4ff;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f6fb;
+    --bg2: #ececf6;
+    --card: #ffffff;
+    --line: #d9dbec;
+    --text: #1b1d3a;
+    --dim: #555979;
+    --gold: #b07a14;
+    --gold2: #8c5e0a;
+    --link: #3346b8;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+a { color: var(--link); }
+img { max-width: 100%; height: auto; display: block; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+header.top {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+header.top .wrap { display: flex; align-items: center; gap: 12px; height: 56px; }
+header.top img { width: 30px; height: 30px; }
+header.top .name { font-weight: 700; flex: 1; white-space: nowrap; }
+header.top nav a { color: var(--dim); text-decoration: none; margin-left: 16px; font-size: 15px; }
+header.top nav a:hover { color: var(--text); }
+
+.hero { text-align: center; padding: 72px 16px 48px; }
+.hero img.logo { width: 112px; height: 112px; margin: 0 auto 20px; filter: drop-shadow(0 10px 30px rgba(0,0,0,.35)); }
+.hero h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.1; margin: 0 0 12px; }
+.hero p.lede { font-size: clamp(17px, 2.4vw, 21px); color: var(--dim); max-width: 760px; margin: 0 auto 28px; }
+.downloads { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.btn {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 190px; padding: 12px 20px; border-radius: 12px; text-decoration: none;
+  background: linear-gradient(180deg, var(--gold), var(--gold2)); color: #1a1405; font-weight: 700;
+}
+.btn small { font-weight: 500; opacity: .8; }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.version { margin-top: 14px; color: var(--dim); font-size: 14px; }
+
+section { padding: 56px 0; border-top: 1px solid var(--line); }
+section h2 { font-size: clamp(24px, 3.6vw, 32px); margin: 0 0 8px; }
+section p.sub { color: var(--dim); margin: 0 0 28px; max-width: 760px; }
+
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 18px 16px; }
+.card h3 { margin: 0 0 6px; font-size: 17px; }
+.card p { margin: 0; color: var(--dim); font-size: 15px; }
+.card .ic { font-size: 22px; margin-bottom: 6px; }
+
+.shots { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+figure a { display: block; }
+figure img { width: 100%; aspect-ratio: 16 / 9.4; object-fit: cover; object-position: top left; }
+figure.small img { aspect-ratio: auto; object-fit: contain; background: #20232b; padding: 18px; }
+figcaption { padding: 10px 14px 12px; color: var(--dim); font-size: 14px; }
+figcaption b { color: var(--text); }
+
+.facts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.fact { text-align: center; padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.fact b { display: block; font-size: 30px; color: var(--gold); }
+.fact span { color: var(--dim); font-size: 14px; }
+
+ul.packs { columns: 2 260px; padding-left: 20px; color: var(--dim); }
+ul.packs b { color: var(--text); }
+
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--dim); font-size: 14px; }
+footer a { color: var(--dim); }
+
+/* the documents page */
+.doc { padding: 32px 0 64px; }
+.doc article { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 28px 28px; }
+.doc table { border-collapse: collapse; width: 100%; overflow-x: auto; display: block; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.doc code { background: var(--bg2); padding: 1px 5px; border-radius: 5px; }
+@media (max-width: 560px) {
+  header.top nav a.wide { display: none; }
+  .doc article { padding: 4px 16px 20px; }
+}

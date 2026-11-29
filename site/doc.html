@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EQ Legends Buddy - Help</title>
+  <link rel="icon" href="eqlegendsbuddy.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <img src="eqlegendsbuddy.svg" alt="">
+    <span class="name"><a href="./" style="color:inherit;text-decoration:none">EQ Legends Buddy</a></span>
+    <nav>
+      <a href="doc.html?f=HELP.md">Help</a>
+      <a href="doc.html?f=CHANGELOG.md">What's new</a>
+      <a href="./">Home</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap doc"><article id="doc">Loading...</article></main>
+<!-- The same Markdown files the app shows under its Help menu. -->
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script>
+const allowed = { "HELP.md": "Help", "CHANGELOG.md": "What's new" };
+const f = new URLSearchParams(location.search).get("f");
+const file = allowed[f] ? f : "HELP.md";
+document.title = "EQ Legends Buddy - " + allowed[file];
+fetch(file)
+  .then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+  .then(md => {
+    // The changelog's notes to contributors are HTML comments: leave them out.
+    document.getElementById("doc").innerHTML = marked.parse(md.replace(/<!--[\s\S]*?-->/g, ""));
+  })
+  .catch(() => { document.getElementById("doc").textContent = "Couldn't load " + file + "."; });
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EQ Legends Buddy</title>
+  <meta name="description" content="A lightweight companion for EverQuest Legends: meters, gear kits, a treasure hunt, alerts, buff timers and an assistant - read straight from your log. Free and open source.">
+  <!-- The repository, as owner/name, when the site isn't served from <owner>.github.io/<name>. -->
+  <meta name="eqb-repo" content="">
+  <link rel="icon" href="eqlegendsbuddy.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <img src="eqlegendsbuddy.svg" alt="">
+    <span class="name">EQ Legends Buddy</span>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#screenshots" class="wide">Screenshots</a>
+      <a href="doc.html?f=HELP.md">Help</a>
+      <a href="#" data-repo-link="">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <img class="logo" src="eqlegendsbuddy.svg" alt="EQ Legends Buddy">
+    <h1>Your companion for EverQuest Legends</h1>
+    <p class="lede">Meters, gear kits, a treasure hunt, alerts and buff timers - read straight from the log the game
+      writes. Light on your computer, private by design, free and open source.</p>
+    <div class="downloads">
+      <a class="btn" data-download="AppImage" href="#">Linux<small>AppImage</small></a>
+      <a class="btn" data-download="windows" href="#">Windows<small>portable zip</small></a>
+      <a class="btn" data-download="dmg" href="#">macOS<small>universal dmg</small></a>
+    </div>
+    <p class="version" id="version">Downloads come from the latest release on GitHub.</p>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>What it does</h2>
+      <p class="sub">Turn on <code>/log</code> in game and start the app. It finds your log, follows whichever
+        character you play, and understands about 99% of what the game writes.</p>
+      <div class="grid">
+        <div class="card"><div class="ic">⚔️</div><h3>Combat</h3><p>Per-fight and session meters, timelines,
+          abilities, procs, a fight browser - and a floating meter that sits over the game.</p></div>
+        <div class="card"><div class="ic">🛡️</div><h3>Kits</h3><p>Your class trio's best gear, solved by TrioForge,
+          with the next three options per slot - and, from <code>/outputfile inventory</code>, what you wear and the
+          trade of every swap at your items' real tiers.</p></div>
+        <div class="card"><div class="ic">🗺️</div><h3>Treasure Hunt</h3><p>A shopping list of gear: who drops it,
+          when they're back up, the quest parts to hand in, and which zones to go to for the most.</p></div>
+        <div class="card"><div class="ic">🔔</div><h3>Triggers and alerts</h3><p>Watch for any line: text over the
+          game, sounds, voice, desktop notifications, countdowns. Share them as a one-line code.</p></div>
+        <div class="card"><div class="ic">✨</div><h3>Buffs overlay</h3><p>Every spell on you - yours or anyone's - as
+          an icon with the time it has left, bad ones in red, and your abilities' cooldowns.</p></div>
+        <div class="card"><div class="ic">⏳</div><h3>Timers</h3><p>Named mobs you've seen die and when the wiki says
+          they're back, your weekly tasks, and your own countdowns.</p></div>
+        <div class="card"><div class="ic">🧭</div><h3>Maps and crawls</h3><p>Every zone map from your game in 2D and 3D,
+          and a live Dungeon Crawl checklist of the rares still to kill.</p></div>
+        <div class="card"><div class="ic">💬</div><h3>Assistant</h3><p>Ask about the game in plain words - answered
+          from the wiki, TrioForge and your own log, by a model on your machine or a hosted one.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots">
+    <div class="wrap">
+      <h2>Screenshots</h2>
+      <p class="sub">Click any to see it full size.</p>
+      <div class="shots">
+        <figure><a href="img/kits.webp"><img src="img/kits.webp" alt="The Kits tab" loading="lazy"></a>
+          <figcaption><b>Kits</b> - the pick and runner-ups for every slot, next to what you're wearing.</figcaption></figure>
+        <figure><a href="img/maps-3d.webp"><img src="img/maps-3d.webp" alt="A zone map in 3D" loading="lazy"></a>
+          <figcaption><b>Maps</b> - Lower Guk in 3D, with its named mobs and connections.</figcaption></figure>
+        <figure><a href="img/treasure-hunt.webp"><img src="img/treasure-hunt.webp" alt="The Treasure Hunt tab" loading="lazy"></a>
+          <figcaption><b>Treasure Hunt</b> - what you're after, where it drops, and what to hand in.</figcaption></figure>
+        <figure><a href="img/item.webp"><img src="img/item.webp" alt="An item page" loading="lazy"></a>
+          <figcaption><b>Item pages</b> - stats at the item's upgrade tier, and where it drops fastest for you.</figcaption></figure>
+        <figure><a href="img/timers.webp"><img src="img/timers.webp" alt="The Timers tab" loading="lazy"></a>
+          <figcaption><b>Timers</b> - named respawns and your tasks.</figcaption></figure>
+        <figure><a href="img/triggers.webp"><img src="img/triggers.webp" alt="The Triggers tab" loading="lazy"></a>
+          <figcaption><b>Triggers</b> - starter triggers, sound packs, and your own.</figcaption></figure>
+        <figure class="small"><a href="img/buffs-overlay.webp"><img src="img/buffs-overlay.webp" alt="The buffs overlay" loading="lazy"></a>
+          <figcaption><b>Buffs overlay</b> - spells on you, with the time they have left.</figcaption></figure>
+        <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" alt="The alerts overlay" loading="lazy"></a>
+          <figcaption><b>Alerts overlay</b> - tells, deaths and countdowns, over the game.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="principles">
+    <div class="wrap">
+      <h2>Light, private, honest</h2>
+      <p class="sub">It reads the log and data files the game writes - nothing else. No memory reading, no injection,
+        no automation, no telemetry. Your data stays on your computer.</p>
+      <div class="facts">
+        <div class="fact"><b>~86 MB</b><span>of memory, idle</span></div>
+        <div class="fact"><b>~0.1%</b><span>CPU while you play</span></div>
+        <div class="fact"><b>&lt; 2 s</b><span>to import a 150 MB log</span></div>
+        <div class="fact"><b>99%</b><span>of log lines understood</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sounds">
+    <div class="wrap">
+      <h2>Six sound packs</h2>
+      <p class="sub">Original alert sounds, from warm dashboard chimes to after-hours industrial.</p>
+      <ul class="packs">
+        <li><b>Day shift</b> - warm electric-piano chimes, all mids</li>
+        <li><b>Night shift</b> - the same tunes after hours: saws, tape grit, slapback</li>
+        <li><b>Starship day watch</b> - bridge-computer blips and bells</li>
+        <li><b>Starship night watch</b> - softer filtered bloops over an engine hum</li>
+        <li><b>Faire</b> - lute, harp, recorder, hunting horn and a bagpipe drone</li>
+        <li><b>Crystal overdrive</b> - seventies prog rock meets a sixteen-bit RPG</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="contribute">
+    <div class="wrap">
+      <h2>Get involved</h2>
+      <p class="sub">Bug reports, ideas, parser rules for lines the app doesn't understand yet, and pull requests
+        are all welcome. Start with the <a href="#" data-repo-link="/blob/main/CONTRIBUTING.md">contributing guide</a>,
+        or <a href="#" data-repo-link="/issues/new/choose">open an issue</a>.</p>
+      <div class="downloads" style="justify-content:flex-start">
+        <a class="btn ghost" href="doc.html?f=HELP.md">Read the help</a>
+        <a class="btn ghost" href="doc.html?f=CHANGELOG.md">What's new</a>
+        <a class="btn ghost" href="#" data-repo-link="">Source on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>EQ Legends Buddy is free and open source under the
+      <a href="#" data-repo-link="/blob/main/LICENSE">BSD 3-Clause License</a>. Game data from the EverQuest Legends Wiki
+      and TrioForge (CC BY-SA 4.0) and EQL Source - see the
+      <a href="#" data-repo-link="/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.</p>
+    <p>An unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company. EverQuest is a registered
+      trademark of Daybreak Game Company LLC.</p>
+  </div>
+</footer>
+
+<script>
+// Which repository this site belongs to: <owner>.github.io/<repo>/, or the eqb-repo meta tag.
+const repo = (() => {
+  const meta = document.querySelector('meta[name="eqb-repo"]').content.trim();
+  if (meta) return meta;
+  const host = location.hostname;
+  if (host.endsWith(".github.io")) {
+    const owner = host.split(".")[0];
+    const first = location.pathname.split("/").filter(Boolean)[0];
+    return owner + "/" + (first && !first.includes(".") ? first : host);
+  }
+  return "";
+})();
+const github = repo ? "https://github.com/" + repo : "";
+for (const a of document.querySelectorAll("[data-repo-link]")) {
+  if (github) a.href = github + a.dataset.repoLink;
+  else a.removeAttribute("href");
+}
+// The download buttons: straight to the latest release's files, else to the releases page.
+for (const a of document.querySelectorAll("[data-download]")) a.href = github ? github + "/releases/latest" : "#";
+if (repo) {
+  fetch("https://api.github.com/repos/" + repo + "/releases/latest")
+    .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then(rel => {
+      for (const a of document.querySelectorAll("[data-download]")) {
+        const asset = rel.assets.find(x => x.name.includes(a.dataset.download));
+        if (asset) a.href = asset.browser_download_url;
+      }
+      document.getElementById("version").textContent =
+        rel.name + " · released " + new Date(rel.published_at).toLocaleDateString();
+    })
+    .catch(() => {
+      document.getElementById("version").textContent = "No release yet - the buttons open the releases page.";
+    });
+}
+</script>
+</body>
+</html>
