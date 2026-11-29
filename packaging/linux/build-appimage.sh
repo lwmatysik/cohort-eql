@@ -10,6 +10,9 @@ cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_P
 cmake --build /tmp/build
 rm -rf /tmp/AppDir
 DESTDIR=/tmp/AppDir cmake --install /tmp/build
+# The AppImage's own icon (file managers show it): a PNG at the top of the AppDir, and .DirIcon.
+cp /tmp/AppDir/usr/share/icons/hicolor/256x256/apps/eqlegendsbuddy.png /tmp/AppDir/eqlegendsbuddy.png
+ln -sf eqlegendsbuddy.png /tmp/AppDir/.DirIcon
 cd /tmp
 export QMAKE="$QT_ROOT_DIR/bin/qmake"
 # linuxdeploy finds the app's libraries the way the loader would, and Qt isn't in a system folder.
