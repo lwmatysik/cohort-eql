@@ -6,6 +6,12 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Settings > Appearance: follow the system's light or dark theme, or pick Light or Dark for Cohort
+  alone. Where the system's look can't be dark (Windows 10), Dark uses one of Cohort's own; and
+  Windows 10 set to dark now gets it when following the system.
+- Map lines in strong colours (pure blue) are lifted on dark backgrounds, like the black ones.
+- Trigger share codes start `COH1:` now; `EQB1:` codes from before still paste in.
+
 ## 0.3.0 - 2026-11-30
 
 - Mez timers: every mez on a mob counts down on the alerts overlay - yours and your group's -

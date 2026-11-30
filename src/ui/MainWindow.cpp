@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -253,6 +254,15 @@ void MainWindow::buildMenus() {
     follow->setChecked(settings().value("AutoFollow", true).toBool());
     follow->setToolTip(tr("Switch automatically to whichever character log is being written"));
     set->addAction(tr("&Encounter Timeout..."), this, &MainWindow::onTimeout);
+    QMenu* look = set->addMenu(tr("A&ppearance"));
+    auto* looks = new QActionGroup(look);
+    for (const auto& [mode, label] : {std::pair{Appearance::System, tr("Follow the &System")},
+                                      std::pair{Appearance::Light, tr("&Light")}, std::pair{Appearance::Dark, tr("&Dark")}}) {
+        QAction* a = look->addAction(label, this, [m = mode] { setAppearance(m); });
+        a->setCheckable(true);
+        a->setChecked(appearance() == mode);
+        looks->addAction(a);
+    }
     if (!desktop::appImage().isEmpty()) {  // an AppImage: the desktop doesn't know it unless it's added
         auto* entry = set->addAction(tr("&Applications Menu Entry"));
         entry->setCheckable(true);

@@ -176,7 +176,7 @@ TriggersPage::TriggersPage(AlertCenter& alerts, QWidget* parent) : Page(parent),
     }));
     tools->addWidget(button(tr("Paste share code"), tr("Add triggers someone shared with you"), [this] {
         bool ok = false;
-        const QString code = QInputDialog::getText(this, tr("Paste share code"), tr("Share code (starts with EQB1:)"),
+        const QString code = QInputDialog::getText(this, tr("Paste share code"), tr("Share code (starts with COH1: or EQB1:)"),
                                                    QLineEdit::Normal, QApplication::clipboard()->text().trimmed(), &ok);
         if (!ok || code.isEmpty()) return;
         QString err;

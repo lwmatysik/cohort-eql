@@ -20,6 +20,10 @@ The status bar shows the log being read, how many lines a minute are arriving, h
 last one (it keeps climbing if `/log` is off), how much of the log the app understood, and the
 app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
 
+Cohort follows your system's light or dark theme. **Settings > Appearance** picks light or dark
+for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a
+dark look of Cohort's own.
+
 ## The tabs
 
 - **Overview** - a dashboard: the current fight, your pace over the last hour (XP, AA, kills and
@@ -138,8 +142,8 @@ caught and `{line}` is the whole line. "Quiet for" stops a trigger repeating too
 
 The starter triggers cover tells, deaths, charm breaks, being summoned, invisibility fading, pet
 buffs and level-ups; **Add defaults** brings back any you deleted. Share triggers with **Copy
-share code** (one line starting `EQB1:`) or **Export**, and add someone else's with **Paste share
-code** or **Import**.
+share code** (one line starting `COH1:`; older `EQB1:` codes still work) or **Export**, and add
+someone else's with **Paste share code** or **Import**.
 
 Built-in alerts, each with its own switch: kit upgrades looted, treasure hunt items looted, hunt
 items that drop in the zone you just entered, named mobs going down (with when they're back),
@@ -223,6 +227,8 @@ Nothing leaves your computer unless you ask:
   first time it runs from an AppImage; **Settings > Applications Menu Entry** adds or removes it
   (`~/.local/share/applications/cohort-eql.desktop` and its icon), and it follows the AppImage if
   you move it or run a newer one.
+- **Hard-to-read colours, or light when you wanted dark** - pick **Settings > Appearance > Light**
+  or **Dark**: Cohort then draws that whatever the system's theme does.
 - **The floating overlays aren't on top (Linux)** - on GNOME, which doesn't offer layer-shell,
   start the app with `EQB_FORCE_X11=1` so they can stay on top through XWayland.
 - **No sounds** - check the volume on the Triggers tab and that the trigger has a sound. Builds

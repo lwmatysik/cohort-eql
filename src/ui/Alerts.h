@@ -78,7 +78,7 @@ public:
     static QString triggersPath();  // triggers.json in the settings folder
     bool importFrom(const QString& path, QString* err);  // adds to the list
     bool exportTo(const QString& path, const std::vector<Trigger>& which, QString* err) const;
-    // Triggers as one line of text to paste in chat or Discord ("EQB1:..."), and back.
+    // Triggers as one line of text to paste in chat or Discord ("COH1:...", or "EQB1:..." from before the rename), and back.
     static QString shareCode(const std::vector<Trigger>& which);
     static std::vector<Trigger> fromShareCode(const QString& code, QString* err);
     void addTriggers(const std::vector<Trigger>& t);

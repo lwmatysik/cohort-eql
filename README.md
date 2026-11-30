@@ -150,7 +150,7 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   start a countdown (with a warning before it ends). Starter triggers cover tells, deaths, charm
   breaks, summons, invisibility fading, pet buffs and level-ups; build your own from any line on
   the Unparsed tab. Six sound packs: Day shift, Night shift, Starship day watch, Starship night watch, Faire,
-  Crystal overdrive. Share triggers as a one-line code (`EQB1:...`) or a file. Built in, each
+  Crystal overdrive. Share triggers as a one-line code (`COH1:...`) or a file. Built in, each
   switchable: kit upgrades and hunt items looted, "your hunt items drop here" when you zone in,
   named mobs going down (with their respawn), and spell and ability timers - your spells with a
   duration count down from the moment they land until they wear off, and an ability on cooldown

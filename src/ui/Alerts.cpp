@@ -973,14 +973,19 @@ QString AlertCenter::shareCode(const std::vector<Trigger>& which) {
     QJsonArray a;
     for (const auto& t : which) a.append(t.toJson());
     const QByteArray json = QJsonDocument(QJsonObject{{"version", 1}, {"triggers", a}}).toJson(QJsonDocument::Compact);
-    return "EQB1:" + QString::fromLatin1(qCompress(json, 9).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    return "COH1:" + QString::fromLatin1(qCompress(json, 9).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
 }
 
 std::vector<Trigger> AlertCenter::fromShareCode(const QString& code, QString* err) {
     std::vector<Trigger> out;
     QString c = code.trimmed();
-    if (!c.startsWith("EQB1:")) {
-        if (err) *err = tr("That isn't a trigger share code (they start with EQB1:).");
+    // COH1: since the rename; EQB1: codes (EQ Legends Buddy's) are the same inside.
+    if (!c.startsWith("COH1:") && !c.startsWith("EQB1:")) {
+        if (err) *err = tr("That isn't a trigger share code (they start with COH1:, or EQB1: from before).");
+        return out;
+    }
+    if (c.size() > 500000) {  // far past any real one: someone else's paste, not worth unpacking
+        if (err) *err = tr("That code is too long to be a trigger share code.");
         return out;
     }
     c.remove(0, 5);

@@ -68,11 +68,11 @@ int main(int argc, char** argv) {
     QGuiApplication::setDesktopFileName("cohort-eql");
     QApplication app(argc, argv);
     QApplication::setWindowIcon(QIcon(":/icons/cohort-eql.png"));
-    ui::keepDimTextReadable();
 
     // ~/.local/share/cohort-eql on Linux, %APPDATA%\cohort-eql on Windows,
     // ~/Library/Application Support/cohort-eql on macOS.
     moveFromOldName();
+    ui::startAppearance();  // after the move: it reads the settings
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dataDir);
     QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));

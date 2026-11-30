@@ -48,13 +48,19 @@ QString percent(double pct, int decimals = 1);
 
 // Stable colour per actor name; you and your pets get the highlight colour.
 QColor actorColour(std::string_view name, bool you, bool dark);
-bool isDarkTheme();
-// The theme's dim text (QPalette::PlaceholderText, which the app's greyed labels use) made readable:
-// some setups - an AppImage's Qt on a dark KDE theme - take the dark colours but keep the light
-// theme's near-black placeholder. Then that one role is set to a grey between text and background,
-// worked out again whenever the theme changes. Call once, after the QApplication is made.
-void keepDimTextReadable();
-// The grey `keepDimTextReadable` uses: `share` of the way from text to background.
+bool isDarkTheme();  // whether the window is drawn dark (whatever the system asked for)
+
+// Light or dark: following the system, or one of them whatever it says. Where the native style
+// can't draw what's wanted (Windows 10's is light only), Fusion does. Some setups - an AppImage's
+// Qt on a dark KDE theme - take the dark colours but keep the light theme's near-black placeholder
+// text: that one role then gets a grey between text and background.
+enum class Appearance { System, Light, Dark };
+Appearance appearance();
+void setAppearance(Appearance a);  // saved, and applied now
+// Once, after the QApplication is made and settings can be read: applies it, and again whenever
+// the system's theme changes.
+void startAppearance();
+// The grey for that placeholder text: `share` of the way from text to background.
 QColor readableDim(const QColor& text, const QColor& background, double share = 0.45);
 // Whether a colour (with its alpha, over `background`) stands out from that background enough to read.
 bool readableOn(const QColor& c, const QColor& background);

@@ -27,15 +27,17 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 // Map files draw most lines black, which vanishes on a dark background: lift dark colours toward
-// the text colour in dark mode, and pale ones toward it in light mode.
+// the text colour in dark mode, and pale ones toward it in light mode. By how bright they look
+// (pure blue is as dark as dark grey), and coloured ones less, so they keep their colour.
 QColor adapt(QColor c, bool dark, const QColor& text) {
-    const int l = c.lightness();
+    const double luma = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue();
+    const bool coloured = c.hsvSaturation() > 100;
     auto mix = [](const QColor& a, const QColor& b, double t) {
         return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
                                 a.blueF() + (b.blueF() - a.blueF()) * t);
     };
-    if (dark && l < 110) return mix(c, text, 0.75);
-    if (!dark && l > 200) return mix(c, text, 0.6);
+    if (dark && luma < 90) return mix(c, text, coloured ? 0.45 : 0.75);
+    if (!dark && luma > 200) return mix(c, text, coloured ? 0.35 : 0.6);
     return c;
 }
 
@@ -115,6 +117,14 @@ void MapView2D::setContent(const MapContent& c, bool refit) {
     rebuild();
     if (refit || !fitted_) fit();
     update();
+}
+
+void MapView2D::changeEvent(QEvent* e) {
+    if (e->type() == QEvent::PaletteChange) {
+        rebuild();
+        update();
+    }
+    QWidget::changeEvent(e);
 }
 
 void MapView2D::rebuild() {

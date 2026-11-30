@@ -11,6 +11,7 @@
 #include <QHeaderView>
 #include <QPalette>
 #include <QStandardPaths>
+#include <QStyle>
 #include <QStyleHints>
 #include <QTableView>
 
@@ -72,10 +73,8 @@ QColor actorColour(std::string_view name, bool you, bool /*dark*/) {
 }
 
 bool isDarkTheme() {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    auto scheme = QGuiApplication::styleHints()->colorScheme();
-    if (scheme != Qt::ColorScheme::Unknown) return scheme == Qt::ColorScheme::Dark;
-#endif
+    // What's drawn, not what the system says it wants: on Windows 10, say, Qt's Windows style
+    // stays light when the system is dark.
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
@@ -91,12 +90,78 @@ bool readableOn(const QColor& c, const QColor& background) {
 }
 
 namespace {
-void fixDimText() {
-    // Start from the theme's own palette, then set only what needs it: the rest keeps following it.
+QString g_nativeStyle;  // the style Qt chose for this system, before any forcing
+bool g_applying = false;
+
+bool paletteDark(const QPalette& p) { return p.color(QPalette::Window).lightness() < 128; }
+
+// Fusion's dark colours, for when the native style can't draw dark (Windows 10's, some Linux setups).
+QPalette darkPalette() {
+    QPalette p;
+    const QColor window(0x2b, 0x2b, 0x2b), base(0x1f, 0x1f, 0x1f), button(0x35, 0x35, 0x35), text(0xe6, 0xe6, 0xe6);
+    p.setColor(QPalette::Window, window);
+    p.setColor(QPalette::WindowText, text);
+    p.setColor(QPalette::Base, base);
+    p.setColor(QPalette::AlternateBase, QColor(0x27, 0x27, 0x27));
+    p.setColor(QPalette::ToolTipBase, QColor(0x3a, 0x3a, 0x3a));
+    p.setColor(QPalette::ToolTipText, text);
+    p.setColor(QPalette::PlaceholderText, QColor(0x8f, 0x8f, 0x8f));
+    p.setColor(QPalette::Text, text);
+    p.setColor(QPalette::Button, button);
+    p.setColor(QPalette::ButtonText, text);
+    p.setColor(QPalette::BrightText, QColor(0xff, 0x6b, 0x6b));
+    p.setColor(QPalette::Light, QColor(0x4a, 0x4a, 0x4a));
+    p.setColor(QPalette::Midlight, QColor(0x40, 0x40, 0x40));
+    p.setColor(QPalette::Mid, QColor(0x24, 0x24, 0x24));
+    p.setColor(QPalette::Dark, QColor(0x1a, 0x1a, 0x1a));
+    p.setColor(QPalette::Shadow, QColor(0x0a, 0x0a, 0x0a));
+    p.setColor(QPalette::Highlight, QColor(0x2f, 0x6f, 0xc4));
+    p.setColor(QPalette::HighlightedText, Qt::white);
+    p.setColor(QPalette::Link, QColor(0x6c, 0xb0, 0xff));
+    p.setColor(QPalette::LinkVisited, QColor(0xb4, 0x8e, 0xf0));
+    const QColor off(0x80, 0x80, 0x80);
+    for (auto r : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) p.setColor(QPalette::Disabled, r, off);
+    p.setColor(QPalette::Disabled, QPalette::Highlight, QColor(0x45, 0x45, 0x45));
+    p.setColor(QPalette::Disabled, QPalette::Base, window);
+    return p;
+}
+
+// Whether you (or, following the system, the system) want dark; the system's own wish where it
+// says one, else whatever its theme draws.
+bool wantDark(Appearance mode, const QPalette& native) {
+    if (mode != Appearance::System) return mode == Appearance::Dark;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    const auto scheme = QGuiApplication::styleHints()->colorScheme();
+    if (scheme != Qt::ColorScheme::Unknown) return scheme == Qt::ColorScheme::Dark;
+#endif
+    return paletteDark(native);
+}
+
+void applyAppearance() {
+    if (g_applying) return;  // asking for a scheme can announce a change straight back
+    g_applying = true;
+    const Appearance mode = appearance();
+    if (g_nativeStyle.isEmpty()) g_nativeStyle = QApplication::style()->name();
+    if (QApplication::style()->name().compare(g_nativeStyle, Qt::CaseInsensitive) != 0) QApplication::setStyle(g_nativeStyle);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    // Where the platform can (Windows 11's style, macOS), this switches the native look itself.
+    QGuiApplication::styleHints()->setColorScheme(mode == Appearance::Light  ? Qt::ColorScheme::Light
+                                                  : mode == Appearance::Dark ? Qt::ColorScheme::Dark
+                                                                             : Qt::ColorScheme::Unknown);
+#endif
+    // Start from the theme's own palette: set only what needs it, and the rest keeps following it.
     QGuiApplication::setPalette(QPalette());
-    const QPalette p = QGuiApplication::palette();
-    QPalette fix;
-    bool any = false;
+    QPalette p = QGuiApplication::palette();
+    bool forced = false;
+    if (paletteDark(p) != wantDark(mode, p)) {  // the native style can't: Fusion can draw either
+        QApplication::setStyle(QStringLiteral("Fusion"));
+        p = wantDark(mode, p) ? darkPalette() : QApplication::style()->standardPalette();
+        forced = true;
+    }
+    // Some setups - an AppImage's Qt on a dark KDE theme - take the dark colours but keep the light
+    // theme's near-black placeholder: that one role gets a grey between text and background.
+    QPalette fix = forced ? p : QPalette();
+    bool any = forced;
     for (auto g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
         const QColor bg = p.color(g, QPalette::Window);
         if (readableOn(p.color(g, QPalette::PlaceholderText), bg)) continue;
@@ -104,13 +169,24 @@ void fixDimText() {
         any = true;
     }
     if (any) QGuiApplication::setPalette(fix);
+    g_applying = false;
 }
 }  // namespace
 
-void keepDimTextReadable() {
-    fixDimText();
+Appearance appearance() {
+    const QString v = settings().value("Appearance", "system").toString();
+    return v == "light" ? Appearance::Light : v == "dark" ? Appearance::Dark : Appearance::System;
+}
+
+void setAppearance(Appearance a) {
+    settings().setValue("Appearance", a == Appearance::Light ? "light" : a == Appearance::Dark ? "dark" : "system");
+    applyAppearance();
+}
+
+void startAppearance() {
+    applyAppearance();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp, [] { fixDimText(); });
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp, [] { applyAppearance(); });
 #endif
 }
 
