@@ -1,4 +1,4 @@
-EQ Legends Buddy alert sounds
+Cohort alert sounds
 
 All rendered by tools/sounds/make_sounds.py from phrases written for this project and processed
 with ffmpeg, ZAM plugins and LSP Plugins.

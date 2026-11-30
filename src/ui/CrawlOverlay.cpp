@@ -11,7 +11,7 @@
 namespace eqb::ui {
 
 CrawlOverlay::CrawlOverlay(CrawlTracker& tracker)
-    : FloatingPanel("CrawlOverlay", tr("EQ Legends Buddy - Crawl checklist"), QSize(260, 320), QPoint(80, 320)), tracker_(tracker) {
+    : FloatingPanel("CrawlOverlay", tr("Cohort - Crawl checklist"), QSize(260, 320), QPoint(80, 320)), tracker_(tracker) {
     hideKilled_ = settings().value("CrawlOverlay/HideKilled", false).toBool();
     connect(&tracker_, &CrawlTracker::changed, this, &CrawlOverlay::refresh);
     clock_.setInterval(15000);

@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=EQ Legends Buddy
+Name=Cohort
 GenericName=EverQuest Legends companion
 Comment=Meters, checklists, alerts and answers from your EverQuest Legends log
-Exec=eqlegendsbuddy
-Icon=eqlegendsbuddy
+Exec=cohort-eql
+Icon=cohort-eql
 Terminal=false
 Categories=Game;Utility;
-Keywords=EverQuest;EQ;log;parser;DPS;meter;
-StartupWMClass=eqlegendsbuddy
+Keywords=EverQuest;Legends;EQ;EQL;log;parser;DPS;meter;overlay;leveling;
+StartupWMClass=cohort-eql

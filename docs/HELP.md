@@ -1,7 +1,7 @@
-# EQ Legends Buddy - Help
+# Cohort - Help
 
-EQ Legends Buddy reads the log file EverQuest Legends writes and turns it into meters, checklists,
-alerts and answers. It never touches the game itself: nothing is injected, nothing is automated.
+Cohort, a companion for EverQuest Legends (called EQ Legends Buddy up to 0.1.1), reads the log
+file the game writes and turns it into meters, checklists, alerts and answers. It never touches the game itself: nothing is injected, nothing is automated.
 
 ## Getting started
 
@@ -167,9 +167,9 @@ the old one. Or choose **Save a merged copy** to leave your log alone.
 Everything stays on your computer. The app keeps its own database of what it read from your logs,
 your treasure hunt and your corrections:
 
-- Linux: `~/.local/share/EQLegendsBuddy/` (settings and triggers in `~/.config/EQLegendsBuddy/`)
-- Windows: `%APPDATA%\EQLegendsBuddy\`
-- macOS: `~/Library/Application Support/EQLegendsBuddy/`
+- Linux: `~/.local/share/cohort-eql/` (settings and triggers in `~/.config/cohort-eql/`)
+- Windows: `%APPDATA%\cohort-eql\`
+- macOS: `~/Library/Application Support/cohort-eql/`
 
 The only time anything leaves your computer is when you ask the assistant a question using a
 hosted model - the question, the game notes it found and (if allowed) your character summary go to
@@ -193,5 +193,5 @@ that provider. Local models keep it on your machine or network.
 
 Item, spell, zone, quest and mob facts come from the EverQuest Legends Wiki, and best-gear kits and
 tier rules from TrioForge, both under CC BY-SA 4.0; zone notes from EQL Source. See **Help >
-License** for every notice. EQ Legends Buddy is an unofficial fan tool, not affiliated with
+License** for every notice. Cohort is an unofficial fan tool, not affiliated with
 Daybreak Game Company.

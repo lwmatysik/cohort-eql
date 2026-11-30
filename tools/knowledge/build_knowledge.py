@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build data/knowledge.sqlite - item knowledge for EQ Legends Buddy - from the EverQuest Legends
+Build data/knowledge.sqlite - item knowledge for Cohort - from the EverQuest Legends
 wiki (eqlwiki.com, MediaWiki).
 
     python3 tools/knowledge/build_knowledge.py                 # full build (cached responses reused)
@@ -76,7 +76,7 @@ from datetime import datetime, timezone
 API = "https://eqlwiki.com/api.php"
 SITE = "https://eqlwiki.com/"
 # Generic and identifying the tool only - no personal details go to a third-party site.
-USER_AGENT = "EQLegendsBuddy-knowledge-builder/0.1 (MediaWiki API client)"
+USER_AGENT = "Cohort-knowledge-builder/0.1 (MediaWiki API client)"
 BATCH = 50           # pages per content request: the API's limit for anonymous clients
 API_DELAY = 1.0      # seconds between API requests
 IMG_DELAY = 0.5      # seconds between icon downloads

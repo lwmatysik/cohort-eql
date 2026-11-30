@@ -1,4 +1,4 @@
-# On Windows: build EQ_Legends_Buddy-<version>-windows-x64.zip (portable: unzip and run) from the
+# On Windows: build Cohort-<version>-windows-x64.zip (portable: unzip and run) from the
 # source in the current directory. Needs Python and Visual Studio 2022's C++ Build Tools
 # (packaging/windows/setup.ps1); Qt 6.8 LTS, CMake and Ninja are fetched into
 # %LOCALAPPDATA%\eqb-build the first time. Run over SSH by packaging/build-release.sh.
@@ -36,12 +36,12 @@ Run cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_
     -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF
 Run cmake --build build-win
 Run cmake --install build-win --prefix pkg
-Run "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations pkg\bin\eqlegendsbuddy.exe
+Run "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations pkg\bin\cohort-eql.exe
 # The C++ runtime beside the .exe (app-local, as Microsoft's redistribution terms allow), so the zip
 # runs on a fresh Windows without installing anything.
 Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC143.CRT\*.dll" pkg\bin\
 
-$name = "EQ_Legends_Buddy-$Version-windows-x64"
+$name = "Cohort-$Version-windows-x64"
 Remove-Item -Recurse -Force $name, "$name.zip" -ErrorAction SilentlyContinue
 Move-Item pkg\bin $name
 Compress-Archive -Path $name -DestinationPath "$name.zip"

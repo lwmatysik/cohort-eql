@@ -1,8 +1,12 @@
-# EQ Legends Buddy
+# Cohort - a companion for EverQuest Legends
 
-A lightweight companion for **EverQuest Legends**, written in C++20 with Qt 6 and SQLite.
-It reads the log file the game already writes and turns it into a damage meter, a floating
-overlay, loot and kill history, session stats and a live feed.
+A lightweight, free and open-source companion for **EverQuest Legends** on Linux, Windows and
+macOS, written in C++20 with Qt 6 and SQLite. It reads the log file the game already writes and
+turns it into a DPS meter, floating overlays, a leveling tracker, loot and kill history, alerts,
+buff timers, session stats and a live feed. Runs natively on Linux, with the game under Wine.
+No telemetry.
+
+Called EQ Legends Buddy up to 0.1.1.
 
 It only reads your log. Nothing is injected into the game, no game files are touched, nothing is
 automated.
@@ -182,12 +186,12 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
 - **Help > Help Documentation** (F1) is the user guide ([docs/HELP.md](docs/HELP.md)); **What's
   New** shows [CHANGELOG.md](CHANGELOG.md); **License** shows the licence and every third-party
   notice; **About** gives the version, Qt and display details and the data credits. All of it is
-  built into the app, so it works offline. `eqlegendsbuddy --version` prints the version.
-- One version number for everything: `project(EQLegendsBuddy VERSION x.y.z)` in CMakeLists.txt.
+  built into the app, so it works offline. `cohort-eql --version` prints the version.
+- One version number for everything: `project(Cohort VERSION x.y.z)` in CMakeLists.txt.
   To release, bump it, add the new section to CHANGELOG.md, and tag the commit `vx.y.z`.
 - Contributions are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md) and the
   [Code of Conduct](CODE_OF_CONDUCT.md); security problems go through [SECURITY.md](SECURITY.md).
-- EQ Legends Buddy is released under the [BSD 3-Clause License](LICENSE). The data and libraries
+- Cohort is released under the [BSD 3-Clause License](LICENSE). The data and libraries
   it uses keep their own terms - the wiki and TrioForge data (CC BY-SA 4.0), the sound samples
   (MIT), Qt (LGPL-3.0) - listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -200,7 +204,7 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
 # Debian: sudo apt install cmake ninja-build qt6-base-dev qt6-wayland libsqlite3-dev liblayershellqtinterface-dev
 cmake -S . -B build -G Ninja
 ninja -C build
-./build/eqlegendsbuddy
+./build/cohort-eql
 ```
 
 Runs natively on both Xorg and Wayland. The only difference is the floating meter, because
@@ -219,7 +223,7 @@ elsewhere the tray icon shows them).
 LayerShellQt is optional at build time (CMake says whether it found it; KDE Plasma already ships
 it). The meter's background is per-pixel translucent, so its opacity setting works on Wayland
 too. On a desktop
-without layer-shell, `EQB_FORCE_X11=1 ./build/eqlegendsbuddy` runs through XWayland so the
+without layer-shell, `EQB_FORCE_X11=1 ./build/cohort-eql` runs through XWayland so the
 meter can stay on top. `EQB_VERBOSE=1` prints which display mode is in use.
 
 ### Windows / macOS
@@ -249,7 +253,7 @@ Releases are built locally, by the git hooks, from exactly what's committed:
 
 Turn the hooks on once per clone with `tools/setup-hooks.sh`. Then, to release:
 
-1. Bump `project(EQLegendsBuddy VERSION ...)` in CMakeLists.txt, move the changelog's
+1. Bump `project(Cohort VERSION ...)` in CMakeLists.txt, move the changelog's
    **Unreleased** notes under the new version, and commit on `main`.
 2. Run `tools/release.sh`: it tags `v<version>` and pushes; the pre-push hook checks, builds and
    tests, and builds the packages into `dist/`; then the script makes the GitHub release (notes
@@ -310,7 +314,7 @@ python3 tools/knowledge/build_knowledge.py               # full build (~15 min t
 python3 tools/knowledge/build_knowledge.py --limit 200   # quick check
 ```
 
-The app looks for the file beside its executable, in `share/eqlegendsbuddy/` (Linux installs),
+The app looks for the file beside its executable, in `share/cohort-eql/` (Linux installs),
 in the app bundle's `Resources/` (macOS), in the source tree's `data/` (development builds), or
 wherever `EQB_KNOWLEDGE` points; `cmake --install` puts it in the right place. Without it the app
 works as before, just without item facts and icons.
@@ -367,11 +371,11 @@ are greyed and routes go around them.
 
 ## Data
 
-- Linux: `~/.local/share/EQLegendsBuddy/eqbuddy.sqlite` (and `rag.sqlite`, the assistant's index,
-  rebuilt by itself whenever the item knowledge changes), settings in `~/.config/EQLegendsBuddy/settings.ini`,
-  triggers in `~/.config/EQLegendsBuddy/triggers.json`. Your treasure hunt lives in the database
+- Linux: `~/.local/share/cohort-eql/cohort.sqlite` (and `rag.sqlite`, the assistant's index,
+  rebuilt by itself whenever the item knowledge changes), settings in `~/.config/cohort-eql/settings.ini`,
+  triggers in `~/.config/cohort-eql/triggers.json`. Your treasure hunt lives in the database
   and survives a re-import.
-- Windows: `%APPDATA%\EQLegendsBuddy\`
-- macOS: `~/Library/Application Support/EQLegendsBuddy/`
+- Windows: `%APPDATA%\cohort-eql\`
+- macOS: `~/Library/Application Support/cohort-eql/`
 
 After an update that improves the parser, File > Re-import This Log re-reads it from the start.

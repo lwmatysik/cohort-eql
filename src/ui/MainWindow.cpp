@@ -58,7 +58,7 @@
 namespace eqb::ui {
 
 MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb) {
-    setWindowTitle("EQ Legends Buddy");
+    setWindowTitle("Cohort");
     tabs_ = new QTabWidget(this);
     tabs_->setDocumentMode(true);
     auto addPage = [this](Page* p, const QString& title) {
@@ -251,13 +251,13 @@ void MainWindow::buildMenus() {
 
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&Help Documentation"), QKeySequence::HelpContents, this, [this] {
-        (new DocDialog(tr("EQ Legends Buddy - Help"), {{tr("Help"), ":/docs/docs/HELP.md", true}}, this))->show();
+        (new DocDialog(tr("Cohort - Help"), {{tr("Help"), ":/docs/docs/HELP.md", true}}, this))->show();
     });
     help->addAction(tr("What's &New (Changelog)"), this, [this] {
-        (new DocDialog(tr("EQ Legends Buddy - Changelog"), {{tr("Changelog"), ":/docs/CHANGELOG.md", true}}, this))->show();
+        (new DocDialog(tr("Cohort - Changelog"), {{tr("Changelog"), ":/docs/CHANGELOG.md", true}}, this))->show();
     });
     help->addAction(tr("&License"), this, [this] {
-        (new DocDialog(tr("EQ Legends Buddy - License"),
+        (new DocDialog(tr("Cohort - License"),
                        {{tr("License"), ":/docs/LICENSE", false},
                         {tr("Third-party notices"), ":/docs/THIRD_PARTY_NOTICES.md", true},
                         {tr("Sound samples"), ":/docs/data/sounds/NOTICE.txt", false}},
@@ -265,9 +265,9 @@ void MainWindow::buildMenus() {
             ->show();
     });
     help->addSeparator();
-    help->addAction(tr("&About EQ Legends Buddy"), this, [this] {
-        QMessageBox::about(this, tr("About EQ Legends Buddy"),
-                           tr("<h3>EQ Legends Buddy %1</h3>"
+    help->addAction(tr("&About Cohort"), this, [this] {
+        QMessageBox::about(this, tr("About Cohort"),
+                           tr("<h3>Cohort %1</h3>"
                               "<p>A lightweight companion for EverQuest Legends. It reads the log file the game writes - "
                               "nothing is injected, nothing is automated.</p>"
                               "<p>Copyright &copy; 2026 Lance Matysik. Released under the BSD 3-Clause License "
@@ -525,7 +525,7 @@ void MainWindow::onTimer() {
     statusMain_->setToolTip(U(st.path));
     statusChar_->setText(st.character.empty() ? QString() : U(st.character) + " @ " + U(st.server));
     statusZone_->setText(U(s.session.zone));
-    setWindowTitle(st.character.empty() ? QString("EQ Legends Buddy") : "EQ Legends Buddy - " + U(st.character));
+    setWindowTitle(st.character.empty() ? QString("Cohort") : "Cohort - " + U(st.character));
 
     crawl_->update(s, dbChanged);  // the crawl overlay follows along whichever tab is up
     gear_->update(s, dbChanged);

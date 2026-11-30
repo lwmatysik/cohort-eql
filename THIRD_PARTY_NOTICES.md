@@ -1,6 +1,6 @@
 # Third-party notices
 
-EQ Legends Buddy's own code is under the BSD 3-Clause License (see LICENSE). It uses, bundles or
+Cohort's own code is under the BSD 3-Clause License (see LICENSE). It uses, bundles or
 reads the following, each under its own terms.
 
 ## Libraries
@@ -62,7 +62,7 @@ SOFTWARE.
 ## EverQuest
 
 EverQuest is a registered trademark of Daybreak Game Company LLC. Item, spell and map art shown
-by the app comes from the game's own files and the wiki, and belongs to Daybreak. EQ Legends Buddy
+by the app comes from the game's own files and the wiki, and belongs to Daybreak. Cohort
 is an unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company, Darkpaw Games
 or the EverQuest Legends team. It only reads the log and data files the game writes; it doesn't
 touch the game's memory or network traffic.

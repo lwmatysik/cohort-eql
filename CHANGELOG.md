@@ -1,11 +1,13 @@
 # Changelog
 
-All notable changes to EQ Legends Buddy. Versions follow [Semantic Versioning](https://semver.org).
+All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions follow [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- EQ Legends Buddy is now Cohort. The program is `cohort-eql`, and your database, settings and
+  triggers move from the EQLegendsBuddy folders to cohort-eql ones the first time it starts.
 - File > Merge Logs: play on two computers? Merge the other one's log into this one - one log, in
   time order, with what both have kept once; yours is kept as a backup beside it. Or save a merged
   copy. (`eqb-merge` does the same from the command line.)

@@ -82,7 +82,7 @@ bool makeOverlayLayer([[maybe_unused]] QWidget* w, [[maybe_unused]] const QPoint
     w->winId();  // create the QWindow; the layer role is attached before it's first shown
     auto* lw = LayerShellQt::Window::get(w->windowHandle());
     if (!lw) return false;
-    lw->setScope("eqlegendsbuddy-meter");
+    lw->setScope("cohort-eql-meter");
     lw->setLayer(LayerShellQt::Window::LayerOverlay);  // above fullscreen games, like an OSD
     lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft));
     lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);  // never take focus

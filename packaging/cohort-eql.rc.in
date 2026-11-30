@@ -1,6 +1,6 @@
 // Windows resources: the app icon and the version Explorer shows under Properties > Details.
 #include <winver.h>
-IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/packaging/icons/eqlegendsbuddy.ico"
+IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/packaging/icons/cohort-eql.ico"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
@@ -12,12 +12,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "EQ Legends Buddy"
-      VALUE "FileDescription", "EQ Legends Buddy"
+      VALUE "CompanyName", "Cohort"
+      VALUE "FileDescription", "Cohort - a companion for EverQuest Legends"
       VALUE "FileVersion", "@PROJECT_VERSION@"
       VALUE "LegalCopyright", "Copyright (c) 2026 Lance Matysik, BSD 3-Clause License"
-      VALUE "OriginalFilename", "eqlegendsbuddy.exe"
-      VALUE "ProductName", "EQ Legends Buddy"
+      VALUE "OriginalFilename", "cohort-eql.exe"
+      VALUE "ProductName", "Cohort"
       VALUE "ProductVersion", "@PROJECT_VERSION@"
     END
   END

@@ -530,7 +530,7 @@ QString AssistantPage::playerContext() const {
 
 QString AssistantPage::buildSystem(const QString& question, std::vector<Source>& sources) const {
     QString sys = tr(
-        "You are the assistant in EQ Legends Buddy, a companion app for EverQuest Legends - a classic-era EverQuest "
+        "You are the assistant in Cohort, a companion app for EverQuest Legends - a classic-era EverQuest "
         "server with changes of its own (Dungeon Crawls with rare-kill checklists, its own item and spell tuning).\n"
         "Answer from the GAME NOTES below when they cover the question, citing them like [2]. When they don't, say so, "
         "then answer from general EverQuest knowledge and flag it as such: EverQuest Legends can differ from classic "

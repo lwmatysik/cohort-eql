@@ -22,7 +22,7 @@ QColor stripe(const QString& sound) {
 }  // namespace
 
 AlertOverlay::AlertOverlay(AlertCenter& alerts)
-    : FloatingPanel("AlertOverlay", tr("EQ Legends Buddy - Alerts"), QSize(320, 200), QPoint(80, 120)), alerts_(alerts) {
+    : FloatingPanel("AlertOverlay", tr("Cohort - Alerts"), QSize(320, 200), QPoint(80, 120)), alerts_(alerts) {
     holdSecs_ = settings().value("AlertOverlay/HoldSecs", 12).toInt();
     setHeader(tr("Alerts"), QString(), false);
     frame_.setInterval(100);

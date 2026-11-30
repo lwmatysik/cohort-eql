@@ -1,6 +1,6 @@
-# Contributing to EQ Legends Buddy
+# Contributing to Cohort
 
-Thanks for helping. EQ Legends Buddy is a small, fast companion for EverQuest Legends that only
+Thanks for helping. Cohort is a small, fast companion for EverQuest Legends that only
 reads the log the game writes. These rules keep it that way.
 
 ## The ground rules
@@ -110,6 +110,6 @@ The parser is the heart of the app and the fastest-moving part. For a new line f
 
 ## Reporting bugs
 
-Use the bug report form. The version is under **Help > About** (or `eqlegendsbuddy --version`).
+Use the bug report form. The version is under **Help > About** (or `cohort-eql --version`).
 If you paste log lines, **remove other players' names and anything private** - tells and guild
 chat especially. Security issues go through [SECURITY.md](SECURITY.md), not public issues.

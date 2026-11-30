@@ -3,7 +3,7 @@
 #    object, which the query doesn't follow (115 of them);
 #  - poorly documented functions: a style opinion about long functions;
 #  - trivial switches: in Qt's generated moc code, not ours.
-name: EQ Legends Buddy
+name: Cohort
 queries:
   - uses: security-and-quality
 query-filters:

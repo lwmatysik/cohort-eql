@@ -1,8 +1,8 @@
 #!/bin/bash
 # Build the release packages for the version in CMakeLists.txt into dist/v<version>/:
-#   Linux  EQ_Legends_Buddy-<version>-x86_64.AppImage  in a Docker container (packaging/linux)
-#   macOS  EQ_Legends_Buddy-<version>-macos.dmg        on a Mac over SSH (packaging/macos)
-#   Windows EQ_Legends_Buddy-<version>-windows-x64.zip on Windows over SSH (packaging/windows)
+#   Linux  Cohort-<version>-x86_64.AppImage  in a Docker container (packaging/linux)
+#   macOS  Cohort-<version>-macos.dmg        on a Mac over SSH (packaging/macos)
+#   Windows Cohort-<version>-windows-x64.zip on Windows over SSH (packaging/windows)
 # The packages carry data/knowledge.sqlite (build it first with tools/knowledge/build_knowledge.py).
 #
 # Machine-specific settings go in .eqb-release.env at the repository root (git-ignored):
@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 [ -f .eqb-release.env ] && . ./.eqb-release.env
-version=$(sed -nE 's/^project\(EQLegendsBuddy VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+version=$(sed -nE 's/^project\(Cohort VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
 out="dist/v$version"
 mkdir -p "$out"
 # One build at a time: two would share dist/ and the Mac's and Windows' working folders.
@@ -47,7 +47,7 @@ if [ -n "${MAC_HOST:-}" ]; then
   ssh -o BatchMode=yes "$MAC_HOST" "rm -rf '$dir' && mkdir -p '$dir'"
   tar -C "$src" -cz . | ssh -o BatchMode=yes "$MAC_HOST" "tar -xz -C '$dir'"
   ssh -o BatchMode=yes "$MAC_HOST" "cd '$dir' && bash packaging/macos/build-dmg.sh '$version'"
-  scp -q -o BatchMode=yes "$MAC_HOST:$dir/EQ_Legends_Buddy-${version}-macos.dmg" "$out/"
+  scp -q -o BatchMode=yes "$MAC_HOST:$dir/Cohort-${version}-macos.dmg" "$out/"
 else
   echo "== macOS: skipped (set MAC_HOST in .eqb-release.env)"
 fi
@@ -61,7 +61,7 @@ if [ -n "${WIN_HOST:-}" ]; then
   "${wssh[@]}" "(if exist $wdir rmdir /s /q $wdir) & mkdir $wdir"
   tar -C "$src" -cz . | "${wssh[@]}" "tar -xzf - -C $wdir"
   "${wssh[@]}" "cd $wdir && powershell -NoProfile -ExecutionPolicy Bypass -File packaging\\windows\\build-zip.ps1 -Version $version"
-  scp -q -o BatchMode=yes -P "${WIN_PORT:-22}" "$WIN_HOST:$wdir/EQ_Legends_Buddy-${version}-windows-x64.zip" "$out/"
+  scp -q -o BatchMode=yes -P "${WIN_PORT:-22}" "$WIN_HOST:$wdir/Cohort-${version}-windows-x64.zip" "$out/"
 else
   echo "== Windows: skipped (set WIN_HOST in .eqb-release.env)"
 fi

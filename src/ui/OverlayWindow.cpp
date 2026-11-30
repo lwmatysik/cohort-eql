@@ -11,7 +11,7 @@
 namespace eqb::ui {
 
 OverlayWindow::OverlayWindow(Engine& engine)
-    : FloatingPanel("Overlay", tr("EQ Legends Buddy - Meter"), QSize(280, 200), QPoint(80, 80)), engine_(engine) {
+    : FloatingPanel("Overlay", tr("Cohort - Meter"), QSize(280, 200), QPoint(80, 80)), engine_(engine) {
     bars_ = new BarList(this, true);
     bars_->setMaxRows(12);
     auto* v = new QVBoxLayout(this);

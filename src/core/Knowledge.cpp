@@ -259,7 +259,7 @@ std::string findKnowledgeFile(const std::string& exeDir, const std::string& devD
     const fs::path exe = toPath(exeDir);
     const fs::path candidates[] = {
         exe / "knowledge.sqlite",                                  // Windows / portable: beside the .exe
-        exe / ".." / "share" / "eqlegendsbuddy" / "knowledge.sqlite",  // Linux install prefix
+        exe / ".." / "share" / "cohort-eql" / "knowledge.sqlite",  // Linux install prefix
         exe / ".." / "Resources" / "knowledge.sqlite",             // macOS app bundle
     };
     for (const auto& c : candidates)

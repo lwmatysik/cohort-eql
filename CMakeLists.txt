@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(EQLegendsBuddy VERSION 0.1.1 LANGUAGES C CXX)
+project(Cohort VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -97,7 +97,7 @@ if(EQB_BUILD_GUI)
   endif()
   find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network)
   qt_standard_project_setup()
-  qt_add_executable(eqlegendsbuddy WIN32 MACOSX_BUNDLE
+  qt_add_executable(cohort-eql WIN32 MACOSX_BUNDLE
     src/ui/main.cpp
     src/ui/MainWindow.cpp
     src/ui/CombatPanel.cpp
@@ -138,7 +138,7 @@ if(EQB_BUILD_GUI)
     src/ui/TimersPage.cpp
     src/ui/FactionsPage.cpp
   )
-  target_link_libraries(eqlegendsbuddy PRIVATE eqb_core Qt6::Widgets Qt6::Network)
+  target_link_libraries(cohort-eql PRIVATE eqb_core Qt6::Widgets Qt6::Network)
   # The alert sounds (tools/sounds/make_sounds.py renders them).
   # Six packs: data/sounds (day shift), and the night, starship-day, starship-night, faire and
   # overdrive folders.
@@ -148,47 +148,47 @@ if(EQB_BUILD_GUI)
       list(APPEND EQB_SOUND_FILES "data/sounds/${pack_dir}${sound}.wav")
     endforeach()
   endforeach()
-  qt_add_resources(eqlegendsbuddy "sounds" PREFIX "/sounds" BASE data/sounds FILES ${EQB_SOUND_FILES})
+  qt_add_resources(cohort-eql "sounds" PREFIX "/sounds" BASE data/sounds FILES ${EQB_SOUND_FILES})
   # Help > Help Documentation, Changelog and License read these, built in (they work offline).
-  qt_add_resources(eqlegendsbuddy "docs" PREFIX "/docs" BASE .
+  qt_add_resources(cohort-eql "docs" PREFIX "/docs" BASE .
     FILES docs/HELP.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md data/sounds/NOTICE.txt)
   # One version number for the whole project: project(... VERSION) above.
-  target_compile_definitions(eqlegendsbuddy PRIVATE EQB_VERSION="${PROJECT_VERSION}")
+  target_compile_definitions(cohort-eql PRIVATE EQB_VERSION="${PROJECT_VERSION}")
   # The app's icon: the window's (built in), Windows' (.rc, with version info), macOS's (.icns).
-  qt_add_resources(eqlegendsbuddy "icons" PREFIX "/icons" BASE packaging/icons FILES packaging/icons/eqlegendsbuddy.png)
+  qt_add_resources(cohort-eql "icons" PREFIX "/icons" BASE packaging/icons FILES packaging/icons/cohort-eql.png)
   if(WIN32)
-    configure_file(packaging/eqlegendsbuddy.rc.in ${CMAKE_BINARY_DIR}/eqlegendsbuddy.rc @ONLY)
-    target_sources(eqlegendsbuddy PRIVATE ${CMAKE_BINARY_DIR}/eqlegendsbuddy.rc)
+    configure_file(packaging/cohort-eql.rc.in ${CMAKE_BINARY_DIR}/cohort-eql.rc @ONLY)
+    target_sources(cohort-eql PRIVATE ${CMAKE_BINARY_DIR}/cohort-eql.rc)
   elseif(APPLE)
-    set(EQB_ICNS ${CMAKE_SOURCE_DIR}/packaging/icons/eqlegendsbuddy.icns)
+    set(EQB_ICNS ${CMAKE_SOURCE_DIR}/packaging/icons/cohort-eql.icns)
     set_source_files_properties(${EQB_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    target_sources(eqlegendsbuddy PRIVATE ${EQB_ICNS})
-    set_target_properties(eqlegendsbuddy PROPERTIES
-      MACOSX_BUNDLE_BUNDLE_NAME "EQ Legends Buddy"
-      MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.eqlegendsbuddy"
+    target_sources(cohort-eql PRIVATE ${EQB_ICNS})
+    set_target_properties(cohort-eql PROPERTIES
+      MACOSX_BUNDLE_BUNDLE_NAME "Cohort"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.lwmatysik.cohort-eql"
       MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
       MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
-      MACOSX_BUNDLE_ICON_FILE eqlegendsbuddy.icns
+      MACOSX_BUNDLE_ICON_FILE cohort-eql.icns
       MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Lance Matysik, BSD 3-Clause License")
   endif()
   # Optional: sound effects (Multimedia), spoken alerts (TextToSpeech), desktop notifications on
   # Linux (DBus). Without them alerts beep, stay silent, or use the tray icon.
   find_package(Qt6 QUIET COMPONENTS Multimedia TextToSpeech DBus)
   if(TARGET Qt6::Multimedia)
-    target_link_libraries(eqlegendsbuddy PRIVATE Qt6::Multimedia)
-    target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_MULTIMEDIA)
+    target_link_libraries(cohort-eql PRIVATE Qt6::Multimedia)
+    target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_MULTIMEDIA)
   endif()
   if(TARGET Qt6::TextToSpeech)
-    target_link_libraries(eqlegendsbuddy PRIVATE Qt6::TextToSpeech)
-    target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_TTS)
+    target_link_libraries(cohort-eql PRIVATE Qt6::TextToSpeech)
+    target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_TTS)
   endif()
   if(TARGET Qt6::DBus AND UNIX AND NOT APPLE)
-    target_link_libraries(eqlegendsbuddy PRIVATE Qt6::DBus)
-    target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_DBUS)
+    target_link_libraries(cohort-eql PRIVATE Qt6::DBus)
+    target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_DBUS)
   endif()
   # Development runs find the item knowledge in the source tree; installs carry their own copy.
-  target_compile_definitions(eqlegendsbuddy PRIVATE EQB_DEV_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
-  target_compile_options(eqlegendsbuddy PRIVATE ${EQB_WARNINGS})
+  target_compile_definitions(cohort-eql PRIVATE EQB_DEV_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+  target_compile_options(cohort-eql PRIVATE ${EQB_WARNINGS})
 
   # Wayland: LayerShellQt turns the floating meter into an always-on-top overlay layer, the only
   # way a Wayland client can stay above other windows. Optional; Plasma ships it.
@@ -201,8 +201,8 @@ if(EQB_BUILD_GUI)
         pkg_check_modules(WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
       endif()
       if(LayerShellQt_FOUND AND WAYLAND_CLIENT_FOUND)
-        target_link_libraries(eqlegendsbuddy PRIVATE LayerShellQt::Interface PkgConfig::WAYLAND_CLIENT)
-        target_compile_definitions(eqlegendsbuddy PRIVATE EQB_HAVE_LAYER_SHELL)
+        target_link_libraries(cohort-eql PRIVATE LayerShellQt::Interface PkgConfig::WAYLAND_CLIENT)
+        target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_LAYER_SHELL)
         message(STATUS "LayerShellQt ${LayerShellQt_VERSION}: native Wayland overlay enabled")
       else()
         message(WARNING "LayerShellQt not found: on Wayland the floating meter will be an ordinary window "
@@ -211,38 +211,38 @@ if(EQB_BUILD_GUI)
     endif()
   endif()
 
-  install(TARGETS eqlegendsbuddy RUNTIME DESTINATION bin BUNDLE DESTINATION .)
+  install(TARGETS cohort-eql RUNTIME DESTINATION bin BUNDLE DESTINATION .)
   # The licence, notices, changelog and help travel with every install too.
   if(WIN32)
     set(EQB_DOC_DIR bin)
   elseif(APPLE)
-    set(EQB_DOC_DIR eqlegendsbuddy.app/Contents/Resources)
+    set(EQB_DOC_DIR cohort-eql.app/Contents/Resources)
   else()
-    set(EQB_DOC_DIR share/doc/eqlegendsbuddy)
+    set(EQB_DOC_DIR share/doc/cohort-eql)
   endif()
   install(FILES LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md docs/HELP.md DESTINATION ${EQB_DOC_DIR})
   if(UNIX AND NOT APPLE)  # menu entry and icon, for distributions and the AppImage
-    install(FILES packaging/eqlegendsbuddy.desktop DESTINATION share/applications)
-    install(FILES packaging/icons/eqlegendsbuddy.svg DESTINATION share/icons/hicolor/scalable/apps)
-    install(FILES packaging/icons/eqlegendsbuddy.png DESTINATION share/icons/hicolor/256x256/apps)
+    install(FILES packaging/cohort-eql.desktop DESTINATION share/applications)
+    install(FILES packaging/icons/cohort-eql.svg DESTINATION share/icons/hicolor/scalable/apps)
+    install(FILES packaging/icons/cohort-eql.png DESTINATION share/icons/hicolor/256x256/apps)
   endif()
   # The alert sounds are built into the app; their samples' licence notice ships beside it.
   if(WIN32)
     install(FILES data/sounds/NOTICE.txt DESTINATION bin RENAME SOUNDS-NOTICE.txt)
   elseif(APPLE)
-    install(FILES data/sounds/NOTICE.txt DESTINATION eqlegendsbuddy.app/Contents/Resources RENAME SOUNDS-NOTICE.txt)
+    install(FILES data/sounds/NOTICE.txt DESTINATION cohort-eql.app/Contents/Resources RENAME SOUNDS-NOTICE.txt)
   else()
-    install(FILES data/sounds/NOTICE.txt DESTINATION share/doc/eqlegendsbuddy RENAME SOUNDS-NOTICE.txt)
+    install(FILES data/sounds/NOTICE.txt DESTINATION share/doc/cohort-eql RENAME SOUNDS-NOTICE.txt)
   endif()
   # Item knowledge (built by tools/knowledge/build_knowledge.py) ships beside the app:
-  # Windows next to the .exe, Linux in share/eqlegendsbuddy, macOS in the bundle's Resources.
+  # Windows next to the .exe, Linux in share/cohort-eql, macOS in the bundle's Resources.
   if(EXISTS "${CMAKE_SOURCE_DIR}/data/knowledge.sqlite")
     if(WIN32)
       install(FILES data/knowledge.sqlite DESTINATION bin)
     elseif(APPLE)
-      install(FILES data/knowledge.sqlite DESTINATION eqlegendsbuddy.app/Contents/Resources)
+      install(FILES data/knowledge.sqlite DESTINATION cohort-eql.app/Contents/Resources)
     else()
-      install(FILES data/knowledge.sqlite DESTINATION share/eqlegendsbuddy)
+      install(FILES data/knowledge.sqlite DESTINATION share/cohort-eql)
     endif()
   endif()
 endif()

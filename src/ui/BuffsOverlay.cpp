@@ -40,7 +40,7 @@ QString left(qint64 ms) {
 }  // namespace
 
 BuffsOverlay::BuffsOverlay(AlertCenter& alerts)
-    : FloatingPanel("BuffsOverlay", tr("EQ Legends Buddy - Buffs"), QSize(420, 170), QPoint(80, 40)), alerts_(alerts) {
+    : FloatingPanel("BuffsOverlay", tr("Cohort - Buffs"), QSize(420, 170), QPoint(80, 40)), alerts_(alerts) {
     QSettings& cfg = settings();
     size_ = std::clamp(cfg.value("BuffsOverlay/TileSize", 46).toInt(), 28, 80);
     names_ = cfg.value("BuffsOverlay/Names", true).toBool();

@@ -50,7 +50,7 @@ QString percent(double pct, int decimals = 1);
 QColor actorColour(std::string_view name, bool you, bool dark);
 bool isDarkTheme();
 
-// ~/.config/EQLegendsBuddy/settings.ini (platform equivalent elsewhere).
+// ~/.config/cohort-eql/settings.ini (platform equivalent elsewhere).
 QSettings& settings();
 
 // A table model whose cells come from a callback. Lists here are rebuilt from snapshots or SQL

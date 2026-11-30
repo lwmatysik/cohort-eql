@@ -45,7 +45,7 @@ fi
 for t in "${tags[@]}"; do
   tag="${t%%:*}" commit="${t#*:}"
   version="${tag#v}"
-  cmake_version=$(git show "$commit:CMakeLists.txt" | sed -nE 's/^project\(EQLegendsBuddy VERSION ([0-9.]+).*/\1/p')
+  cmake_version=$(git show "$commit:CMakeLists.txt" | sed -nE 's/^project\(Cohort VERSION ([0-9.]+).*/\1/p')
   if [ "$cmake_version" != "$version" ]; then
     echo "pre-push: $tag doesn't match the version in CMakeLists.txt ($cmake_version)." >&2
     exit 1
@@ -59,7 +59,7 @@ for t in "${tags[@]}"; do
     echo "pre-push: building the $tag packages"
     packaging/build-release.sh
   fi
-  for f in "$out"/EQ_Legends_Buddy-"$version"-{x86_64.AppImage,macos.dmg,windows-x64.zip}; do
+  for f in "$out"/Cohort-"$version"-{x86_64.AppImage,macos.dmg,windows-x64.zip}; do
     [ -f "$f" ] || echo "pre-push: note: no $(basename "$f") (its build host isn't set up?)" >&2
   done
   echo "pre-push: $tag packages ready in $out - tools/release.sh makes the GitHub release once the tag is pushed"

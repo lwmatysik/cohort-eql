@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QIcon>
 #include <QMessageBox>
 #include <QStandardPaths>
@@ -17,11 +18,42 @@
 
 using namespace eqb;
 
+namespace {
+
+// Up to 0.1.1 the app was EQ Legends Buddy, and kept its database, settings and triggers under
+// EQLegendsBuddy. Move them to this name's folders once, the first time this name starts, unless
+// something is already there. The database inside is renamed with its WAL files.
+void moveFromOldName() {
+    const QString name = QCoreApplication::applicationName();
+    auto where = [&](const QString& app, QStandardPaths::StandardLocation loc) {
+        QCoreApplication::setApplicationName(app);
+        return QStandardPaths::writableLocation(loc);
+    };
+    for (auto loc : {QStandardPaths::AppDataLocation, QStandardPaths::AppConfigLocation}) {
+        const QString from = where("EQLegendsBuddy", loc), to = where(name, loc);
+        if (from.isEmpty() || from == to || !QDir(from).exists() || QFileInfo::exists(to)) continue;
+        QDir().mkpath(QFileInfo(to).absolutePath());
+        if (QDir().rename(from, to))
+            std::fprintf(stderr, "Cohort: moved %s to %s\n", qPrintable(from), qPrintable(to));
+        else
+            std::fprintf(stderr, "Cohort: could not move %s to %s; it was left where it is\n", qPrintable(from),
+                         qPrintable(to));
+    }
+    QCoreApplication::setApplicationName(name);
+    QDir data(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    if (data.exists("eqbuddy.sqlite") && !data.exists("cohort.sqlite"))
+        for (const char* suffix : {"", "-wal", "-shm"})
+            if (data.exists(QString("eqbuddy.sqlite") + suffix))
+                data.rename(QString("eqbuddy.sqlite") + suffix, QString("cohort.sqlite") + suffix);
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
     // For packaging and bug reports, without starting the app (or needing a display).
     for (int i = 1; i < argc; ++i)
         if (!std::strcmp(argv[i], "--version") || !std::strcmp(argv[i], "-v")) {
-            std::printf("EQ Legends Buddy %s\n", EQB_VERSION);
+            std::printf("Cohort %s\n", EQB_VERSION);
             return 0;
         }
 
@@ -30,18 +62,19 @@ int main(int argc, char** argv) {
     if (const char* f = std::getenv("EQB_FORCE_X11"); f && *f && *f != '0') qputenv("QT_QPA_PLATFORM", "xcb");
 
     // Set before QApplication so QStandardPaths and the Wayland app_id pick them up.
-    QCoreApplication::setApplicationName("EQLegendsBuddy");
+    QCoreApplication::setApplicationName("cohort-eql");
     QCoreApplication::setApplicationVersion(EQB_VERSION);
-    QGuiApplication::setDesktopFileName("eqlegendsbuddy");
+    QGuiApplication::setDesktopFileName("cohort-eql");
     QApplication app(argc, argv);
-    QApplication::setWindowIcon(QIcon(":/icons/eqlegendsbuddy.png"));
+    QApplication::setWindowIcon(QIcon(":/icons/cohort-eql.png"));
 
-    // ~/.local/share/EQLegendsBuddy on Linux, %APPDATA%\EQLegendsBuddy on Windows,
-    // ~/Library/Application Support/EQLegendsBuddy on macOS.
+    // ~/.local/share/cohort-eql on Linux, %APPDATA%\cohort-eql on Windows,
+    // ~/Library/Application Support/cohort-eql on macOS.
+    moveFromOldName();
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dataDir);
     QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
-    const std::string dbPath = ui::S(QDir(dataDir).filePath("eqbuddy.sqlite"));
+    const std::string dbPath = ui::S(QDir(dataDir).filePath("cohort.sqlite"));
 
     // Item knowledge: optional; without it items just have no wiki facts or icons.
 #ifdef EQB_DEV_DATA_DIR
@@ -52,7 +85,7 @@ int main(int argc, char** argv) {
     const std::string knowledgePath = findKnowledgeFile(ui::S(QCoreApplication::applicationDirPath()), devData);
     std::string kerr;
     if (!knowledgePath.empty() && !ui::knowledge().open(knowledgePath, &kerr))
-        std::fprintf(stderr, "EQ Legends Buddy: item knowledge unavailable: %s\n", kerr.c_str());
+        std::fprintf(stderr, "Cohort: item knowledge unavailable: %s\n", kerr.c_str());
 
     QSettings& cfg = ui::settings();
     Engine::Options opt;
@@ -66,13 +99,13 @@ int main(int argc, char** argv) {
     Store uiDb;
     std::string err;
     if (!engine.start(&err) || !uiDb.open(dbPath, &err)) {
-        QMessageBox::critical(nullptr, "EQ Legends Buddy",
+        QMessageBox::critical(nullptr, "Cohort",
                               QObject::tr("Could not open the database at\n%1\n\n%2").arg(ui::U(dbPath), ui::U(err)));
         return 1;
     }
 
     if (std::getenv("EQB_VERBOSE"))
-        std::fprintf(stderr, "EQ Legends Buddy: display %s, data %s, knowledge %s\n", qPrintable(ui::platform::sessionName()),
+        std::fprintf(stderr, "Cohort: display %s, data %s, knowledge %s\n", qPrintable(ui::platform::sessionName()),
                      dbPath.c_str(), ui::knowledge().isOpen() ? knowledgePath.c_str() : "(none)");
 
     int rc;

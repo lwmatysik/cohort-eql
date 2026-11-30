@@ -13,7 +13,7 @@
 namespace eqb::ui {
 
 LevelingOverlay::LevelingOverlay(Store& db)
-    : FloatingPanel("LevelingOverlay", tr("EQ Legends Buddy - Leveling"), QSize(250, 150), QPoint(80, 140)), db_(db) {
+    : FloatingPanel("LevelingOverlay", tr("Cohort - Leveling"), QSize(250, 150), QPoint(80, 140)), db_(db) {
     setHeader(tr("Leveling"), QString(), false);
 }
 

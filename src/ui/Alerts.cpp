@@ -1102,7 +1102,7 @@ void AlertCenter::notifyDesktop(const QString& title, const QString& body) {
     QDBusInterface n("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
                      QDBusConnection::sessionBus());
     if (n.isValid()) {
-        n.call(QDBus::NoBlock, "Notify", QString("EQ Legends Buddy"), 0u, QString("dialog-information"), title, body,
+        n.call(QDBus::NoBlock, "Notify", QString("Cohort"), 0u, QString("dialog-information"), title, body,
                QStringList(), QVariantMap(), 6000);
         return;
     }

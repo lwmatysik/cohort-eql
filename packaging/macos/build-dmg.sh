@@ -1,5 +1,5 @@
 #!/bin/bash
-# On a Mac: build a universal (Apple Silicon and Intel) EQ_Legends_Buddy-<version>-macos.dmg from
+# On a Mac: build a universal (Apple Silicon and Intel) Cohort-<version>-macos.dmg from
 # the source in the current directory. Needs only Xcode's command line tools
 # (xcode-select --install) and python3; Qt 6.8 LTS, CMake and Ninja are fetched into
 # ~/.cache/eqb-build the first time. Run over SSH by packaging/build-release.sh.
@@ -22,6 +22,6 @@ cmake -S . -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=
   -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF
 cmake --build build-mac
 cmake --install build-mac --prefix pkg
-"$qt/bin/macdeployqt" pkg/eqlegendsbuddy.app -dmg
-mv pkg/eqlegendsbuddy.dmg "EQ_Legends_Buddy-${version}-macos.dmg"
-echo "built EQ_Legends_Buddy-${version}-macos.dmg"
+"$qt/bin/macdeployqt" pkg/cohort-eql.app -dmg
+mv pkg/cohort-eql.dmg "Cohort-${version}-macos.dmg"
+echo "built Cohort-${version}-macos.dmg"
