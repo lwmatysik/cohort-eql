@@ -41,10 +41,17 @@ private:
     FnModel* model_ = nullptr;
     QCheckBox* recent_ = nullptr;
     QLineEdit* search_ = nullptr;
+    void setRespawn();   // your own time for the selected named
+    void startByHand();  // "it died 5 minutes ago": a countdown and a row for it
     struct Named {
         std::string mob, zone, respawnText;
         int64_t last = 0, yours = 0, secs = 0, variance = 0;
+        int source = 0;       // Gear::RespawnInfo::Source
+        int learnedFrom = 0;  // kill gaps behind a learned time
+        int64_t learned = 0;  // seconds, 0 if none
     };
+    QTableView* namedTable_ = nullptr;
+    std::string zone_;  // where you are now
     std::vector<Named> all_, rows_;
     FnModel* tasksModel_ = nullptr;
     std::vector<Store::TaskRow> tasks_;

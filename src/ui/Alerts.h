@@ -126,6 +126,8 @@ public:
     // Running countdowns, soonest first (finished ones drop off a few seconds after they end).
     const std::vector<Countdown>& countdowns() const { return countdowns_; }
     void cancelCountdown(int index);
+    // A named's respawn countdown: died at `diedAt` (seconds since the epoch), back `secs` later.
+    void startRespawn(const QString& mob, int64_t diedAt, int64_t secs);
 
     // The built-in alerts, each switchable.
     struct Builtins {

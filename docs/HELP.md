@@ -70,9 +70,17 @@ app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
   quests, crafting), how often you've killed what drops it and when that's back up, and for quest
   rewards the parts you hand in (ticked have/need) with **Hunt the parts**. **Where to go** ranks
   zones by how many of your items drop there. Looting a hunted item plays a fanfare.
-- **Timers** - countdowns (your triggers, spell and ability timers), named mobs you've seen die
-  with when the wiki says they're back, and your tasks (weekly ones marked with how far into the
-  week they are).
+- **Timers** - countdowns (your triggers, spell, mez and ability timers), named mobs you've seen die
+  with when they're back, and your tasks (weekly ones marked with how far into the week they are).
+  - A named's respawn is **your time** if you set one (**Set my respawn time...**), else what **your
+    kills** show when that's shorter than the wiki says, else **the wiki's**. Your kills count when
+    you stayed in the zone between them (a new instance spawns everything fresh), the shortest gap
+    once a second one agrees with it; a mob killed twice within a minute has several of itself, so
+    it's never learned.
+  - Killing a named's **placeholder** (the wiki's word: "orc pawn" for Ambassador Dvinn) starts the
+    named's countdown, as its spawn point is cycling again.
+  - **Start a timer...** starts a named's countdown by hand - "it died 5 minutes ago" - for a camp
+    you arrived at late.
 - **Factions** - every faction change the log reported, for this session and all time. The game
   prints changes, not standings, so these are sums of what your log saw.
 - **Triggers** - what the app watches for and how it tells you (see below).

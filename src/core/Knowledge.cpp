@@ -483,6 +483,16 @@ std::vector<Knowledge::Respawn> Knowledge::respawns() const {
     return out;
 }
 
+std::vector<Knowledge::PlaceholderNote> Knowledge::placeholderNotes() const {
+    std::vector<PlaceholderNote> out;
+    if (!db_) return out;
+    Q q(db_, "SELECT name, zone_key, coalesce(respawn,''), coalesce(notes,'') FROM named "
+             "WHERE respawn LIKE '%PH%' OR respawn LIKE '%placeholder%' OR notes LIKE '%placeholder%'");
+    if (!q.s) return out;
+    while (q.step()) out.push_back({q.str(0), q.str(1), q.str(2), q.str(3)});
+    return out;
+}
+
 std::vector<std::tuple<std::string, std::string, std::string, std::string>> Knowledge::spellMessages() const {
     std::vector<std::tuple<std::string, std::string, std::string, std::string>> out;
     if (!db_) return out;

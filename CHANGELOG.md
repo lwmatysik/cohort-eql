@@ -6,6 +6,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Spawn timers learn: a named re-killed sooner than the wiki says (staying in the zone, seen twice)
+  counts down with your time instead. Set your own respawn time for any named, start a timer by
+  hand for a camp you arrived at late, and killing a named's placeholder starts the named's timer.
 - Mez timers: every mez on a mob counts down on the alerts overlay - yours and your group's -
   until it wakes, with a ding a tick before yours end and an alert the moment a mob is woken early
   (and by whom). Your mezzes' length is learned from their wear-offs.

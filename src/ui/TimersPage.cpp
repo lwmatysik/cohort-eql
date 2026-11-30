@@ -16,6 +16,7 @@
 
 #include <algorithm>
 
+#include "core/Knowledge.h"
 #include "core/Respawn.h"
 #include "core/Text.h"
 #include "ui/Alerts.h"
@@ -142,7 +143,7 @@ TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* pare
     reuseModel_->setRows(static_cast<int>(alerts_.spellTimers().abilities().size()));
 
     auto* namedCard = new Card(tr("Named respawns"), this);
-    namedCard->setNote(tr("respawn times from the EverQuest Legends wiki"));
+    namedCard->setNote(tr("respawn times: yours, else learned from your kills when shorter, else the wiki's"));
     search_ = new QLineEdit(namedCard);
     search_->setPlaceholderText(tr("Filter by mob or zone"));
     search_->setClearButtonEnabled(true);
@@ -165,7 +166,10 @@ TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* pare
             case 0: return U(n.mob);
             case 1: return U(n.zone);
             case 2: return dateTime(n.last);
-            case 3: return U(n.respawnText);
+            case 3:
+                if (n.source == Gear::RespawnInfo::Yours) return tr("%1 (yours)").arg(duration(n.secs));
+                if (n.source == Gear::RespawnInfo::Learned) return tr("%1 (learned, seen %2x)").arg(duration(n.secs)).arg(n.learnedFrom);
+                return U(n.respawnText);
             case 4:
                 if (left > 0) return n.variance > 0 ? tr("in %1 (± %2)").arg(duration(left), duration(n.variance)) : tr("in %1").arg(duration(left));
                 if (n.variance > 0 && left > -n.variance) return tr("any time now");
@@ -181,14 +185,28 @@ TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* pare
     model_->tooltip = [this](int r, int) -> QString {
         if (r < 0 || r >= static_cast<int>(rows_.size())) return {};
         const Named& n = rows_[static_cast<size_t>(r)];
-        return tr("%1: you killed it %2 times. Back at about %3.")
-            .arg(U(n.mob))
-            .arg(n.yours)
-            .arg(QDateTime::fromSecsSinceEpoch(n.last + n.secs).toString("ddd HH:mm"));
+        QString tip = tr("%1: you killed it %2 times. Back at about %3.")
+                          .arg(U(n.mob))
+                          .arg(n.yours)
+                          .arg(QDateTime::fromSecsSinceEpoch(n.last + n.secs).toString("ddd HH:mm"));
+        if (!n.respawnText.empty()) tip += "\n" + tr("The wiki: %1").arg(U(n.respawnText));
+        if (n.learned > 0) tip += "\n" + tr("Your kills: %1 (the shortest gap, seen %2 times, staying in the zone)").arg(duration(n.learned)).arg(n.learnedFrom);
+        return tip;
     };
-    QTableView* table = makeTable(model_, {220, 240, 110, 180, 160}, namedCard);
+    namedTable_ = makeTable(model_, {220, 240, 110, 200, 160}, namedCard);
     namedCard->body()->addLayout(bar);
-    namedCard->body()->addWidget(table);
+    namedCard->body()->addWidget(namedTable_);
+    auto* namedBar = new QHBoxLayout;
+    auto* setTime = new QPushButton(tr("Set my respawn time..."), namedCard);
+    setTime->setToolTip(tr("Your own respawn time for the selected named, used before the learned and the wiki's"));
+    auto* byHand = new QPushButton(tr("Start a timer..."), namedCard);
+    byHand->setToolTip(tr("Arrived at a camp late? Start a named's countdown from when it died"));
+    connect(setTime, &QPushButton::clicked, this, &TimersPage::setRespawn);
+    connect(byHand, &QPushButton::clicked, this, &TimersPage::startByHand);
+    namedBar->addStretch(1);
+    namedBar->addWidget(setTime);
+    namedBar->addWidget(byHand);
+    namedCard->body()->addLayout(namedBar);
 
     // Tasks the game assigned (it logs assignments and updates, not completions).
     auto* tasksCard = new Card(tr("Tasks"), this);
@@ -244,6 +262,7 @@ void TimersPage::hideEvent(QHideEvent* e) {
 }
 
 void TimersPage::updatePage(const Snapshot& s, bool dbChanged) {
+    zone_ = s.session.zone;
     if (s.status.logId != logId_ || dbChanged) {
         logId_ = s.status.logId;
         reloadNamed();
@@ -257,15 +276,95 @@ void TimersPage::reloadNamed() {
             if (!t.achievement) tasks_.push_back(std::move(t));
     tasksModel_->setRows(static_cast<int>(tasks_.size()));
     all_.clear();
+    auto add = [this](const std::string& mob, const std::string& zone, int64_t last, int64_t byYou) {
+        const auto rt = gear_.respawnFor(mob, zone);
+        if (!rt) return;
+        for (Named& n : all_)  // started by hand, and killed too: one row, the latest
+            if (Knowledge::normalize(n.mob) == Knowledge::normalize(mob) && Knowledge::zoneKey(n.zone) == Knowledge::zoneKey(zone)) {
+                n.last = std::max(n.last, last);
+                n.yours = std::max(n.yours, byYou);
+                return;
+            }
+        all_.push_back({mob, zone, rt->wiki, last, byYou, rt->secs, rt->variance, static_cast<int>(rt->source), rt->learnedFrom,
+                        rt->learned.value_or(0)});
+    };
     if (logId_ > 0)
-        for (const auto& m : db_.killsByMob(logId_, "", 100000)) {
-            const std::string text = gear_.respawnText(m.mob, m.zone);
-            if (text.empty()) continue;
-            const auto rt = parseRespawn(text);
-            if (!rt) continue;
-            all_.push_back({m.mob, m.zone, text, m.last, m.byYou, rt->secs, rt->variance});
-        }
+        for (const auto& m : db_.killsByMob(logId_, "", 100000)) add(m.mob, m.zone, m.last, m.byYou);
+    // Deaths you told it about.
+    QSettings& cfg = settings();
+    cfg.beginGroup("RespawnByHand");
+    for (const QString& k : cfg.childKeys()) {
+        const QStringList v = cfg.value(k).toStringList();  // when, mob, zone
+        if (v.size() == 3) add(S(v[1]), S(v[2]), v[0].toLongLong(), 0);
+    }
+    cfg.endGroup();
     refilter();
+}
+
+void TimersPage::setRespawn() {
+    const int r = namedTable_->currentIndex().row();
+    if (r < 0 || r >= static_cast<int>(rows_.size())) {
+        QMessageBox::information(this, tr("Respawn time"), tr("Pick a named in the list first."));
+        return;
+    }
+    const Named n = rows_[static_cast<size_t>(r)];
+    bool ok = false;
+    const QString text = QInputDialog::getText(
+        this, tr("Respawn time"),
+        tr("How long %1 takes to come back, as minutes:seconds (\"6:40\") or hours:minutes:seconds.\n"
+           "Leave it empty to go back to the learned or the wiki's time.").arg(U(n.mob)),
+        QLineEdit::Normal, n.source == Gear::RespawnInfo::Yours ? duration(n.secs) : QString(), &ok);
+    if (!ok) return;
+    std::optional<int64_t> secs;
+    if (!text.trimmed().isEmpty()) {
+        const QStringList parts = text.trimmed().split(':');
+        int64_t total = 0;
+        bool good = parts.size() >= 1 && parts.size() <= 3;
+        for (const QString& p : parts) {
+            bool okN = false;
+            const qint64 v = p.trimmed().toLongLong(&okN);
+            good = good && okN && v >= 0;
+            total = total * 60 + v;
+        }
+        if (parts.size() == 1) total *= 60;  // "22": minutes
+        if (!good || total <= 0) {
+            QMessageBox::warning(this, tr("Respawn time"), tr("\"%1\" isn't a time like 6:40.").arg(text));
+            return;
+        }
+        secs = total;
+    }
+    gear_.setYourRespawn(n.mob, n.zone, secs);
+    reloadNamed();
+}
+
+void TimersPage::startByHand() {
+    QStringList names;
+    for (const std::string& m : gear_.namedIn(zone_)) names << U(m);
+    const int r = namedTable_->currentIndex().row();
+    const QString picked = r >= 0 && r < static_cast<int>(rows_.size()) ? U(rows_[static_cast<size_t>(r)].mob) : QString();
+    if (!picked.isEmpty() && !names.contains(picked)) names.prepend(picked);
+    if (names.isEmpty()) {
+        QMessageBox::information(this, tr("Start a timer"),
+                                 tr("The wiki knows no named with a respawn time where you are (%1).").arg(U(zone_)));
+        return;
+    }
+    bool ok = false;
+    const QString mob = QInputDialog::getItem(this, tr("Start a timer"), tr("Which named died?"), names,
+                                              std::max<qsizetype>(0, names.indexOf(picked)), true, &ok);
+    if (!ok || mob.trimmed().isEmpty()) return;
+    const int ago = QInputDialog::getInt(this, tr("Start a timer"), tr("How many minutes ago did %1 die?").arg(mob), 0, 0, 24 * 60, 1, &ok);
+    if (!ok) return;
+    const std::string zone = r >= 0 && picked == mob ? rows_[static_cast<size_t>(r)].zone : zone_;
+    const auto rt = gear_.respawnFor(S(mob), zone);
+    if (!rt) {
+        QMessageBox::warning(this, tr("Start a timer"), tr("No respawn time is known for %1: set one first.").arg(mob));
+        return;
+    }
+    const int64_t died = nowSecs() - ago * 60;
+    alerts_.startRespawn(mob, died, rt->secs);
+    settings().setValue("RespawnByHand/" + U(Knowledge::zoneKey(zone) + "|" + Knowledge::normalize(S(mob))),
+                        QStringList{QString::number(died), mob, U(zone)});
+    reloadNamed();
 }
 
 void TimersPage::refilter() {

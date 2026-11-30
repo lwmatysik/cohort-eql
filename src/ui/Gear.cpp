@@ -13,6 +13,7 @@
 #include <map>
 
 #include "core/Knowledge.h"
+#include "core/Respawn.h"
 #include "core/Text.h"
 #include "ui/Util.h"
 
@@ -38,6 +39,7 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
     if (s.status.logId != logId_ || s.status.character != character_) {
         logId_ = s.status.logId;
         character_ = s.status.character;
+        learnedStale_ = true;
         logPath_ = s.status.path;
         invPath_.clear();
         invTime_ = 0;
@@ -49,6 +51,7 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
     const bool inv = reloadInventory();
     if (inv && !roleChosen_)
         if (std::string fit = closestRole(); !fit.empty()) role_ = fit;
+    if (dbChanged) learnedStale_ = true;  // new kills, perhaps
     if (dbChanged || inv) {
         reloadOwned();
         emit changed();
@@ -444,6 +447,92 @@ std::string Gear::respawnText(std::string_view mob, std::string_view zone) const
     // A proper name ("Lord Nagafen") is the same mob wherever the log saw it; "a skeleton" isn't.
     const bool generic = !mob.empty() && mob.front() >= 'a' && mob.front() <= 'z';
     return generic ? std::string() : it->second.front().first;
+}
+
+// Your log's kills, every one (yours and others'), by zone key and mob, and when you changed zone:
+// what learnedRespawn needs. Worked out again only after new kills, and only when asked.
+void Gear::relearn() const {
+    learnedStale_ = false;
+    learned_.clear();
+    if (logId_ <= 0) return;
+    const Store::CrawlEvents ev = db_.crawlEvents(logId_, 0);
+    std::vector<int64_t> zoneChanges;
+    zoneChanges.reserve(ev.zoneIns.size());
+    for (const auto& [ts, zone] : ev.zoneIns) zoneChanges.push_back(ts);
+    std::sort(zoneChanges.begin(), zoneChanges.end());
+    std::map<std::pair<std::string, std::string>, std::vector<int64_t>> kills;
+    for (const auto& k : ev.kills) kills[{Knowledge::zoneKey(k.zone), Knowledge::normalize(k.mob)}].push_back(k.ts);
+    for (auto& [key, times] : kills)
+        if (times.size() >= 3)
+            if (const auto l = learnedRespawn(std::move(times), zoneChanges)) learned_[key] = *l;
+}
+
+std::optional<Gear::RespawnInfo> Gear::respawnFor(std::string_view mob, std::string_view zone) const {
+    RespawnInfo r;
+    r.wiki = respawnText(mob, zone);
+    const auto wiki = r.wiki.empty() ? std::nullopt : parseRespawn(r.wiki);
+    if (learnedStale_) relearn();
+    const std::pair<std::string, std::string> key{Knowledge::zoneKey(zone), Knowledge::normalize(mob)};
+    if (auto it = learned_.find(key); it != learned_.end()) {
+        r.learned = it->second.secs;
+        r.learnedFrom = it->second.seen;
+    }
+    const QString yoursKey = "RespawnYours/" + U(key.first + "|" + key.second);
+    if (const qint64 y = settings().value(yoursKey, 0).toLongLong(); y > 0) r.yours = y;
+    // A learned time stands without the wiki only for a proper name: "a gnoll" dying again says
+    // nothing about any one gnoll.
+    const bool proper = !mob.empty() && mob.front() >= 'A' && mob.front() <= 'Z' && !istartsWith(mob, "A ") &&
+                        !istartsWith(mob, "An ") && !istartsWith(mob, "The ");
+    if (r.yours) {
+        r.secs = *r.yours;
+        r.source = RespawnInfo::Yours;
+    } else if (r.learned && (proper || r.learnedFrom >= 3) &&  // "a ghoul sage" twice could be two of them
+               ((wiki && *r.learned * 20 < wiki->secs * 19) || (!wiki && proper))) {
+        r.secs = *r.learned;
+        r.source = RespawnInfo::Learned;
+    } else if (wiki) {
+        r.secs = wiki->secs;
+        r.variance = wiki->variance;
+    } else {
+        return std::nullopt;
+    }
+    return r;
+}
+
+void Gear::setYourRespawn(std::string_view mob, std::string_view zone, std::optional<int64_t> secs) {
+    const QString key = "RespawnYours/" + U(Knowledge::zoneKey(zone) + "|" + Knowledge::normalize(mob));
+    if (secs && *secs > 0) settings().setValue(key, static_cast<qint64>(*secs));
+    else settings().remove(key);
+}
+
+std::vector<std::string> Gear::namedForPlaceholder(std::string_view mob, std::string_view zone) const {
+    if (!placeholdersLoaded_) {
+        placeholdersLoaded_ = true;
+        for (const auto& n : knowledge().placeholderNotes())
+            for (const std::string& ph : placeholdersIn(n.respawn, n.notes))
+                if (placeholderKey(n.name) != ph) placeholders_[{n.zoneKey, ph}].push_back(n.name);
+    }
+    std::vector<std::string> out;
+    const std::string ph = placeholderKey(mob);
+    const auto& ids = zoneIdsOf(zone);
+    for (const auto& [key, named] : placeholders_) {
+        if (key.second != ph) continue;
+        bool here = key.first == Knowledge::zoneKey(zone);
+        for (int64_t id : zoneIdsOf(key.first))
+            if (std::find(ids.begin(), ids.end(), id) != ids.end()) here = true;
+        if (here) out.insert(out.end(), named.begin(), named.end());
+    }
+    return out;
+}
+
+std::vector<std::string> Gear::namedIn(std::string_view zone) const {
+    std::vector<std::string> out;
+    for (int64_t id : zoneIdsOf(zone))
+        for (const auto& m : knowledge().mobsIn(id))
+            if (!m.respawn.empty() && parseRespawn(m.respawn) && std::find(out.begin(), out.end(), m.name) == out.end())
+                out.push_back(m.name);
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 std::vector<std::pair<std::string, std::string>> Gear::huntIn(std::string_view zone) const {

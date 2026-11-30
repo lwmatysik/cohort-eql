@@ -4,11 +4,14 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
 #include "core/Engine.h"
 #include "core/Kits.h"
+#include "core/Respawn.h"
 #include "core/Store.h"
 
 namespace eqb::ui {
@@ -96,6 +99,22 @@ public:
     // name is a generic one ("a skeleton" respawns on its own clock in every zone it's in).
     std::string respawnText(std::string_view mob, std::string_view zone = {}) const;
 
+    // A named's respawn as Cohort counts it: the time you set, else what your kills showed when it's
+    // shorter than the wiki's (or the wiki has none - for a proper name), else the wiki's.
+    struct RespawnInfo {
+        int64_t secs = 0, variance = 0;
+        std::string wiki;                       // the wiki's words, "" if none
+        std::optional<int64_t> learned, yours;  // seconds
+        int learnedFrom = 0;                    // kill gaps that agree
+        enum Source { Wiki, Learned, Yours } source = Wiki;
+    };
+    std::optional<RespawnInfo> respawnFor(std::string_view mob, std::string_view zone) const;
+    void setYourRespawn(std::string_view mob, std::string_view zone, std::optional<int64_t> secs);
+    // The named mobs a mob is a placeholder for, in a zone (the wiki's word), with their wiki zone.
+    std::vector<std::string> namedForPlaceholder(std::string_view mob, std::string_view zone) const;
+    // Named mobs in a zone (as the log names it) with a respawn time: for starting a timer by hand.
+    std::vector<std::string> namedIn(std::string_view zone) const;
+
     const std::vector<Store::HuntRow>& hunt() const { return hunt_; }
     const Store::HuntRow* huntEntry(std::string_view itemName) const;
     void addHunt(const std::string& item, const std::string& slot, const std::string& note = {});
@@ -136,6 +155,13 @@ private:
     std::unordered_map<std::string, std::vector<Source>> huntSources_;  // by item name
     // By normalized name (lazy): (respawn text, zone key) for each zone the wiki lists it in.
     mutable std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> respawns_;
+    // Learned from your log's kills: (zone key, mob key) -> respawn; worked out again after new kills.
+    mutable std::map<std::pair<std::string, std::string>, LearnedRespawn> learned_;
+    mutable bool learnedStale_ = true;
+    void relearn() const;
+    // Placeholders: (zone key, placeholder key) -> the named it stands in for.
+    mutable std::map<std::pair<std::string, std::string>, std::vector<std::string>> placeholders_;
+    mutable bool placeholdersLoaded_ = false;
     mutable std::unordered_map<std::string, std::vector<int64_t>> zoneIds_;  // zonesFor(), cached by zone key
     const std::vector<int64_t>& zoneIdsOf(std::string_view zone) const;
     std::unordered_map<std::string, int64_t> idsByKey_;  // kit item ids by key()

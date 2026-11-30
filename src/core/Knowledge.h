@@ -122,6 +122,9 @@ public:
     // Every named mob whose wiki page gives a respawn time (the raw text; see parseRespawn).
     struct Respawn { std::string name, zoneKey, respawn; bool rare = false; };
     std::vector<Respawn> respawns() const;
+    // Named mobs whose respawn or notes mention a placeholder: name, zone key, respawn, notes.
+    struct PlaceholderNote { std::string name, zoneKey, respawn, notes; };
+    std::vector<PlaceholderNote> placeholderNotes() const;
     // Where TrioForge says an item comes from ("The Hole (Gibartik)", "quest: X", "crafted: Y"), "" if it doesn't.
     std::string trioSource(std::string_view itemName) const;
     // Every spell's messages: (lands on you, lands on someone else, wears off you, spell name), for the parser.

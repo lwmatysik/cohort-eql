@@ -1067,25 +1067,37 @@ void AlertCenter::setBuiltins(const Builtins& b) {
 
 void AlertCenter::onKill(const std::string& mob, int64_t ts) {
     if (!builtins_.namedDown) return;
-    const std::string respawn = gear_.respawnText(mob, zone_);
-    if (respawn.empty()) return;
-    const auto rt = parseRespawn(respawn);
     const qint64 now = nowMs();
-    QString text = tr("%1 is down").arg(U(mob));
-    if (rt) {
-        text += tr(" · back in about %1").arg(roughDuration(rt->secs));
-        if (rt->variance > 0) text += tr(" (± %1)").arg(roughDuration(rt->variance));
-        // Short respawns get a countdown; the long ones live on the Timers tab.
-        if (rt->secs <= 2 * 3600) {
-            Countdown c;
-            c.label = tr("%1 respawn").arg(U(mob));
-            c.start = ts * 1000LL;
-            c.end = (ts + rt->secs) * 1000LL;
-            if (c.end > now) startCountdown(std::move(c));
-        }
+    const auto rt = gear_.respawnFor(mob, zone_);
+    if (!rt) {
+        // A placeholder: its spawn point is cycling again, and the named may be what comes next.
+        for (const std::string& named : gear_.namedForPlaceholder(mob, zone_))
+            if (const auto nr = gear_.respawnFor(named, zone_); nr && nr->secs <= 2 * 3600) {
+                Countdown c;
+                c.label = tr("%1 spawn (placeholder %2 killed)").arg(U(named), U(mob));
+                c.start = ts * 1000LL;
+                c.end = (ts + nr->secs) * 1000LL;
+                if (c.end > now) startCountdown(std::move(c));
+            }
+        return;
     }
+    QString text = tr("%1 is down").arg(U(mob));
+    text += tr(" · back in about %1").arg(roughDuration(rt->secs));
+    if (rt->variance > 0) text += tr(" (± %1)").arg(roughDuration(rt->variance));
+    if (rt->source == Gear::RespawnInfo::Learned) text += tr(" (learned from your kills)");
+    else if (rt->source == Gear::RespawnInfo::Yours) text += tr(" (your time)");
+    // Short respawns get a countdown; the long ones live on the Timers tab.
+    if (rt->secs <= 2 * 3600) startRespawn(U(mob), ts, rt->secs);
     play("found");
     emitFired({now, tr("Named down"), text, {}, "found"});
+}
+
+void AlertCenter::startRespawn(const QString& mob, int64_t diedAt, int64_t secs) {
+    Countdown c;
+    c.label = tr("%1 respawn").arg(mob);
+    c.start = diedAt * 1000LL;
+    c.end = (diedAt + secs) * 1000LL;
+    if (c.end > nowMs()) startCountdown(std::move(c));
 }
 
 void AlertCenter::onZone(const std::string& zone) {
