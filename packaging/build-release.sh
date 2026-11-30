@@ -11,6 +11,10 @@
 #   WIN_HOST=you@windows-box   # SSH host for the Windows build (OpenSSH Server, key login); leave out to skip
 #   WIN_PORT=22                # its SSH port (a VM's forwarded port, e.g. 2222)
 #   WIN_DIR=eqb-release        # working folder on Windows (under the user's profile)
+#   WIN_VM_START=~/VMs/x/start.sh  # a VM's launcher: run (detached) when Windows doesn't answer SSH,
+#                              # and the VM shut down again after a good build; on a failed one it's
+#                              # left running for the next try
+#   WIN_VM_WAIT=600            # seconds to wait for a VM it started to answer SSH
 # Builds only from a clean checkout, from exactly what's committed (git archive of HEAD).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -56,12 +60,41 @@ if [ -n "${WIN_HOST:-}" ]; then
   echo "== Windows zip (on $WIN_HOST)"
   wdir="${WIN_DIR:-eqb-release}"
   wssh=(ssh -o BatchMode=yes -p "${WIN_PORT:-22}" "$WIN_HOST")
+  # Answering SSH? (A VM's forwarded port takes the connection while Windows is still booting and
+  # only answers later, so the whole try has a time limit, not just the connect.)
+  win_up() { timeout 20 "${wssh[@]}" -o ConnectTimeout=10 -o ConnectionAttempts=1 exit >/dev/null 2>&1; }
+  started_vm=""
+  if ! win_up; then
+    [ -n "${WIN_VM_START:-}" ] || { echo "build-release: $WIN_HOST (port ${WIN_PORT:-22}) doesn't answer SSH; set WIN_VM_START in .eqb-release.env to start its VM." >&2; exit 1; }
+    vm_start="${WIN_VM_START/#\~/$HOME}"
+    [ -x "$vm_start" ] || { echo "build-release: WIN_VM_START ($vm_start) isn't an executable file." >&2; exit 1; }
+    vm_log="$PWD/dist/.win-vm.log"
+    echo "-- Windows doesn't answer: starting its VM ($vm_start; its output in $vm_log)"
+    # Its own session, so it outlives this script; a launcher already running just says so and quits.
+    setsid -f "$vm_start" >"$vm_log" 2>&1 </dev/null
+    started_vm=1
+    wait_for="${WIN_VM_WAIT:-600}"
+    deadline=$((SECONDS + wait_for))
+    until win_up; do
+      if (( SECONDS >= deadline )); then
+        echo "build-release: the VM didn't answer SSH within ${wait_for}s; its launcher said:" >&2
+        tail -n 20 "$vm_log" >&2 || true
+        exit 1
+      fi
+      sleep 10
+    done
+    echo "-- Windows answers SSH"
+  fi
   # Windows' OpenSSH runs commands in cmd; tar.exe comes with Windows 10 and 11.
   # (In cmd everything after "if exist X" on the line is the if's: bracket it, or mkdir only runs when X exists.)
   "${wssh[@]}" "(if exist $wdir rmdir /s /q $wdir) & mkdir $wdir"
   tar -C "$src" -cz . | "${wssh[@]}" "tar -xzf - -C $wdir"
   "${wssh[@]}" "cd $wdir && powershell -NoProfile -ExecutionPolicy Bypass -File packaging\\windows\\build-zip.ps1 -Version $version"
   scp -q -o BatchMode=yes -P "${WIN_PORT:-22}" "$WIN_HOST:$wdir/Cohort-${version}-windows-x64.zip" "$out/"
+  if [ -n "$started_vm" ]; then
+    echo "-- shutting the VM down again"
+    "${wssh[@]}" "shutdown /s /t 0" || echo "build-release: warning: couldn't shut the VM down; it's still running." >&2
+  fi
 else
   echo "== Windows: skipped (set WIN_HOST in .eqb-release.env)"
 fi
