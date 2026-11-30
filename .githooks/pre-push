@@ -2,8 +2,9 @@
 # Before each push:
 #  1. the privacy check on every commit going out (and who they say wrote them);
 #  2. an incremental build and the tests;
-#  3. for a version tag (v1.2.3): the release packages (packaging/build-release.sh), uploaded to a
-#     draft GitHub release for that tag. tools/release.sh publishes it once the push is done.
+#  3. for a version tag (v1.2.3): the release packages (packaging/build-release.sh), from exactly that
+#     commit. (The GitHub release is made after the push, by tools/release.sh: GitHub can't attach a
+#     release to a commit it hasn't been sent yet.)
 # Skip with `git push --no-verify` (CI still checks pull requests).
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -58,18 +59,8 @@ for t in "${tags[@]}"; do
     echo "pre-push: building the $tag packages"
     packaging/build-release.sh
   fi
-  # Release notes: the version's CHANGELOG.md section, and how to run each download.
-  notes=$(mktemp)
-  git show "$commit:CHANGELOG.md" | awk -v v="$version" '$0 ~ "^## "v"( |$)" {on=1; next} on && /^## / {exit} on' > "$notes"
-  printf '\n---\nDownloads: the AppImage for Linux (make it executable and run it); the zip for Windows (unzip it and run eqlegendsbuddy.exe); the dmg for macOS (not notarized yet: right-click the app and choose Open the first time).\n' >> "$notes"
-  echo "pre-push: uploading the $tag packages to a draft release"
-  if gh release view "$tag" >/dev/null 2>&1; then
-    gh release upload "$tag" "$out"/EQ_Legends_Buddy-* --clobber
-    gh release edit "$tag" --notes-file "$notes"
-  else
-    gh release create "$tag" "$out"/EQ_Legends_Buddy-* --draft --target "$commit" \
-      --title "EQ Legends Buddy $tag" --notes-file "$notes"
-  fi
-  rm -f "$notes"
-  echo "pre-push: draft ready - tools/release.sh publishes it after the push (or: gh release edit $tag --draft=false)"
+  for f in "$out"/EQ_Legends_Buddy-"$version"-{x86_64.AppImage,macos.dmg,windows-x64.zip}; do
+    [ -f "$f" ] || echo "pre-push: note: no $(basename "$f") (its build host isn't set up?)" >&2
+  done
+  echo "pre-push: $tag packages ready in $out - tools/release.sh makes the GitHub release once the tag is pushed"
 done

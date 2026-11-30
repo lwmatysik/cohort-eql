@@ -893,7 +893,7 @@ void AlertCenter::addTriggers(const std::vector<Trigger>& t) {
 }
 
 void AlertCenter::emitFired(Fired f) {
-    recent_.push_front(f);
+    recent_.push_front(std::move(f));
     while (recent_.size() > kRecentCap) recent_.pop_back();
     emit fired(recent_.front());
 }

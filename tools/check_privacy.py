@@ -60,10 +60,11 @@ def allowlist():
     if not os.path.exists(path):
         return []
     out = []
-    for line in open(path, encoding="utf-8"):
-        line = line.strip()
-        if line and not line.startswith("#"):
-            out.append(re.compile(line))
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                out.append(re.compile(line))
     return out
 
 
@@ -73,11 +74,12 @@ def local_identity():
     words = []
     env = os.path.join(ROOT, ".eqb-test.env")
     if os.path.exists(env):
-        for line in open(env, encoding="utf-8"):
-            if line.startswith("CHARACTER="):
-                name = line.split("=", 1)[1].strip()
-                if name:
-                    words.append((re.compile(r"\b" + re.escape(name) + r"\b", re.I), "your character's name"))
+        with open(env, encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("CHARACTER="):
+                    name = line.split("=", 1)[1].strip()
+                    if name:
+                        words.append((re.compile(r"\b" + re.escape(name) + r"\b", re.I), "your character's name"))
     email = subprocess.run(["git", "config", "--global", "user.email"], capture_output=True, text=True).stdout.strip()
     if email and not OK_EMAIL.search(email):
         words.append((re.compile(re.escape(email), re.I), "your real email address"))
@@ -121,10 +123,11 @@ def main():
             p = os.path.join(ROOT, f)
             if f and os.path.isfile(p) and not SKIP_CONTENT.search(f):
                 try:
-                    for i, t in enumerate(open(p, encoding="utf-8", errors="ignore"), 1):
-                        lines.append((f, i, t.rstrip("\n")))
-                except OSError:
-                    pass
+                    with open(p, encoding="utf-8", errors="ignore") as fh:
+                        for i, t in enumerate(fh, 1):
+                            lines.append((f, i, t.rstrip("\n")))
+                except OSError as e:
+                    print(f"privacy check: couldn't read {f}: {e}", file=sys.stderr)
     files = [f for f in files if f]
 
     allow = allowlist()
@@ -149,7 +152,8 @@ def main():
                 report(where, what, text)
         for m in EMAIL.finditer(text):
             if not OK_EMAIL.search(m.group(0)):
-                report(where, f"an email address ({m.group(0)})", m.group(0))
+                # Named on your own machine; in CI (a public log) just where it is.
+                report(where, "an email address" if a.no_local else f"an email address ({m.group(0)})", m.group(0))
         if HOME_PATH.search(text):
             report(where, "an absolute home path", text)
         for rx, what in personal:

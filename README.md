@@ -252,8 +252,9 @@ Turn the hooks on once per clone with `tools/setup-hooks.sh`. Then, to release:
 1. Bump `project(EQLegendsBuddy VERSION ...)` in CMakeLists.txt, move the changelog's
    **Unreleased** notes under the new version, and commit on `main`.
 2. Run `tools/release.sh`: it tags `v<version>` and pushes; the pre-push hook checks, builds and
-   tests, builds the packages into `dist/` and uploads them to a draft release; then the script
-   publishes it. `packaging/build-release.sh` builds the packages on their own.
+   tests, and builds the packages into `dist/`; then the script makes the GitHub release (notes
+   from the changelog, the packages attached) and publishes it. If it stops part way, run it
+   again. `packaging/build-release.sh` builds the packages on their own.
 
 The packages carry `data/knowledge.sqlite` (build it with `tools/knowledge/build_knowledge.py`).
 

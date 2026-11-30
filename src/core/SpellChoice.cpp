@@ -53,11 +53,11 @@ std::optional<double> durationFactor(const std::vector<double>& ratios) {
 }
 
 std::optional<int> likelyTicks(const std::map<int, int>& runs) {
-    int best = 0, seen = 1;  // the most frequent, at least twice; a tie goes to the shorter
+    std::optional<int> best;  // the most frequent, at least twice; a tie goes to the shorter
+    int seen = 1;
     for (const auto& [ticks, n] : runs)
         if (ticks > 0 && n > seen) best = ticks, seen = n;
-    if (best > 0) return best;
-    return std::nullopt;
+    return best;
 }
 
 std::vector<std::pair<int, std::string>> parseSpellbook(std::string_view text) {

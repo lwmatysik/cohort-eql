@@ -1,0 +1,15 @@
+# CodeQL settings (codeql.yml). The security-and-quality queries, without three that only make noise here:
+#  - unused static functions: every test is one, registered by the TEST macro through a static
+#    object, which the query doesn't follow (115 of them);
+#  - poorly documented functions: a style opinion about long functions;
+#  - trivial switches: in Qt's generated moc code, not ours.
+name: EQ Legends Buddy
+queries:
+  - uses: security-and-quality
+query-filters:
+  - exclude:
+      id: cpp/unused-static-function
+  - exclude:
+      id: cpp/poorly-documented-function
+  - exclude:
+      id: cpp/trivial-switch
