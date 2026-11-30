@@ -8,6 +8,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFileDialog>
+#include <QFile>
+#include <QDateTime>
+#include <QStandardPaths>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QLabel>
@@ -23,6 +26,7 @@
 #include <memory>
 
 #include "core/LogDiscovery.h"
+#include "core/LogMerge.h"
 #include "core/Knowledge.h"
 #include "core/Paths.h"
 #include "ui/CombatPanel.h"
@@ -206,6 +210,7 @@ void MainWindow::buildMenus() {
     file->addAction(tr("&Open Log File..."), QKeySequence::Open, this, &MainWindow::onOpenLog);
     file->addSeparator();
     file->addAction(tr("&Re-import This Log"), this, &MainWindow::onReimport);
+    file->addAction(tr("&Merge Logs..."), this, &MainWindow::onMergeLogs);
     file->addSeparator();
     file->addAction(tr("&Quit"), QKeySequence::Quit, this, &QWidget::close);
 
@@ -315,6 +320,88 @@ void MainWindow::onReimport() {
                                  "Useful after an update that improves the parser. It only takes a few seconds.")) ==
         QMessageBox::Yes)
         engine_.reimport();
+}
+
+// Two computers, two logs of one character: the other one merged into this one (or into a copy).
+void MainWindow::onMergeLogs() {
+    const EngineStatus st = engine_.snapshot().status;
+    const QString mine = U(st.path);
+    if (mine.isEmpty()) {
+        QMessageBox::information(this, tr("Merge Logs"), tr("Open your log first (File > Open Log File), then merge another into it."));
+        return;
+    }
+    const QString other = QFileDialog::getOpenFileName(
+        this, tr("The other computer's log for %1").arg(U(st.character)), QFileInfo(mine).absolutePath(),
+        tr("EverQuest logs (eqlog_*.txt);;All files (*)"));
+    if (other.isEmpty()) return;
+    if (QFileInfo(other).canonicalFilePath() == QFileInfo(mine).canonicalFilePath()) {
+        QMessageBox::warning(this, tr("Merge Logs"), tr("That's this log itself."));
+        return;
+    }
+    std::string character, server;
+    if (!parseLogName(S(QFileInfo(other).fileName()), character, server) || character != st.character || server != st.server) {
+        if (QMessageBox::question(this, tr("Merge Logs"),
+                                  tr("%1 doesn't look like %2's log on %3. Merge it anyway?")
+                                      .arg(QFileInfo(other).fileName(), U(st.character), U(st.server))) != QMessageBox::Yes)
+            return;
+    }
+    QMessageBox ask(QMessageBox::Question, tr("Merge Logs"),
+                    tr("Merge %1 into this log, %2?\n\nBoth logs become one, in time order; what's in both (one began as "
+                       "a copy of the other) is kept once. Your log is kept as it was, beside it, as a backup. The app "
+                       "then reads the merged log again. Close the game first: it writes to this log while you play.")
+                        .arg(QFileInfo(other).fileName(), QFileInfo(mine).fileName()),
+                    QMessageBox::Cancel, this);
+    QPushButton* into = ask.addButton(tr("Merge into this log"), QMessageBox::AcceptRole);
+    QPushButton* copy = ask.addButton(tr("Save a merged copy..."), QMessageBox::ActionRole);
+    ask.exec();
+    auto report = [&](const MergeStats& m, const QString& where) {
+        if (!m.error.empty()) {
+            QMessageBox::warning(this, tr("Merge Logs"), tr("The logs weren't merged: %1.").arg(U(m.error)));
+            return false;
+        }
+        statusMain_->setText(tr("Merged: %1 lines from this log, %2 from the other, %3 in both (kept once) - %4")
+                                 .arg(m.fromA).arg(m.fromB).arg(m.duplicates).arg(where));
+        return true;
+    };
+    if (ask.clickedButton() == copy) {
+        const QString out = QFileDialog::getSaveFileName(
+            this, tr("Save the merged log"),
+            QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
+                .filePath(QFileInfo(mine).completeBaseName() + "-merged.txt"),
+            tr("Text files (*.txt)"));
+        if (out.isEmpty()) return;
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const MergeStats m = mergeLogs(S(mine), S(other), S(out));
+        QApplication::restoreOverrideCursor();
+        report(m, out);
+        return;
+    }
+    if (ask.clickedButton() != into) return;
+    // The game appends to this log while you play: a merge then would lose what it wrote meanwhile.
+    if (QFileInfo(mine).lastModified().secsTo(QDateTime::currentDateTime()) < 60) {
+        QMessageBox::warning(this, tr("Merge Logs"),
+                             tr("The game wrote to this log in the last minute. Close the game (or camp out), wait a "
+                                "minute, and merge again."));
+        return;
+    }
+    const QString merging = mine + ".merging";
+    const QString backup = mine + ".before-merge-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const MergeStats m = mergeLogs(S(mine), S(other), S(merging));
+    QApplication::restoreOverrideCursor();
+    if (!m.error.empty()) {
+        QFile::remove(merging);
+        report(m, {});
+        return;
+    }
+    if (!QFile::rename(mine, backup) || !QFile::rename(merging, mine)) {
+        if (!QFileInfo::exists(mine)) QFile::rename(backup, mine);  // put yours back
+        QFile::remove(merging);
+        QMessageBox::warning(this, tr("Merge Logs"), tr("Couldn't put the merged log in place; your log is as it was."));
+        return;
+    }
+    report(m, tr("your log was kept as %1").arg(QFileInfo(backup).fileName()));
+    engine_.reimport();
 }
 
 void MainWindow::onTimeout() {

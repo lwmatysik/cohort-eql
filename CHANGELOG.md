@@ -6,6 +6,9 @@ All notable changes to EQ Legends Buddy. Versions follow [Semantic Versioning](h
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- File > Merge Logs: play on two computers? Merge the other one's log into this one - one log, in
+  time order, with what both have kept once; yours is kept as a backup beside it. Or save a merged
+  copy. (`eqb-merge` does the same from the command line.)
 - Spell timers on your pet end when you send it away (/pet leave), as they do when it dies.
 - Right-click a countdown on the alerts overlay to clear it (a cooldown the game shortened
   without saying so, a timer on something gone).

@@ -123,6 +123,17 @@ Choose who answers with the box at the top and **Connection...**:
 Reasoning models answer much faster with thinking off (the default); turn it on under Connection
 for hard questions.
 
+## Two computers
+
+Play on a laptop and a desktop? Each keeps its own log, so each half of your history is in a
+different place. Copy the other computer's log over (a USB stick, a shared folder), then use
+**File > Merge Logs**: the two become one log, in time order, and anything both have - one began
+as a copy of the other - is kept once. Your log is kept as it was beside it
+(`...txt.before-merge-<date>`), and the app reads the merged log again.
+
+**Close the game completely first**: it keeps the log open while it runs, and would go on writing to
+the old one. Or choose **Save a merged copy** to leave your log alone.
+
 ## Keyboard shortcuts
 
 | Keys | Does |

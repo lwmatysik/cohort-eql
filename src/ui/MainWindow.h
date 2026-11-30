@@ -47,6 +47,7 @@ private:
     void onOpenLog();
     void onChooseCharacter();
     void onReimport();
+    void onMergeLogs();
     void onTimeout();
     void setOverlayVisible(bool show);
     void setCrawlOverlayVisible(bool show);
