@@ -44,6 +44,7 @@
 #include "ui/FactionsPage.h"
 #include "ui/Gear.h"
 #include "ui/HuntPage.h"
+#include "ui/QuestsPage.h"
 #include "ui/KitsPage.h"
 #include "ui/TimersPage.h"
 #include "ui/TriggersPage.h"
@@ -123,6 +124,9 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(hunt, &HuntPage::showOnMap, this, showOnMap);
     addPage(kits, tr("Kits"));
     addPage(hunt, tr("Treasure Hunt"));
+    auto* quests = new QuestsPage(*gear_);
+    connect(quests, &QuestsPage::openItem, this, openItem);
+    addPage(quests, tr("Quests"));
     addPage(new TimersPage(*alerts_, *gear_, db_), tr("Timers"));
     addPage(new FactionsPage(db_), tr("Factions"));
     triggersPage_ = new TriggersPage(*alerts_);

@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- A Quests tab: every quest on the wiki, searchable by name, item, reward, giver or zone, filtered
+  to your classes, sorted by how many zones away it starts (with the way there), and with the
+  quest's items you already have ticked. Track quests, mark them turned in, hunt what's missing;
+  Plane of Sky and Epics on their own.
 - Spawn timers learn: a named re-killed sooner than the wiki says (staying in the zone, seen twice)
   counts down with your time instead. Set your own respawn time for any named, start a timer by
   hand for a camp you arrived at late, and killing a named's placeholder starts the named's timer.

@@ -2,7 +2,9 @@
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <unordered_map>
 #include <filesystem>
 
 #include "core/Paths.h"
@@ -480,6 +482,29 @@ std::vector<Knowledge::Respawn> Knowledge::respawns() const {
     if (!db_) return out;
     Q q(db_, "SELECT name, zone_key, respawn, coalesce(rare,0) FROM named WHERE respawn IS NOT NULL AND respawn <> ''");
     while (q.step()) out.push_back({q.str(0), q.str(1), q.str(2), q.i64(3) != 0});
+    return out;
+}
+
+std::vector<Knowledge::QuestEntry> Knowledge::questEntries() const {
+    std::vector<QuestEntry> out;
+    if (!db_) return out;
+    std::unordered_map<std::string, size_t> byName;
+    {
+        Q q(db_, "SELECT name, coalesce(page,''), coalesce(era,''), coalesce(text,'') FROM quests ORDER BY name");
+        if (!q.s) return out;
+        while (q.step()) {
+            byName[q.str(0)] = out.size();
+            out.push_back({q.str(0), q.str(1), q.str(2), q.str(3), {}});
+        }
+    }
+    Q q(db_, "SELECT q.quest, i.name FROM item_quests q JOIN items i ON i.id = q.item_id ORDER BY i.name");
+    if (!q.s) return out;
+    while (q.step())
+        if (auto it = byName.find(q.str(0)); it != byName.end()) {
+            auto& items = out[it->second].items;
+            std::string item = q.str(1);
+            if (std::find(items.begin(), items.end(), item) == items.end()) items.push_back(std::move(item));
+        }
     return out;
 }
 

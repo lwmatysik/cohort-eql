@@ -133,6 +133,12 @@ public:
     std::vector<std::string> spellsLandingWith(std::string_view message) const;
     // A quest's wiki text (markup mostly stripped), "" if unknown.
     std::string questText(std::string_view name) const;
+    // Every quest page: name, wiki link, era, text, and the items whose wiki pages name the quest.
+    struct QuestEntry {
+        std::string name, page, era, text;
+        std::vector<std::string> items;
+    };
+    std::vector<QuestEntry> questEntries() const;
 
     // What a quest gives and what you hand in for it, read from its wiki page: by page name, or by a
     // section heading inside a bigger page ("Necromancer Test of Flight" in "Necromancer Plane of Sky

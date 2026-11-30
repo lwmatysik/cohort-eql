@@ -70,6 +70,15 @@ app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
   quests, crafting), how often you've killed what drops it and when that's back up, and for quest
   rewards the parts you hand in (ticked have/need) with **Hunt the parts**. **Where to go** ranks
   zones by how many of your items drop there. Looting a hunted item plays a fanfare.
+- **Quests** - every quest on the wiki. Search names, items (ones you need or want), quest givers
+  and zones; show only your classes' (from your trio) or any class's; sorted by how many zones away
+  each starts, with the way there by the wiki's zone connections (walking and translocators).
+  - **Items** counts the quest's items you've looted or have in your inventory file
+    (`/outputfile inventory`); a quest with all of them is **ready**. Some are steps along the way
+    rather than drops.
+  - **Track** the ones you're doing (they lead the list); **I turned it in** when you have - hand-ins
+    aren't in the log. **Hunt what's missing** puts the rest on your treasure hunt.
+  - Show **Plane of Sky** or **Epics** on their own.
 - **Timers** - countdowns (your triggers, spell, mez and ability timers), named mobs you've seen die
   with when they're back, and your tasks (weekly ones marked with how far into the week they are).
   - A named's respawn is **your time** if you set one (**Set my respawn time...**), else what **your
