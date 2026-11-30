@@ -30,6 +30,9 @@ struct FeedItem {
     std::string subject;
     // System "cooldown": the ability's seconds (subject: the ability); System "memorized": 0 (subject:
     // the spell). SpellEmote: 1 if it landed on you. Damage: 1 for a spell's or ability's (not melee).
+    // CastBegin/CastInterrupt by someone else: 3 (subject: the spell; target: the caster). Status
+    // "awakened" (a mez broken): 4 (subject: the mob; target: who woke it). BuffFade: target is the
+    // mob your spell wore off ("Your X spell has worn off of Y."), else empty.
     // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). Chat: 2
     // for a pet you sent away (subject: the pet). Login: seconds since the line before it (how
     // long you were logged out; buff timers don't run then).

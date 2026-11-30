@@ -80,6 +80,7 @@ add_library(eqb_core STATIC
   src/core/Replay.cpp
   src/core/LogMerge.cpp
   src/core/LevelStats.cpp
+  src/core/CrowdControl.cpp
   src/core/Respawn.cpp
   src/core/Tiers.cpp
 )
@@ -265,7 +266,7 @@ endif()
 # ---- tests ----
 if(EQB_BUILD_TESTS)
   enable_testing()
-  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_engine.cpp)
+  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_engine.cpp)
   target_link_libraries(eqb_tests PRIVATE eqb_core)
   target_compile_definitions(eqb_tests PRIVATE EQB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")  # for .eqb-test.env
   target_compile_options(eqb_tests PRIVATE ${EQB_WARNINGS})

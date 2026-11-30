@@ -650,6 +650,12 @@ void MainWindow::screenshotTour(const QString& prefix) {
                     alerts_->killForTest("a Knight of Innoruuk");  // its timers go; the Shade's and the pet's stay
                     alertOverlay_->grab().save(prefix + "-alerts-overlay-targets.png");
                 }
+                {  // mezzes: yours, and a groupmate's on a second mob of the same name (tests/test_crowdcontrol.cpp)
+                    alerts_->mezForTest("You", "Mesmerization", "a gnoll");
+                    alerts_->mezForTest("Gameogre", "Dazzle", "a gnoll");
+                    alertOverlay_->resize(360, 260);
+                    alertOverlay_->grab().save(prefix + "-alerts-overlay-mez.png");
+                }
                 for (const char* sp : {"Symbol of Ryltan", "Stamina", "Strength", "Resist Magic", "Guard of Vie",
                                        "Blessing of Faith", "Spirit of the Puma", "Heat Blood", "Dooming Darkness"})
                     alerts_->landForTest(sp);

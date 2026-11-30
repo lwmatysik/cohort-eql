@@ -141,12 +141,16 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
               : ev.kind == Kind::SpellEmote && ev.target == "You" ? 1
               : ev.kind == Kind::Damage && ev.dtype != DmgType::Melee ? 1
               : ev.kind == Kind::System && ev.extra == "loading" ? -1
-              : ev.kind == Kind::Chat && ev.skill == kPetLeaves ? 2 : 0;
+              : ev.kind == Kind::Chat && ev.skill == kPetLeaves ? 2
+              : (ev.kind == Kind::CastBegin || ev.kind == Kind::CastInterrupt) && ev.actor != "You" ? 3
+              : ev.kind == Kind::Status && ev.extra == "awakened" ? 4 : 0;
     f.ts = ev.ts;
     f.kind = ev.kind;
     f.text.assign(ev.text);
-    if ((ev.kind == Kind::SpellEmote && ev.target != "You") || (ev.kind == Kind::Damage && ev.actor == "You"))
+    if ((ev.kind == Kind::SpellEmote && ev.target != "You") || (ev.kind == Kind::Damage && ev.actor == "You") ||
+        (ev.kind == Kind::BuffFade && ev.actor == "You"))
         f.target.assign(ev.target);
+    else if (f.value == 3 || f.value == 4) f.target.assign(ev.actor);  // someone's cast: who; a mez broken: who woke it
     else f.target.clear();
     switch (ev.kind) {
         case Kind::Loot: f.subject.assign(ev.mods.empty() ? ev.skill : ev.mods); break;
@@ -158,7 +162,12 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
         case Kind::CastInterrupt:
         case Kind::BuffFade:
         case Kind::Resist:
-            if (ev.actor == "You") f.subject.assign(ev.skill);
+            // Someone else beginning or losing a cast too (value 3, `target` the caster), for their mezzes.
+            if (ev.actor == "You" || f.value == 3) f.subject.assign(ev.skill);
+            else f.subject.clear();
+            break;
+        case Kind::Status:  // a mez broken: on whom (value 4; `target` who woke it)
+            if (f.value == 4) f.subject.assign(ev.target);
             else f.subject.clear();
             break;
         case Kind::Damage:  // your damage: with what (an ability's use, for its reuse timer)

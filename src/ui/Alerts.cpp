@@ -39,6 +39,7 @@
 namespace eqb::ui {
 
 namespace {
+constexpr uint64_t kMezIdBit = uint64_t(1) << 62;  // mez countdowns' ids, apart from the spell timers'
 constexpr size_t kRecentCap = 200;
 constexpr qint64 kLootRepeatMs = 10 * 60 * 1000;  // the same item again this soon: no second fanfare
 
@@ -187,11 +188,23 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
     : QObject(parent), engine_(engine), gear_(gear), timers_([](const std::string& spell) {
           SpellTimers::Facts f;
           if (const auto sp = knowledge().spell(spell)) {
-              if (const auto d = parseDuration(sp->duration); d && *d >= 6) f.secs = *d;
+              // A mez is the crowd control's to count (yours and others', learned from its wear-offs).
+              const bool mez = sp->effects.find("Mesmeriz") != std::string::npos;
+              if (const auto d = parseDuration(sp->duration); d && *d >= 6 && !mez) f.secs = *d;
               f.castSecs = sp->castTime;
               f.name = sp->name;
               f.other = sp->msgOther;
               f.fades = sp->msgFades;
+          }
+          return f;
+      }),
+      cc_([](const std::string& spell) {
+          CrowdControl::Facts f;
+          if (const auto sp = knowledge().spell(spell)) {
+              f.mez = sp->effects.find("Mesmeriz") != std::string::npos;
+              if (const auto d = parseDuration(sp->duration); d && *d >= 6) f.secs = *d;
+              f.castSecs = sp->castTime;
+              f.other = sp->msgOther;
           }
           return f;
       }) {
@@ -201,6 +214,7 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
     builtins_.huntZone = cfg.value("Alerts/HuntZone", true).toBool();
     builtins_.namedDown = cfg.value("Alerts/NamedDown", true).toBool();
     builtins_.spellTimers = cfg.value("Alerts/SpellTimers", true).toBool();
+    builtins_.crowdControl = cfg.value("Alerts/CrowdControl", true).toBool();
     volume_ = cfg.value("Alerts/Volume", 80).toInt();
     quiet_ = std::getenv("EQB_SCREENSHOT") != nullptr || std::getenv("EQB_QUIET") != nullptr;  // test runs make no noise
     setSoundPackId(cfg.value("Alerts/SoundPack", "day").toString());
@@ -376,6 +390,7 @@ void AlertCenter::poll(const Snapshot& s) {
             fire(t, caps, line);
         }
         applyState(f, line);
+        if (f.kind == Kind::Status && f.value == 4) onAwakened(U(f.subject), U(f.target), line);
         if (f.kind == Kind::Login && f.value > 60) loggedBackIn = true;
         if (f.kind == Kind::Loot) onLoot(f.subject);
         else if (f.kind == Kind::Kill) onKill(f.subject, f.ts);
@@ -398,6 +413,7 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
             if (b.end > 0) b.end += away;
         }
         timers_.zoned();  // and the mobs you'd cursed are gone
+        cc_.zoned();
         emit buffsChanged();
     }
     // Zoning: buff timers stop from the loading screen until you're in (Health's 81 minutes ran
@@ -433,6 +449,29 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
             }
         }
     }
+    if (builtins_.crowdControl) {  // mezzes: anyone's casts, landings, wear-offs, wake-ups
+        const qint64 at = lineMs(f);
+        switch (f.kind) {
+            case Kind::CastBegin: cc_.cast(f.value == 3 ? f.target : "You", f.subject, at); break;
+            case Kind::CastFizzle:
+            case Kind::CastInterrupt:
+            case Kind::Resist:
+                if (f.value == 3 || !f.subject.empty()) cc_.castFailed(f.value == 3 ? f.target : "You");
+                break;
+            case Kind::SpellEmote:
+                if (f.value != 1) cc_.landed(f.target, f.subject, f.text, at);
+                break;
+            case Kind::BuffFade:
+                if (!f.target.empty()) cc_.wornOff(f.subject, f.target, at);
+                break;
+            case Kind::Status:
+                if (f.value == 4) cc_.awakened(f.subject);
+                break;
+            case Kind::Zone: cc_.zoned(); break;
+            default: break;
+        }
+    }
+    if (f.value == 3 && (f.kind == Kind::CastBegin || f.kind == Kind::CastInterrupt)) return;  // someone else's
     if (!builtins_.spellTimers) return;
     switch (f.kind) {
         case Kind::SpellEmote:
@@ -458,6 +497,10 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
         case Kind::CastInterrupt:
         case Kind::Resist:
         case Kind::BuffFade:
+            if (f.kind == Kind::BuffFade && !f.target.empty()) {  // worn off a mob, not you
+                timers_.wornOffOf(f.subject, f.target);
+                break;
+            }
             if (!f.subject.empty()) onSpell(f.kind, U(f.subject), line, lineMs(f));
             break;
         default: break;
@@ -479,10 +522,12 @@ void AlertCenter::rebuildFromLog() {
     const std::vector<FeedItem> past = replayLog(logPath_, opt);
     buffs_.clear();
     timers_.clear();
+    cc_.clear();
     recentCasts_.clear();
     for (const FeedItem& f : past) {
         replayNow_ = f.ts * 1000LL;
         timers_.tick(replayNow_);  // casts go off as they did
+        cc_.tick(replayNow_);
         applyState(f, U(f.text));
     }
     replayNow_ = 0;
@@ -491,6 +536,7 @@ void AlertCenter::rebuildFromLog() {
     buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return b.end > 0 && now > b.end; }),
                  buffs_.end());
     timers_.tick(now);
+    cc_.tick(now);
     syncTimers();
     for (Countdown& c : countdowns_)
         if (c.timerId && c.end <= now) c.done = c.warned = true;
@@ -624,6 +670,24 @@ void AlertCenter::landOnForTest(const QString& target, const QString& spell, con
     syncTimers();
 }
 
+// A mob woke from a mez before its time: worth knowing at once, wherever you're looking.
+void AlertCenter::onAwakened(const QString& mob, const QString& by, const QString& line) {
+    if (!builtins_.crowdControl || mob.isEmpty()) return;
+    const QString text = by.isEmpty() || by == "You" ? tr("%1 is awake!").arg(mob) : tr("%1 is awake! (%2 woke it)").arg(mob, by);
+    play("alert");
+    emitFired({nowMs(), tr("Mez broke"), text, line, "alert"});
+}
+
+void AlertCenter::mezForTest(const QString& caster, const QString& spell, const QString& target) {
+    const qint64 now = nowMs();
+    cc_.cast(S(caster), S(spell), now - 3000);
+    const auto sp = knowledge().spell(S(spell));
+    QString other = sp ? U(sp->msgOther) : QString();
+    other.replace(QRegularExpression("^(Someone|Player|Target|Soandso) "), "");
+    cc_.landed(S(target), {}, S(target + " " + other), now);
+    syncTimers();
+}
+
 void AlertCenter::killForTest(const QString& mob) {
     timers_.died(S(mob));
     syncTimers();
@@ -637,8 +701,9 @@ void AlertCenter::cooldownForTest(const QString& ability, int secs) {
 // The spell timers, as countdowns the overlay and Timers tab show (keeping the ones already shown
 // as they were: announced, warned). Learned reuse times go into the settings as they change.
 void AlertCenter::syncTimers() {
-    if (timers_.changes() == timersSeen_) return;
+    if (timers_.changes() == timersSeen_ && cc_.changes() == ccSeen_) return;
     timersSeen_ = timers_.changes();
+    ccSeen_ = cc_.changes();
     std::vector<Countdown> next;
     QHash<quint64, const Countdown*> shown;
     for (const Countdown& c : countdowns_) {
@@ -660,8 +725,36 @@ void AlertCenter::syncTimers() {
         }
         next.push_back(std::move(c));
     }
+    // Mezzes: "Mez Mesmerization (Gameogre)" on "a gnoll (2)". Yours warn a tick before they wake.
+    for (const CrowdControl::Mez& m : cc_.mezzes()) {
+        Countdown c;
+        c.timerId = m.id | kMezIdBit;
+        c.spell = U(m.spell);
+        c.target = m.number > 0 ? QString("%1 (%2)").arg(U(m.target)).arg(m.number) : U(m.target);
+        c.label = m.mine ? tr("Mez: %1").arg(c.spell) : tr("Mez: %1 (%2)").arg(c.spell, U(m.caster));
+        c.start = m.start;
+        c.end = m.end;
+        if (m.mine && m.end - m.start > 12000) c.warnAt = m.end - 6000;
+        if (const Countdown* old = shown.value(c.timerId); old && old->end == c.end) {
+            c.done = old->done;
+            c.warned = old->warned;
+        }
+        next.push_back(std::move(c));
+    }
     std::sort(next.begin(), next.end(), [](const Countdown& a, const Countdown& b) { return a.end < b.end; });
     countdowns_ = std::move(next);
+    // Your mezzes' lengths, for next time.
+    qint64 mezRuns = 0;
+    for (const auto& [spell, counts] : cc_.runs())
+        for (const auto& [ticks, n] : counts) mezRuns += n;
+    if (mezRuns != mezRunsSaved_) {
+        mezRunsSaved_ = mezRuns;
+        for (const auto& [spell, counts] : cc_.runs()) {
+            QStringList parts;
+            for (const auto& [ticks, n] : counts) parts << QString("%1:%2").arg(ticks).arg(n);
+            settings().setValue("MezTicks/" + U(spell), parts.join(','));
+        }
+    }
     emit countdownsChanged();
     // Reuse times, learned or yours, and your DoTs' tick runs, for next time.
     QSettings& cfg = settings();
@@ -778,7 +871,19 @@ void AlertCenter::loadReuse() {
         timers_.setTickRuns(S(spell), std::move(counts));
     }
     cfg.endGroup();
+    cfg.beginGroup("MezTicks");
+    for (const QString& spell : cfg.childKeys()) {
+        std::map<int, int> counts;
+        for (const QString& part : cfg.value(spell).toString().split(',', Qt::SkipEmptyParts))
+            if (const QStringList tn = part.split(':'); tn.size() == 2) {
+                counts[tn[0].toInt()] = tn[1].toInt();
+                mezRunsSaved_ += tn[1].toInt();
+            }
+        cc_.setRuns(S(spell), std::move(counts));
+    }
+    cfg.endGroup();
     timersSeen_ = timers_.changes();
+    ccSeen_ = cc_.changes();
 }
 
 void AlertCenter::setReuseOverride(const QString& ability, std::optional<int64_t> secs) {
@@ -945,6 +1050,11 @@ void AlertCenter::setBuiltins(const Builtins& b) {
     cfg.setValue("Alerts/HuntZone", b.huntZone);
     cfg.setValue("Alerts/NamedDown", b.namedDown);
     cfg.setValue("Alerts/SpellTimers", b.spellTimers);
+    cfg.setValue("Alerts/CrowdControl", b.crowdControl);
+    if (!b.crowdControl) {
+        cc_.clear();
+        syncTimers();
+    }
     if (!b.spellTimers) {
         timers_.clear();
         syncTimers();
@@ -1009,7 +1119,8 @@ void AlertCenter::tickCountdowns() {
                      buffs_.end());
         if (buffs_.size() != before) emit buffsChanged();
     }
-    if (timers_.tick(now)) syncTimers();  // a cast went off; long-done ones dropped
+    const bool spellsMoved = timers_.tick(now);  // a cast went off; long-done ones dropped
+    if (cc_.tick(now) || spellsMoved) syncTimers();
     if (countdowns_.empty()) return;
     bool changed = false;
     for (auto& c : countdowns_) {

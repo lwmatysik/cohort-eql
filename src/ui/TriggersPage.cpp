@@ -56,6 +56,11 @@ TriggersPage::TriggersPage(AlertCenter& alerts, QWidget* parent) : Page(parent),
          tr("Your spells with a duration count down on the alerts overlay once they land, until they wear off; an "
             "ability on cooldown (\"You can use the ability Harm Touch again in...\") counts down to ready, with a ding"),
          &AlertCenter::Builtins::spellTimers},
+        {tr("Mez timers"),
+         tr("Mezzes on mobs - yours and the ones you see your group cast - count down until the mob wakes, with a "
+            "ding a tick before yours end; a mob woken early (\"... has been awakened by ...\") rings at once. Your "
+            "mezzes' length is learned from when they wear off"),
+         &AlertCenter::Builtins::crowdControl},
     };
     for (const Opt& o : opts) {
         auto* c = new QCheckBox(o.label, builtins);

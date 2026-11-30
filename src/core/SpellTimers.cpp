@@ -160,6 +160,15 @@ void SpellTimers::fadedFromYou(const std::string& spell) {
     drop([&](const Timer& t) { return !t.ability && t.spell == spell; });
 }
 
+void SpellTimers::wornOffOf(const std::string& spell, const std::string& target) {
+    const std::string name = baseName(spell);
+    drop([&](const Timer& t) {
+        const bool it = !t.ability && ieq(t.target, target) && (t.spell == spell || baseName(t.spell) == name);
+        if (it) ranOut(t);  // a DoT's run, over
+        return it;
+    });
+}
+
 void SpellTimers::line(std::string_view text) {
     if (timers_.empty()) return;
     drop([&](const Timer& t) {

@@ -361,6 +361,19 @@ bool Parser::system(sv t, Event& ev) const {
 }
 
 bool Parser::status(sv t, Event& ev) const {
+    // A mez broken: "a gnoll has been awakened by Soandso." (target: the mob; actor: who woke it)
+    {
+        sv mob, by;
+        if (endsWith(t, ".") && splitFirst(t.substr(0, t.size() - 1), " has been awakened by ", mob, by) && !mob.empty() &&
+            !by.empty()) {
+            ev.kind = Kind::Status;
+            ev.actor = norm(by);
+            ev.target = norm(mob);
+            ev.extra = "awakened";
+            ev.flag = false;
+            return true;
+        }
+    }
     struct Msg { sv text, what; bool start; };
     static constexpr Msg kExact[] = {
         {"You are stunned!", "stunned", true},

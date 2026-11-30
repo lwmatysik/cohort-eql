@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/Engine.h"
+#include "core/CrowdControl.h"
 #include "core/SpellTimers.h"
 
 class QSoundEffect;
@@ -133,6 +134,7 @@ public:
         bool huntZone = true;   // you zoned in where something on your hunt list drops
         bool namedDown = true;  // a named mob with a known respawn time died
         bool spellTimers = true; // your spells with a duration count down once they land
+        bool crowdControl = true; // mezzes (yours and your group's) count down; a mob waking early rings
     };
     const Builtins& builtins() const { return builtins_; }
     void setBuiltins(const Builtins& b);
@@ -157,6 +159,8 @@ public:
     void cooldownForTest(const QString& ability, int secs);
     // Your abilities' reuse times: learned from your uses, or set by you (seconds; nullopt clears).
     const SpellTimers& spellTimers() const { return timers_; }
+    const CrowdControl& crowdControl() const { return cc_; }
+    void mezForTest(const QString& caster, const QString& spell, const QString& target);  // cast and landed, now
     void setReuseOverride(const QString& ability, std::optional<int64_t> secs);
     // Fire a trigger as if `line` had matched it (the editor's Test button).
     void fireForTest(const Trigger& t, const QString& line);
@@ -211,6 +215,10 @@ private:
     Builtins builtins_;
     QHash<QString, SpellInfo> spells_;
     SpellTimers timers_;          // your spells' and abilities' timers
+    CrowdControl cc_;             // mezzes on mobs, yours and others'
+    uint64_t ccSeen_ = 0;         // cc_.changes() when last mirrored
+    qint64 mezRunsSaved_ = 0;     // your mezzes' lengths counted, as saved
+    void onAwakened(const QString& mob, const QString& by, const QString& line);
     // For telling apart spells that share a landing message: your level, and the spells you've cast
     // or memorized (per character, kept in the settings).
     int level_ = 0;

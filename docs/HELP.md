@@ -118,8 +118,14 @@ share code** (one line starting `EQB1:`) or **Export**, and add someone else's w
 code** or **Import**.
 
 Built-in alerts, each with its own switch: kit upgrades looted, treasure hunt items looted, hunt
-items that drop in the zone you just entered, named mobs going down (with when they're back), and
-spell & ability timers. Pick a **sound pack** and the volume at the top of the Triggers tab. Only
+items that drop in the zone you just entered, named mobs going down (with when they're back),
+spell & ability timers, and mez timers.
+
+**Mez timers** count down every mez on a mob until it wakes - yours, and the ones you see your group
+cast ("Mez: Dazzle (Gameogre)") - numbering mobs of the same name, "a gnoll (2)". Yours ding a tick
+before they end, to mez again. The log never says how long a mez lasts, so yours are learned from
+when they wear off (a focus can stretch them); others' use the wiki's time. A mob woken early ("...
+has been awakened by ...") rings at once and says who woke it. Pick a **sound pack** and the volume at the top of the Triggers tab. Only
 new lines fire alerts - history being imported never does.
 
 ## The assistant

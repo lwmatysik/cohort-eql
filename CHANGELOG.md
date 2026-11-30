@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Mez timers: every mez on a mob counts down on the alerts overlay - yours and your group's -
+  until it wakes, with a ding a tick before yours end and an alert the moment a mob is woken early
+  (and by whom). Your mezzes' length is learned from their wear-offs.
+- A spell worn off one mob ("Your X spell has worn off of Y.") ends only that mob's timer.
 - Help > Check for Updates: asks first, every time, then reads GitHub's list of releases over a
   checked HTTPS connection and shows what's changed since your version, with the download's SHA-256
   to check. It never downloads or installs anything; you do that from the release page.

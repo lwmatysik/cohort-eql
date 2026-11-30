@@ -394,3 +394,14 @@ TEST(who_lines_and_bonus_experience) {
     CHECK(e.kind == Kind::Exp);
     CHECK(e.extra != "bonus");
 }
+
+TEST(mez_broken_lines) {
+    Event e = P("Baron Telyx V`Zher has been awakened by Soandso.");
+    CHECK(e.kind == Kind::Status);
+    CHECK_EQ(e.extra, "awakened");
+    CHECK_EQ(e.target, "Baron Telyx V`Zher");
+    CHECK_EQ(e.actor, "Soandso");
+    e = P("a gnoll has been awakened by Soandso's warder.");
+    CHECK_EQ(e.extra, "awakened");
+    CHECK_EQ(e.target, "a gnoll");
+}

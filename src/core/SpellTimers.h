@@ -49,6 +49,8 @@ public:
     // that line; then it's the one you just cast, if that one says it.
     void landedOn(const std::string& target, const std::string& spell, std::string_view line, int64_t now);
     void fadedFromYou(const std::string& spell);
+    // "Your X spell has worn off of Y.": that spell's timer on them (any rank) ends; the rest stay.
+    void wornOffOf(const std::string& spell, const std::string& target);
     void line(std::string_view text);  // any line: a spell's wear-off message ends its timer
     void died(const std::string& who);  // their spells went with them
     void zoned();                       // and every mob's, leaving
