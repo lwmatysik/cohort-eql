@@ -105,6 +105,8 @@ public:
         qint64 warnAt = 0;          // play the alert sound at this time (0 = no warning)
         bool warned = false;
         uint64_t timerId = 0;       // one of the spell timers (SpellTimers), mirrored here
+        static constexpr uint64_t kMezIdBit = uint64_t(1) << 62;  // mezzes' ids, apart from the spell timers'
+        bool mez() const { return (timerId & kMezIdBit) != 0; }
     };
     // Spells on you right now - yours or anyone's - from their landing and fade messages; durations
     // from the item knowledge (the longest a spell can last: a lower-level caster's ends early, and

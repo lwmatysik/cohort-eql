@@ -123,6 +123,33 @@ layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
 | Alerts | View > Alerts Overlay (Ctrl+J) | what just fired, and countdowns |
 | Buffs | View > Buffs Overlay (Ctrl+B) | the spells on you, with time left |
 | Leveling | View > Leveling Overlay (Ctrl+E) | how far into the level (or the next AA), experience an hour, time and kills to go |
+| Your own | View > Custom Overlays | the widgets you pick, stacked |
+
+**Custom overlays** are yours to put together. **View > Custom Overlays > New Overlay** starts from
+a ready-made one - *Grinding*, *Group fight*, *Camping a named*, *Caster*, *Session* - or an empty
+one, and **Edit Overlays** (or right-click an overlay > **Edit This Overlay**) adds, orders and sets
+up its widgets. Changes show on the overlay as you make them. The widgets:
+
+| Widget | Shows |
+|---|---|
+| Numbers | up to four side by side: your DPS or the group's, the fight's length, kills (and kills an hour), experience an hour, time to the next level, AA an hour, level, deaths, items looted, coin, damage, time played |
+| Damage meter | the fight's damage done, damage taken or healing, by player |
+| Experience bar | how far into the level (or the next AA), the pace, the time and kills to go |
+| Countdowns | running timers - all, or only your spells, mezzes, abilities coming back, or respawns and triggers |
+| Buffs on you | the spells on you, soonest to end first (all, good or bad) |
+| Fight | who you're fighting, for how long, and your share of the damage |
+| DPS graph | the fight's damage per second: yours, yours and the group's, or what you took |
+| Clock | the time, how long you've played this session, or both |
+| Location | the zone and your last `/loc` |
+| Line counter | how often a line containing your text has shown up since you started counting ("You have been slain", a named's emote) |
+| Recent loot | what you looted last |
+| Note | your own text: a reminder, a list, a camp's rotation |
+
+Lists take the room of what's in them; **Fit to Its Widgets** on the right-click menu sizes the
+overlay for every list at its longest. **Copy Share Code** puts an overlay on the clipboard as one
+line (`COHO1:...`) to paste to a friend; **New Overlay > From a Share Code** adds theirs. A code
+only holds widgets and their settings - a counter looks for plain text, never a pattern or script -
+and anything this version doesn't know is left out.
 
 The **Buffs overlay** shows every spell on you - yours or anyone's - as an icon with the time it
 has left: beneficial first, then detrimental in red. (Your abilities' cooldowns are on the alerts

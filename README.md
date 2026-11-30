@@ -164,6 +164,11 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   abilities' cooldowns. When several spells land with the same message ("You feel stronger."), the
   one you just cast is it; otherwise the tile names the family and shows "?" for the time, and goes
   when any of their fade messages appears. Tile size, names and cooldowns on the right-click menu.
+- **Custom overlays** (View > Custom Overlays): your own, put together from widgets - numbers
+  (DPS, kills or experience an hour, time to level, coin...), a damage meter, the experience bar,
+  countdowns, buffs, the fight, a DPS graph, a clock, your location, a line counter, recent loot and
+  notes. Start from a ready-made one (grinding, group fight, camping a named, caster, session) and
+  share yours as one line of text.
 - **Timers**: those countdowns, plus every named mob you've seen die with when the wiki says it's
   back up (generic names like "a skeleton" only match their own zone's entry), and the tasks the
   game assigned you, weekly ones with how far into the week they are.

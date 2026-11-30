@@ -39,7 +39,7 @@
 namespace eqb::ui {
 
 namespace {
-constexpr uint64_t kMezIdBit = uint64_t(1) << 62;  // mez countdowns' ids, apart from the spell timers'
+constexpr uint64_t kMezIdBit = AlertCenter::Countdown::kMezIdBit;
 constexpr size_t kRecentCap = 200;
 constexpr qint64 kLootRepeatMs = 10 * 60 * 1000;  // the same item again this soon: no second fanfare
 

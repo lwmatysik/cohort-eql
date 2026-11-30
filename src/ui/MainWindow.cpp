@@ -53,6 +53,8 @@
 #include "ui/AssistantPage.h"
 #include "ui/CrawlOverlay.h"
 #include "ui/CrawlPage.h"
+#include "ui/CustomOverlay.h"
+#include "ui/OverlayEditor.h"
 #include "ui/CrawlTracker.h"
 #include "ui/MapsPage.h"
 #include "ui/Platform.h"
@@ -114,6 +116,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(buffsOverlay_, &BuffsOverlay::hidden, this, [this] { setBuffsOverlayVisible(false); });
     levelingOverlay_ = new LevelingOverlay(db_);
     connect(levelingOverlay_, &LevelingOverlay::hidden, this, [this] { setLevelingOverlayVisible(false); });
+    customs_ = new CustomOverlays(engine_, db_, *alerts_, this);
     auto* kits = new KitsPage(*gear_);
     auto* hunt = new HuntPage(*gear_, db_);
     auto openItem = [this](const QString& name) {
@@ -244,6 +247,9 @@ void MainWindow::buildMenus() {
     levelingAction_ = view->addAction(tr("&Leveling Overlay"), QKeySequence(tr("Ctrl+E")), this,
                                       [this](bool on) { setLevelingOverlayVisible(on); });
     levelingAction_->setCheckable(true);
+    QMenu* customs = view->addMenu(tr("C&ustom Overlays"));
+    connect(customs, &QMenu::aboutToShow, this, [this, customs] { customs_->fillMenu(customs); });
+    customs_->fillMenu(customs);  // (a menu with nothing in it doesn't open on some platforms)
 
     QMenu* set = menuBar()->addMenu(tr("&Settings"));
     QAction* follow = set->addAction(tr("&Follow Active Character"), this, [this](bool on) {
@@ -566,6 +572,7 @@ void MainWindow::onTimer() {
     for (Page* p : pages_)
         if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
     if (levelingOverlay_->isVisible()) levelingOverlay_->updateFrom(s, dbChanged);
+    customs_->update(s, dbChanged);
     if (overlay_->isVisible()) {
         overlay_->setMergePets(meter_->mergePets());
         overlay_->updateFrom(s);
@@ -584,6 +591,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     cfg.setValue("CrawlOverlay/Show", crawlOverlay_->isVisible());
     crawlOverlay_->saveGeometry();
     crawlOverlay_->hide();
+    customs_->closeAll();
     cfg.sync();
     e->accept();
 }
@@ -692,6 +700,22 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
                 levelingOverlay_->updateFrom(engine_.snapshot(), true);
                 levelingOverlay_->grab().save(prefix + "-leveling-overlay.png");
+                {  // the custom overlays' starters, fed what the log has
+                    int shot = 0;
+                    QString second;
+                    for (const auto& o : widgets::starters()) {
+                        CustomOverlay* c = customs_->showForTest(o, QSize(320, 300));
+                        c->resize(320, c->fitHeight());
+                        c->grab().save(QString("%1-custom-%2.png").arg(prefix).arg(shot++));
+                        if (shot == 2) second = o.id;
+                    }
+                    customs_->edit(second);  // the editor, on the group fight's
+                    if (auto* ed = findChild<OverlayEditor*>()) {
+                        QApplication::processEvents();
+                        ed->grab().save(prefix + "-custom-editor.png");
+                        ed->close();
+                    }
+                }
                 // The Help menu's documents.
                 int docNo = 0;
                 for (const auto& [title, pages] : std::vector<std::pair<QString, std::vector<DocDialog::Page>>>{

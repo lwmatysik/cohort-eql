@@ -22,6 +22,7 @@ class TriggersPage;
 class CrawlOverlay;
 class LevelingOverlay;
 class CrawlPage;
+class CustomOverlays;
 class CrawlTracker;
 class MapsPage;
 class LootPage;
@@ -84,6 +85,7 @@ private:
     QAction* levelingAction_ = nullptr;
     QAction* buffsAction_ = nullptr;
     TriggersPage* triggersPage_ = nullptr;
+    CustomOverlays* customs_ = nullptr;
 
     uint64_t lastVersion_ = 0;
     uint64_t lastCommits_ = 0;

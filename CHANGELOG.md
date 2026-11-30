@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Custom overlays (View > Custom Overlays): put together your own floating overlay from widgets -
+  numbers (DPS, kills or experience an hour, time to level, coin and more), a damage meter, the
+  experience bar, countdowns (all, or only spells, mezzes, abilities or respawns), buffs, the fight,
+  a DPS graph, a clock, your location, a line counter, recent loot and notes. Five ready-made ones
+  to start from; edit them live; share one as a line of text (`COHO1:...`).
 - Settings > Appearance: follow the system's light or dark theme, or pick Light or Dark for Cohort
   alone. Where the system's look can't be dark (Windows 10), Dark uses one of Cohort's own; and
   Windows 10 set to dark now gets it when following the system.
