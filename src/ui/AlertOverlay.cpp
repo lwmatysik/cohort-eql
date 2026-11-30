@@ -107,7 +107,25 @@ void AlertOverlay::paintEvent(QPaintEvent* e) {
     }
 }
 
-void AlertOverlay::addMenuItems(QMenu& menu, const QPoint&) {
+void AlertOverlay::addMenuItems(QMenu& menu, const QPoint& local) {
+    // The countdown under the click (rows as paintEvent lays them out): clear it - a cooldown the
+    // game shortened without saying so (Harm Touch's), a timer on something gone.
+    const QFontMetrics fm(font());
+    const int lineH = fm.height() + 4;
+    const int row = (local.y() - (headerHeight() + 6)) / (lineH + 2);
+    const auto& cds = alerts_.countdowns();
+    if (local.y() >= headerHeight() + 6 && row >= 0 && row < static_cast<int>(cds.size())) {
+        const QString label = cds[static_cast<size_t>(row)].label;
+        connect(menu.addAction(tr("Clear \"%1\"").arg(label)), &QAction::triggered, this, [this, label] {
+            const auto& now = alerts_.countdowns();  // by label: the list may have moved meanwhile
+            for (int i = 0; i < static_cast<int>(now.size()); ++i)
+                if (now[static_cast<size_t>(i)].label == label) {
+                    alerts_.cancelCountdown(i);
+                    break;
+                }
+        });
+        menu.addSeparator();
+    }
     QMenu* hold = menu.addMenu(tr("Keep alerts up for"));
     for (int s : {6, 12, 20, 40}) {
         QAction* a = hold->addAction(tr("%1 seconds").arg(s));

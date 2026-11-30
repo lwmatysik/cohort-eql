@@ -33,6 +33,7 @@ bool wanted(const Event& ev) {
         case Kind::Death: return true;
         case Kind::System: return ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "loading";
         case Kind::Damage: return ev.actor == "You" && ev.dtype != DmgType::Melee;  // your spells and abilities
+        case Kind::Chat: return ev.skill == kPetLeaves;  // a pet sent away
         default: return false;
     }
 }

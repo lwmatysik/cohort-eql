@@ -30,11 +30,15 @@ struct FeedItem {
     std::string subject;
     // System "cooldown": the ability's seconds (subject: the ability); System "memorized": 0 (subject:
     // the spell). SpellEmote: 1 if it landed on you. Damage: 1 for a spell's or ability's (not melee).
-    // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). Login: seconds since the line before it (how
+    // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). Chat: 2
+    // for a pet you sent away (subject: the pet). Login: seconds since the line before it (how
     // long you were logged out; buff timers don't run then).
     int64_t value = 0;
     std::string target;  // SpellEmote on someone else: who ("a Knight of Innoruuk"); your Damage: whom
 };
+
+// What a pet says when you send it away (/pet leave): "Jeker says, 'As you wish, oh great one.'"
+inline constexpr std::string_view kPetLeaves = "As you wish, oh great one.";
 
 // A parsed line as the feed carries it (everything but `seq`).
 void fillFeedItem(const Event& ev, FeedItem& f);

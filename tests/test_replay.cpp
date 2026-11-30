@@ -33,6 +33,7 @@ TEST(replay_keeps_what_buffs_and_timers_need) {
         "[Sun Nov 29 16:51:00 2026] A Knight of Innoruuk has taken 28 damage from your Vampiric Curse VI.\r\n"
         "[Sun Nov 29 16:51:00 2026] You can use the ability Harm Touch again in 14 minute(s) 35 seconds.\r\n"
         "[Sun Nov 29 16:52:00 2026] You have finished memorizing Deftness.\r\n"
+        "[Sun Nov 29 16:52:30 2026] Jeker says, 'As you wish, oh great one.'\r\n"
         "[Sun Nov 29 20:59:50 2026] LOADING, PLEASE WAIT...\r\n"
         "[Sun Nov 29 21:00:00 2026] Welcome to EverQuest Legends!\r\n"
         "[Sun Nov 29 21:05:56 2026] You died.\r\n"
@@ -44,8 +45,8 @@ TEST(replay_keeps_what_buffs_and_timers_need) {
         {"You feel stronger.", "Someone looks stronger.", "Your strength fades.", "Strengthen"},
     });
     const auto items = replayLog(log.string(), opt);
-    CHECK_EQ(items.size(), size_t(9));  // the Quick Buff activation, melee and chat left out
-    if (items.size() == 9) {
+    CHECK_EQ(items.size(), size_t(10));  // the Quick Buff activation, melee and chat left out
+    if (items.size() == 10) {
         CHECK(items[0].kind == Kind::Login);
         CHECK(items[1].kind == Kind::SpellEmote);  // a shared line: no spell, on you
         CHECK_EQ(items[1].value, 1);
@@ -56,13 +57,16 @@ TEST(replay_keeps_what_buffs_and_timers_need) {
         CHECK_EQ(items[3].subject, "Harm Touch");
         CHECK_EQ(items[3].value, 14 * 60 + 35);
         CHECK_EQ(items[4].subject, "Deftness");
-        CHECK(items[5].kind == Kind::System);  // the loading screen: buff timers stop
-        CHECK_EQ(items[5].value, -1);
-        CHECK(items[6].kind == Kind::Login);
-        CHECK_EQ(items[6].ts, at("Sun Nov 29 21:00:00 2026"));
-        CHECK_EQ(items[6].value, at("Sun Nov 29 21:00:00 2026") - at("Sun Nov 29 20:59:50 2026"));  // since the line before
-        CHECK(items[7].kind == Kind::Death);
-        CHECK(items[8].kind == Kind::BuffFade);
+        CHECK(items[5].kind == Kind::Chat);  // your pet sent away: its spells go
+        CHECK_EQ(items[5].subject, "Jeker");
+        CHECK_EQ(items[5].value, 2);
+        CHECK(items[6].kind == Kind::System);  // the loading screen: buff timers stop
+        CHECK_EQ(items[6].value, -1);
+        CHECK(items[7].kind == Kind::Login);
+        CHECK_EQ(items[7].ts, at("Sun Nov 29 21:00:00 2026"));
+        CHECK_EQ(items[7].value, at("Sun Nov 29 21:00:00 2026") - at("Sun Nov 29 20:59:50 2026"));  // since the line before
+        CHECK(items[8].kind == Kind::Death);
+        CHECK(items[9].kind == Kind::BuffFade);
     }
     // From a time on: the same, minus what came before.
     opt.since = at("Sun Nov 29 21:00:00 2026");

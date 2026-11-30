@@ -441,6 +441,9 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
             else onLanded(U(f.subject));
             break;
         case Kind::Kill: timers_.died(f.subject); break;  // dead: the spells on them went too
+        case Kind::Chat:  // a pet you sent away: likewise
+            if (f.value == 2) timers_.died(f.subject);
+            break;
         case Kind::Zone: timers_.zoned(); break;          // left the zone: and its mobs
         case Kind::Damage:  // your damage: an ability's use starts its reuse timer
             if (!f.subject.empty()) timers_.hit(f.subject, lineMs(f), f.target, f.value == 1);

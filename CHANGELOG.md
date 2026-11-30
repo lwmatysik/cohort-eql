@@ -6,6 +6,10 @@ All notable changes to EQ Legends Buddy. Versions follow [Semantic Versioning](h
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Spell timers on your pet end when you send it away (/pet leave), as they do when it dies.
+- Right-click a countdown on the alerts overlay to clear it (a cooldown the game shortened
+  without saying so, a timer on something gone).
+
 ## 0.1.1 - 2026-11-29
 
 The first published release: everything 0.1.0 had (see the changelog under Help > Changelog),

@@ -140,7 +140,8 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
     f.value = ev.kind == Kind::System && ev.extra == "cooldown" ? ev.amount
               : ev.kind == Kind::SpellEmote && ev.target == "You" ? 1
               : ev.kind == Kind::Damage && ev.dtype != DmgType::Melee ? 1
-              : ev.kind == Kind::System && ev.extra == "loading" ? -1 : 0;
+              : ev.kind == Kind::System && ev.extra == "loading" ? -1
+              : ev.kind == Kind::Chat && ev.skill == kPetLeaves ? 2 : 0;
     f.ts = ev.ts;
     f.kind = ev.kind;
     f.text.assign(ev.text);
@@ -162,6 +163,10 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
             break;
         case Kind::Damage:  // your damage: with what (an ability's use, for its reuse timer)
             if (ev.actor == "You") f.subject.assign(ev.skill);
+            else f.subject.clear();
+            break;
+        case Kind::Chat:  // a pet you sent away: who (its spells went with it)
+            if (ev.skill == kPetLeaves) f.subject.assign(ev.actor);
             else f.subject.clear();
             break;
         case Kind::SpellEmote:  // a spell landing: which (when only one spell says that); `target` says on whom
