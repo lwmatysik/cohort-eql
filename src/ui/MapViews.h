@@ -19,7 +19,7 @@ namespace eqb::ui {
 
 // Something to pin on a map, in map-file coordinates.
 struct MapMarker {
-    enum Kind { Exit, You, YouBefore, Succor, Named, Npc };
+    enum Kind { Exit, You, YouBefore, Succor, Named, Npc, Spawn };
     Kind kind = Exit;
     float x = 0, y = 0, z = 0;
     QString text;
@@ -27,6 +27,9 @@ struct MapMarker {
     int64_t ts = 0;   // when (for /loc markers)
     QString detail;   // hover text beyond the name (mobs: level, respawn, kills)
     QString url;      // opened on click (mobs: their wiki page)
+    // Spawn: a spawn point learned from your kills by your /locs (or confirmed by you, or shared).
+    bool confirmed = false;
+    bool named = false;  // a named mob died there
 };
 
 // What both views draw: the map, which of its layers, a height slice, and the pins.
@@ -59,6 +62,7 @@ signals:
     void exitActivated(int zone);
     void urlActivated(const QString& url);
     void hoverText(const QString& text);  // "/loc 1197, -217 · to Upper Guk"
+    void markerMenu(const eqb::ui::MapMarker& m, const QPoint& globalPos);  // right-clicked a pin
 
 protected:
     void paintEvent(QPaintEvent*) override;

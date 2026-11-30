@@ -231,6 +231,25 @@ void MapView2D::paintEvent(QPaintEvent*) {
         p.setPen(QPen(pal.color(QPalette::Base), m.kind == MapMarker::Npc ? 1 : 2));
         p.setBrush(dot);
         const double r = m.kind == MapMarker::You ? 6 : m.kind == MapMarker::YouBefore ? 3.5 : m.kind == MapMarker::Npc ? 3 : 5;
+        if (m.kind == MapMarker::Spawn) {  // a ring: named ones in the named red, a dot in the middle once confirmed
+            QColor ring = m.named ? QColor("#d64545") : dim;
+            QColor fill = ring;
+            fill.setAlphaF(0.18);
+            p.setPen(QPen(ring, m.named ? 2 : 1.5));
+            p.setBrush(fill);
+            p.drawEllipse(s, 8, 8);
+            if (m.confirmed) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(ring);
+                p.drawEllipse(s, 2, 2);
+            }
+            if (!m.named || m.text.isEmpty()) continue;
+            const QRectF box(s.x() + 11, s.y() - fm.height() / 2, fm.horizontalAdvance(m.text) + 2, fm.height());
+            if (!free(box)) continue;
+            p.setPen(ink);
+            p.drawText(box, Qt::AlignLeft | Qt::AlignVCenter, m.text);
+            continue;
+        }
         if (m.kind == MapMarker::Named) {  // a small up-pointing triangle
             QPolygonF tri{{s.x(), s.y() - r - 1}, {s.x() + r, s.y() + r - 1}, {s.x() - r, s.y() + r - 1}};
             p.drawPolygon(tri);
@@ -332,6 +351,10 @@ void MapView2D::mouseMoveEvent(QMouseEvent* e) {
 void MapView2D::mouseReleaseEvent(QMouseEvent* e) {
     dragging_ = false;
     if (moved_) return;
+    if (e->button() == Qt::RightButton) {
+        if (const MapMarker* mk = markerAt(e->position())) emit markerMenu(*mk, e->globalPosition().toPoint());
+        return;
+    }
     if (const MapMarker* mk = markerAt(e->position())) {
         if (mk->kind == MapMarker::Exit && mk->zone >= 0) emit exitActivated(mk->zone);
         else if (!mk->url.isEmpty()) emit urlActivated(mk->url);

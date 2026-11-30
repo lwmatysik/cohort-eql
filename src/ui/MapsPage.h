@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <map>
 #include <atomic>
 #include <thread>
 #include <memory>
@@ -53,6 +54,20 @@ private:
     void fillSide();
     void fillRoute();
     std::vector<MapMarker> markersFor(int zone) const;
+    // Spawn points: learned from your kills by your /locs, with your confirmations and removals
+    // (and points shared with you), per zone.
+    struct Spot {
+        float x = 0, y = 0, z = 0;
+        std::map<std::string, int> mobs;
+        int kills = 0;
+        int64_t last = 0;
+        bool confirmed = false;
+    };
+    std::vector<Spot> spotsFor(int zone) const;
+    QString spotsKey(int zone) const;  // the settings group for a zone's spots
+    void spotMenu(const MapMarker& m, const QPoint& at);
+    void copySpots();
+    void pasteSpots();
     void flyTo(float mapX, float mapY, float mapZ);
     void fillNamed();
     void buildAtlas();
@@ -112,6 +127,8 @@ private:
     std::vector<Knowledge::NamedMob> zoneMobs_;  // the shown zone's, from the wiki
     SessionStats::Loc liveLoc_;
     bool breadcrumbs_ = false;  // Display > Breadcrumbs: your /loc trail (off unless you turn it on)
+    bool spawnPoints_ = true;   // Display > Spawn points
+    std::vector<Store::CrawlEvents::Kill> allKills_;  // every kill in the log (for spawn points)
     std::shared_ptr<const GameData::Map> map_;
     std::vector<std::pair<float, float>> bands_;
 };

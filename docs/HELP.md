@@ -38,6 +38,13 @@ app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
   trusts the places you stood; bind /loc to a key you press often for a good trail.
+  - **Spawn points** (Display > Spawn points): a kill right after one of your /locs happened about
+    where you stood, so those kills, gathered by place, show as rings - red for a named. Hover one for
+    what died there and when. Right-click to **confirm** it (pinned, a dot in the middle) or
+    **remove** it (until something dies there again). They only come from /locs: make an in-game
+    social with `/loc` and an ability you press anyway, and every press drops one.
+  - **Copy spawn points** puts a zone's points on the clipboard as one line (`COHZ1:...`) for a
+    friend; **Add shared points...** takes theirs, shows what it adds first, and adds them confirmed.
 - **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
   they die. Correct the list yourself (right-click) and the app remembers.
 - **Leveling** - how you level, from your log. The top line compares this run with an earlier one

@@ -82,6 +82,7 @@ add_library(eqb_core STATIC
   src/core/LevelStats.cpp
   src/core/CrowdControl.cpp
   src/core/Quests.cpp
+  src/core/SpawnPoints.cpp
   src/core/Respawn.cpp
   src/core/Tiers.cpp
 )
@@ -130,6 +131,7 @@ if(EQB_BUILD_GUI)
     src/ui/LlmWire.cpp
     src/ui/UpdateCheck.cpp
     src/ui/UpdateWire.cpp
+    src/ui/SpawnShare.cpp
     src/ui/Util.cpp
     src/ui/Gear.cpp
     src/ui/Alerts.cpp
@@ -268,7 +270,7 @@ endif()
 # ---- tests ----
 if(EQB_BUILD_TESTS)
   enable_testing()
-  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_respawn_learn.cpp tests/test_quests.cpp tests/test_engine.cpp)
+  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_respawn_learn.cpp tests/test_quests.cpp tests/test_spawnpoints.cpp tests/test_engine.cpp)
   target_link_libraries(eqb_tests PRIVATE eqb_core)
   target_compile_definitions(eqb_tests PRIVATE EQB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")  # for .eqb-test.env
   target_compile_options(eqb_tests PRIVATE ${EQB_WARNINGS})
@@ -278,7 +280,7 @@ if(EQB_BUILD_TESTS)
     add_test(NAME knowledge_tool_tests COMMAND Python3::Interpreter -B ${CMAKE_SOURCE_DIR}/tools/knowledge/test_build_knowledge.py)
   endif()
   if(EQB_BUILD_GUI)  # the assistant's wire formats: Qt Core and Network, no GUI
-    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp)
+    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp)
     target_include_directories(eqb_wire_tests PRIVATE src)
     target_link_libraries(eqb_wire_tests PRIVATE Qt6::Core Qt6::Network)
     target_compile_options(eqb_wire_tests PRIVATE ${EQB_WARNINGS})

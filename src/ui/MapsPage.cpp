@@ -8,7 +8,11 @@
 #include <QToolButton>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QClipboard>
+#include <QDateTime>
 #include <QDesktopServices>
+#include <QInputDialog>
+#include <QMessageBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -28,6 +32,8 @@
 #include <cmath>
 
 #include "core/Crawl.h"
+#include "core/SpawnPoints.h"
+#include "ui/SpawnShare.h"
 #include "ui/MapAtlas.h"
 #include "ui/MapViews.h"
 #include "ui/Util.h"
@@ -185,6 +191,17 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
         breadcrumbs_ = on;
         if (zone_ >= 0) pushContent(false);
     });
+    auto* spawns = displayMenu->addAction(tr("Spawn points"));
+    spawns->setCheckable(true);
+    spawns->setChecked(cfg.value("Maps/SpawnPoints", true).toBool());
+    spawns->setToolTip(tr("Rings where mobs died right after one of your /locs: spawn points, learned as you play. "
+                          "Bind /loc to a key you press often. Right-click a ring to confirm or remove it."));
+    spawnPoints_ = spawns->isChecked();
+    connect(spawns, &QAction::toggled, this, [this](bool on) {
+        settings().setValue("Maps/SpawnPoints", on);
+        spawnPoints_ = on;
+        if (zone_ >= 0) pushContent(false);
+    });
     auto* orbit = displayMenu->addAction(tr("Slow orbit"));
     orbit->setCheckable(true);
     orbit->setChecked(cfg.value("Maps/AutoOrbit", false).toBool());
@@ -304,6 +321,19 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     sv->addWidget(links_, 1);
     sv->addWidget(heading(tr("Named here"), side));
     sv->addWidget(named_);
+    {
+        auto* row = new QHBoxLayout;
+        auto* copy = new QPushButton(tr("Copy spawn points"), side);
+        copy->setToolTip(tr("This zone's spawn points as one line of text, to paste to a friend"));
+        auto* paste = new QPushButton(tr("Add shared points..."), side);
+        paste->setToolTip(tr("Paste a friend's spawn point code: you see what it adds before anything changes"));
+        connect(copy, &QPushButton::clicked, this, &MapsPage::copySpots);
+        connect(paste, &QPushButton::clicked, this, &MapsPage::pasteSpots);
+        row->addWidget(copy);
+        row->addWidget(paste);
+        row->addStretch(1);
+        sv->addLayout(row);
+    }
     sv->addWidget(heading(tr("Ports here"), side));
     sv->addWidget(ports_);
     sv->addWidget(heading(tr("Route from where you are"), side));
@@ -409,6 +439,7 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
         if (on && current_ >= 0) showZone(current_);
     });
     connect(map2d_, &MapView2D::exitActivated, this, &MapsPage::showZone);
+    connect(map2d_, &MapView2D::markerMenu, this, &MapsPage::spotMenu);
     connect(map2d_, &MapView2D::urlActivated, this, [](const QString& u) { QDesktopServices::openUrl(QUrl(u)); });
     connect(wire_, &WireView::urlActivated, this, [](const QString& u) { QDesktopServices::openUrl(QUrl(u)); });
     connect(wire_, &WireView::exitActivated, this, &MapsPage::showZone);
@@ -675,6 +706,31 @@ std::vector<MapMarker> MapsPage::markersFor(int zone) const {
             }
         }
     }
+    // Spawn points.
+    if (spawnPoints_)
+        for (const Spot& sp : spotsFor(zone)) {
+            MapMarker m;
+            m.kind = MapMarker::Spawn;
+            m.x = sp.x, m.y = sp.y, m.z = sp.z;
+            m.confirmed = sp.confirmed;
+            std::vector<std::pair<int, std::string>> byCount;
+            for (const auto& [mob, n] : sp.mobs) {
+                byCount.emplace_back(n, mob);
+                // A proper name ("Ambassador Dvinn", not "a gnoll"): a named.
+                if (!mob.empty() && mob.front() >= 'A' && mob.front() <= 'Z' && mob.rfind("A ", 0) != 0 && mob.rfind("An ", 0) != 0)
+                    m.named = true;
+            }
+            std::sort(byCount.rbegin(), byCount.rend());
+            QStringList what;
+            for (const auto& [n, mob] : byCount) what << (n > 1 ? QString("%1 ×%2").arg(U(mob)).arg(n) : U(mob));
+            m.text = byCount.empty() ? tr("Spawn point") : U(byCount.front().second);
+            QStringList d{what.join(", ")};
+            if (sp.last) d << tr("last kill %1").arg(dateTime(sp.last));
+            if (sp.confirmed) d << tr("confirmed");
+            d << tr("right-click to confirm or remove");
+            m.detail = d.join("  ·  ");
+            out.push_back(std::move(m));
+        }
     // The wiki's succor point, when it names exactly one.
     if (const Knowledge::Zone* k = infoFor(zone); k && !k->succor.empty()) {
         static const QRegularExpression re(R"((-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?))");
@@ -693,6 +749,153 @@ std::vector<MapMarker> MapsPage::markersFor(int zone) const {
         }
     }
     return out;
+}
+
+QString MapsPage::spotsKey(int zone) const {
+    if (zone < 0 || zone >= static_cast<int>(world_.zones().size())) return {};
+    return "MapSpawns/" + U(Knowledge::zoneKey(world_.zones()[static_cast<size_t>(zone)].name));
+}
+
+// A zone's spawn points: learned from kills right after your /locs there, minus the ones you
+// removed (until a newer kill there), merged into the ones you confirmed or were given.
+std::vector<MapsPage::Spot> MapsPage::spotsFor(int zone) const {
+    std::vector<Spot> out;
+    const QString key = spotsKey(zone);
+    if (key.isEmpty()) return out;
+    QSettings& cfg = settings();
+    for (const QString& c : cfg.value(key + "/Confirmed").toStringList()) {  // "x,y,z|mob;mob"
+        const QStringList parts = c.split('|');
+        const QStringList xyz = parts.value(0).split(',');
+        if (xyz.size() != 3) continue;
+        Spot sp;
+        sp.x = xyz[0].toFloat(), sp.y = xyz[1].toFloat(), sp.z = xyz[2].toFloat();
+        for (const QString& m : parts.value(1).split(';', Qt::SkipEmptyParts)) sp.mobs[S(m)] += 0;
+        sp.confirmed = true;
+        out.push_back(sp);
+    }
+    std::vector<SpawnLoc> locs;
+    for (const auto& l : locs_)
+        if (world_.find(l.zone) == zone)
+            locs.push_back({l.ts, static_cast<float>(-l.x), static_cast<float>(-l.y), static_cast<float>(l.z)});
+    std::vector<SpawnKill> kills;
+    for (const auto& k : allKills_)
+        if (world_.find(k.zone) == zone) kills.push_back({k.ts, k.mob});
+    struct Removed {
+        float x, y;
+        int64_t ts;
+    };
+    std::vector<Removed> removed;
+    for (const QString& r : cfg.value(key + "/Removed").toStringList())
+        if (const QStringList v = r.split(','); v.size() == 3) removed.push_back({v[0].toFloat(), v[1].toFloat(), v[2].toLongLong()});
+    auto near = [](float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by) <= 30.f * 30.f; };
+    for (const SpawnPoint& p : learnSpawnPoints(kills, std::move(locs))) {
+        if (std::any_of(removed.begin(), removed.end(), [&](const Removed& r) { return near(r.x, r.y, p.x, p.y) && p.last <= r.ts; }))
+            continue;
+        Spot* into = nullptr;
+        for (Spot& c : out)
+            if (c.confirmed && near(c.x, c.y, p.x, p.y)) into = &c;
+        if (!into) {
+            out.push_back({p.x, p.y, p.z, {}, 0, 0, false});
+            into = &out.back();
+        }
+        for (const auto& [mob, n] : p.mobs) into->mobs[mob] += n;
+        into->kills += p.kills;
+        into->last = std::max(into->last, p.last);
+    }
+    return out;
+}
+
+void MapsPage::spotMenu(const MapMarker& m, const QPoint& at) {
+    if (m.kind != MapMarker::Spawn || zone_ < 0) return;
+    const QString key = spotsKey(zone_);
+    QSettings& cfg = settings();
+    QStringList confirmed = cfg.value(key + "/Confirmed").toStringList();
+    auto isThis = [&](const QString& c) {
+        const QStringList xyz = c.split('|').value(0).split(',');
+        return xyz.size() == 3 && std::fabs(xyz[0].toFloat() - m.x) < 0.5f && std::fabs(xyz[1].toFloat() - m.y) < 0.5f;
+    };
+    QMenu menu(this);
+    if (!m.confirmed) {
+        menu.addAction(tr("Confirm this spot"), this, [&] {
+            // Pinned where it is now, with what's died there.
+            QStringList mobs;
+            for (const Spot& sp : spotsFor(zone_))
+                if (std::fabs(sp.x - m.x) < 0.5f && std::fabs(sp.y - m.y) < 0.5f)
+                    for (const auto& [mob, n] : sp.mobs) mobs << U(mob);
+            confirmed << QString("%1,%2,%3|%4").arg(m.x, 0, 'f', 1).arg(m.y, 0, 'f', 1).arg(m.z, 0, 'f', 1).arg(mobs.join(';'));
+            cfg.setValue(key + "/Confirmed", confirmed);
+        });
+    } else {
+        menu.addAction(tr("Not confirmed"), this, [&] {
+            confirmed.erase(std::remove_if(confirmed.begin(), confirmed.end(), isThis), confirmed.end());
+            cfg.setValue(key + "/Confirmed", confirmed);
+        });
+    }
+    menu.addAction(tr("Remove this spot"), this, [&] {
+        confirmed.erase(std::remove_if(confirmed.begin(), confirmed.end(), isThis), confirmed.end());
+        cfg.setValue(key + "/Confirmed", confirmed);
+        QStringList removed = cfg.value(key + "/Removed").toStringList();
+        removed << QString("%1,%2,%3").arg(m.x, 0, 'f', 1).arg(m.y, 0, 'f', 1).arg(QDateTime::currentSecsSinceEpoch());
+        cfg.setValue(key + "/Removed", removed);
+    });
+    if (menu.exec(at)) pushContent(false);
+}
+
+void MapsPage::copySpots() {
+    if (zone_ < 0) return;
+    share::Zone z;
+    z.zone = U(world_.zones()[static_cast<size_t>(zone_)].name);
+    for (const Spot& sp : spotsFor(zone_)) {
+        share::Point p{sp.x, sp.y, sp.z, {}};
+        for (const auto& [mob, n] : sp.mobs) p.mobs << U(mob);
+        if (!p.mobs.isEmpty()) z.points.push_back(p);
+    }
+    if (z.points.isEmpty()) {
+        QMessageBox::information(this, tr("Spawn points"),
+                                 tr("No spawn points in %1 yet. They're learned from kills right after a /loc - bind /loc to a key "
+                                    "you press often.").arg(z.zone));
+        return;
+    }
+    QApplication::clipboard()->setText(share::encode(z));
+    QMessageBox::information(this, tr("Spawn points"),
+                             tr("%n spawn point(s) in %1 copied: paste them to a friend.", nullptr, static_cast<int>(z.points.size()))
+                                 .arg(z.zone));
+}
+
+void MapsPage::pasteSpots() {
+    bool ok = false;
+    const QString code = QInputDialog::getMultiLineText(this, tr("Add shared spawn points"),
+                                                        tr("Paste a spawn point code (it starts with COHZ1:)"),
+                                                        QApplication::clipboard()->text().left(share::kMaxCode), &ok);
+    if (!ok || code.trimmed().isEmpty()) return;
+    QString err;
+    const auto z = share::decode(code, &err);
+    if (!z) {
+        QMessageBox::warning(this, tr("Add shared spawn points"), err);
+        return;
+    }
+    const int zone = world_.find(S(z->zone));
+    if (zone < 0) {
+        QMessageBox::warning(this, tr("Add shared spawn points"), tr("Your maps don't have a zone called %1.").arg(z->zone));
+        return;
+    }
+    // What it would add, before anything changes.
+    std::map<QString, int> count;
+    for (const auto& p : z->points)
+        for (const QString& m : p.mobs) ++count[m];
+    QStringList lines;
+    for (const auto& [mob, n] : count) lines << tr("%1 (%n spot(s))", nullptr, n).arg(mob);
+    QMessageBox box(QMessageBox::Question, tr("Add shared spawn points"),
+                    tr("Add %n spawn point(s) to %1? They're marked confirmed.", nullptr, static_cast<int>(z->points.size())).arg(z->zone),
+                    QMessageBox::Yes | QMessageBox::Cancel, this);
+    box.setDetailedText(lines.join(QChar('\n')));
+    if (box.exec() != QMessageBox::Yes) return;
+    const QString key = spotsKey(zone);
+    QStringList confirmed = settings().value(key + "/Confirmed").toStringList();
+    for (const auto& p : z->points)
+        confirmed << QString("%1,%2,%3|%4").arg(p.x, 0, 'f', 1).arg(p.y, 0, 'f', 1).arg(p.z, 0, 'f', 1).arg(p.mobs.join(';'));
+    settings().setValue(key + "/Confirmed", confirmed);
+    showZone(zone);
 }
 
 bool MapsPage::onMap(float x, float y) const {
@@ -969,6 +1172,7 @@ void MapsPage::updatePage(const Snapshot& s, bool dbChanged) {
         locs_ = logId_ ? db_.locs(logId_) : std::vector<Store::LocRow>{};
         visits_ = logId_ ? db_.zoneVisits(logId_) : std::vector<Store::ZoneVisit>{};
         kills_ = logId_ ? db_.killCounts(logId_) : std::unordered_map<std::string, int64_t>{};
+        allKills_ = logId_ ? db_.crawlEvents(logId_, 0).kills : std::vector<Store::CrawlEvents::Kill>{};
         pushVisits();
         refresh = true;
     }
@@ -1006,7 +1210,8 @@ void MapsPage::captureExtras(const QString& prefix) {
     struct Pose { const char* zone; int view; int phosphor; bool walk; const char* name; };
     const Pose poses[] = {{"Lower Guk", 0, 0, false, "guk-2d"},     {"Lower Guk", 1, 0, false, "guk-3d"},
                           {"Lower Guk", 1, 0, true, "guk-walk"},    {"East Freeport", 1, 1, false, "efp-3d-amber"},
-                          {"Butcherblock Mountains", 0, 0, false, "bb-2d"}, {"Butcherblock Mountains", 2, 0, false, "world"}};
+                          {"Butcherblock Mountains", 0, 0, false, "bb-2d"}, {"Butcherblock Mountains", 2, 0, false, "world"},
+                          {"The Ruins of Old Guk", 0, 0, false, "ruins-guk-2d"}};
     for (const Pose& p : poses) {
         const int z = world_.find(p.zone);
         if (z < 0) continue;

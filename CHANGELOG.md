@@ -6,6 +6,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Spawn points on the maps: kills right after one of your /locs, gathered by place, as rings
+  (named ones red). Confirm or remove them with a right-click; copy a zone's points as one line
+  for a friend, and add theirs after seeing what they add.
 - A Quests tab: every quest on the wiki, searchable by name, item, reward, giver or zone, filtered
   to your classes, sorted by how many zones away it starts (with the way there), and with the
   quest's items you already have ticked. Track quests, mark them turned in, hunt what's missing;
