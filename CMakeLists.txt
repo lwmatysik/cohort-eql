@@ -126,6 +126,8 @@ if(EQB_BUILD_GUI)
     src/ui/AssistantPage.cpp
     src/ui/LlmClient.cpp
     src/ui/LlmWire.cpp
+    src/ui/UpdateCheck.cpp
+    src/ui/UpdateWire.cpp
     src/ui/Util.cpp
     src/ui/Gear.cpp
     src/ui/Alerts.cpp
@@ -273,7 +275,7 @@ if(EQB_BUILD_TESTS)
     add_test(NAME knowledge_tool_tests COMMAND Python3::Interpreter -B ${CMAKE_SOURCE_DIR}/tools/knowledge/test_build_knowledge.py)
   endif()
   if(EQB_BUILD_GUI)  # the assistant's wire formats: Qt Core and Network, no GUI
-    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp src/ui/LlmWire.cpp)
+    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp)
     target_include_directories(eqb_wire_tests PRIVATE src)
     target_link_libraries(eqb_wire_tests PRIVATE Qt6::Core Qt6::Network)
     target_compile_options(eqb_wire_tests PRIVATE ${EQB_WARNINGS})

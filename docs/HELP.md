@@ -171,9 +171,16 @@ your treasure hunt and your corrections:
 - Windows: `%APPDATA%\cohort-eql\`
 - macOS: `~/Library/Application Support/cohort-eql/`
 
-The only time anything leaves your computer is when you ask the assistant a question using a
-hosted model - the question, the game notes it found and (if allowed) your character summary go to
-that provider. Local models keep it on your machine or network.
+Nothing leaves your computer unless you ask:
+
+- **The assistant**, with a hosted model: the question, the game notes it found and (if allowed)
+  your character summary go to that provider. Local models keep it on your machine or network.
+- **Help > Check for Updates** asks every time before it connects. Then it makes one encrypted
+  request to GitHub for the list of Cohort's releases (nothing about you is sent; the certificate
+  is checked and a bad one stops it), closes the connection, and shows what's changed since your
+  version, with your download's SHA-256. Cohort never downloads or installs anything itself:
+  **Open the Release Page** takes you there, and you check the file's SHA-256 before running it
+  (`sha256sum` on Linux, `Get-FileHash` on Windows, `shasum -a 256` on macOS).
 
 ## Troubleshooting
 

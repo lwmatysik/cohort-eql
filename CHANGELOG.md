@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Help > Check for Updates: asks first, every time, then reads GitHub's list of releases over a
+  checked HTTPS connection and shows what's changed since your version, with the download's SHA-256
+  to check. It never downloads or installs anything; you do that from the release page.
+
 ## 0.2.0 - 2026-11-30
 
 - EQ Legends Buddy is now Cohort. The program is `cohort-eql`, and your database, settings and

@@ -39,6 +39,7 @@
 #include "ui/LevelingOverlay.h"
 #include "ui/LevelingPage.h"
 #include "ui/DocDialog.h"
+#include "ui/UpdateCheck.h"
 #include "ui/Alerts.h"
 #include "ui/FactionsPage.h"
 #include "ui/Gear.h"
@@ -264,6 +265,7 @@ void MainWindow::buildMenus() {
                        this))
             ->show();
     });
+    help->addAction(tr("Check for &Updates..."), this, [this] { checkForUpdates(this); });
     help->addSeparator();
     help->addAction(tr("&About Cohort"), this, [this] {
         QMessageBox::about(this, tr("About Cohort"),
