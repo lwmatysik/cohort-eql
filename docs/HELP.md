@@ -81,11 +81,13 @@ layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
 | Buffs | View > Buffs Overlay (Ctrl+B) | the spells on you, with time left |
 
 The **Buffs overlay** shows every spell on you - yours or anyone's - as an icon with the time it
-has left: beneficial first, detrimental in red, then your abilities' cooldowns. Durations come from
-the wiki and are the longest a spell can last; a buff from a lower-level caster ends early and its
-tile goes when the game says it wore off. When several spells say the same thing as they land
-("You feel stronger."), the one you just cast is it; otherwise the tile names the family and
-shows "?".
+has left: beneficial first, then detrimental in red. (Your abilities' cooldowns are on the alerts
+overlay.) Your own buffs last as long as they do for you - focus effects stretch them - which the
+app learns from how long each lasts before it wears off; others' use the wiki's time. When several
+spells say the same thing as they land ("You feel stronger.") and you didn't just cast one - Quick
+Buff casts without a word - the tile shows the likeliest: one your classes cast at your level,
+memorized or in your spellbook (`/outputfile spellbook`). Starting the app brings back what's on
+you from the log; time logged out or zoning doesn't count, as in game.
 
 ## Triggers and alerts
 

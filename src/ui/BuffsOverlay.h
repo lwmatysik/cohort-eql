@@ -24,17 +24,16 @@ private:
     struct Tile {
         QString name;
         qint64 end = 0;  // ms; 0 = until it fades
-        int kind = 0;    // 0 beneficial, 1 detrimental, 2 cooldown
+        int kind = 0;    // 0 beneficial, 1 detrimental
         QStringList candidates;  // a shared landing message: which spell it was isn't known
         int sharedBy = 0;        // a likely guess among this many that share its landing message
-        qint64 start = 0;        // a cooldown: when it began (for the sweep)
     };
     std::vector<Tile> tiles() const;
 
     AlertCenter& alerts_;
     QTimer clock_;
     int size_ = 46;
-    bool names_ = true, cooldowns_ = true;
+    bool names_ = true;
     std::vector<std::pair<QRect, QString>> tips_;  // tile -> tooltip, from the last paint
 };
 

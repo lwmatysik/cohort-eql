@@ -14,7 +14,7 @@
 namespace eqb::ui {
 
 namespace {
-const QColor kGood(90, 140, 230), kBad(220, 60, 61), kCool(150, 156, 168);
+const QColor kGood(90, 140, 230), kBad(220, 60, 61);
 
 // "115m", "56m", "4:05", "0:17" - minutes once it's long, minutes and seconds when it matters.
 // A name in up to two lines that fit `w`, broken between words, the end elided if it still won't fit.
@@ -44,7 +44,6 @@ BuffsOverlay::BuffsOverlay(AlertCenter& alerts)
     QSettings& cfg = settings();
     size_ = std::clamp(cfg.value("BuffsOverlay/TileSize", 46).toInt(), 28, 80);
     names_ = cfg.value("BuffsOverlay/Names", true).toBool();
-    cooldowns_ = cfg.value("BuffsOverlay/Cooldowns", true).toBool();
     setHeader(tr("Buffs"), QString(), false);
     clock_.setInterval(1000);
     connect(&clock_, &QTimer::timeout, this, [this] { update(); });
@@ -54,11 +53,8 @@ BuffsOverlay::BuffsOverlay(AlertCenter& alerts)
 }
 
 std::vector<BuffsOverlay::Tile> BuffsOverlay::tiles() const {
-    std::vector<Tile> good, bad, cool;
+    std::vector<Tile> good, bad;  // what's on you: ability cooldowns are the alerts overlay's
     for (const auto& b : alerts_.buffs()) (b.bad ? bad : good).push_back({b.spell, b.end, b.bad ? 1 : 0, b.candidates, b.sharedBy});
-    if (cooldowns_)
-        for (const auto& c : alerts_.countdowns())
-            if (c.ring && !c.done) cool.push_back({c.spell, c.end, 2, {}, 0, c.start});
     // Soonest to run out first; "until it fades" last.
     auto order = [](const Tile& a, const Tile& b) {
         if ((a.end == 0) != (b.end == 0)) return b.end == 0;
@@ -66,10 +62,8 @@ std::vector<BuffsOverlay::Tile> BuffsOverlay::tiles() const {
     };
     std::sort(good.begin(), good.end(), order);
     std::sort(bad.begin(), bad.end(), order);
-    std::sort(cool.begin(), cool.end(), order);
     std::vector<Tile> out = good;
     out.insert(out.end(), bad.begin(), bad.end());
-    out.insert(out.end(), cool.begin(), cool.end());
     return out;
 }
 
@@ -112,20 +106,7 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         clip.addRoundedRect(QRectF(r), 4, 4);
         p.save();
         p.setClipPath(clip);
-        const QPixmap icon = abilityIcon(t.candidates.isEmpty() ? t.name : t.candidates.front());
-        if (t.kind == 2) {
-            // A cooldown, not something on you: greyed, with the part still to go swept dark (as
-            // the game's hotbar shows one coming back).
-            p.drawImage(r, icon.toImage().convertToFormat(QImage::Format_Grayscale8));
-            const double total = std::max<double>(1, static_cast<double>(t.end - t.start));
-            const double togo = std::clamp(static_cast<double>(t.end - now) / total, 0.0, 1.0);
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0, 0, 0, 150));
-            p.drawPie(QRectF(r).adjusted(-size_ * 0.3, -size_ * 0.3, size_ * 0.3, size_ * 0.3), 90 * 16,
-                      -static_cast<int>(togo * 360 * 16));
-        } else {
-            p.drawPixmap(r, icon);
-        }
+        p.drawPixmap(r, abilityIcon(t.candidates.isEmpty() ? t.name : t.candidates.front()));
         // Darken the edges so the text reads on any icon.
         QLinearGradient shade(r.topLeft(), r.bottomLeft());
         shade.setColorAt(0, QColor(0, 0, 0, names_ ? 150 : 0));
@@ -134,9 +115,9 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         shade.setColorAt(1, QColor(0, 0, 0, 170));
         p.fillRect(r, shade);
         p.restore();
-        const QColor edge = t.kind == 1 ? kBad : t.kind == 2 ? kCool : kGood;
+        const QColor edge = t.kind == 1 ? kBad : kGood;
         const bool soon = t.end > 0 && t.end - now < 30000;  // the last half minute: brighter
-        p.setPen(QPen(soon ? edge.lighter(150) : edge, soon ? 2.2 : 1.4, t.kind == 2 ? Qt::DashLine : Qt::SolidLine));
+        p.setPen(QPen(soon ? edge.lighter(150) : edge, soon ? 2.2 : 1.4));
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(QRectF(r).adjusted(0.7, 0.7, -0.7, -0.7), 4, 4);
         if (names_) {
@@ -157,12 +138,10 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         const QRect tr_ = r.adjusted(0, size_ / 2, 0, -1);
         p.setPen(QColor(0, 0, 0, 200));
         p.drawText(tr_.translated(1, 1), Qt::AlignHCenter | Qt::AlignBottom, tl);
-        p.setPen(t.kind == 2 ? QColor(210, 214, 222) : Qt::white);
+        p.setPen(Qt::white);
         p.drawText(tr_, Qt::AlignHCenter | Qt::AlignBottom, tl);
-        const QString kind = t.kind == 1 ? tr("detrimental") : t.kind == 2 ? tr("cooldown") : tr("beneficial");
-        QString tip = t.kind == 2   ? tr("%1 - on cooldown, back in %2").arg(t.name, left(t.end - now))
-                      : t.end > 0 ? tr("%1 (%2) - %3 left").arg(t.name, kind, left(t.end - now))
-                                  : tr("%1 (%2) - until it fades").arg(t.name, kind);
+        const QString kind = t.kind == 1 ? tr("detrimental") : tr("beneficial");
+        QString tip = t.end > 0 ? tr("%1 (%2) - %3 left").arg(t.name, kind, left(t.end - now)) : tr("%1 (%2) - until it fades").arg(t.name, kind);
         if (t.sharedBy > 1)
             tip += tr("\nProbably: %1 spells land with this message; this is the one your classes cast at your level.")
                        .arg(t.sharedBy);
@@ -207,13 +186,6 @@ void BuffsOverlay::addMenuItems(QMenu& menu, const QPoint&) {
     connect(n, &QAction::toggled, this, [this](bool on) {
         names_ = on;
         settings().setValue("BuffsOverlay/Names", on);
-    });
-    QAction* c = menu.addAction(tr("Show ability cooldowns"));
-    c->setCheckable(true);
-    c->setChecked(cooldowns_);
-    connect(c, &QAction::toggled, this, [this](bool on) {
-        cooldowns_ = on;
-        settings().setValue("BuffsOverlay/Cooldowns", on);
     });
     menu.addSeparator();
 }

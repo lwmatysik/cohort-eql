@@ -18,8 +18,7 @@ and these fixes and additions from playing it.
 - Ability timers start when you use the ability and follow what the game says ("You can use the
   ability ... again in ..."), including when something shortens a cooldown part way; you can set
   a reuse time of your own on the Timers tab (Ability reuse).
-- On the buffs overlay, ability cooldowns look like cooldowns - greyed, with a sweep for the time
-  still to go - not like buffs.
+- The buffs overlay shows only what's on you; ability cooldowns are on the alerts overlay.
 - Buffs that share a landing message ("You feel stronger.") with no cast to go by - Quick Buff
   casts your whole set without a word - show the likeliest spell and its time instead of "?": one
   your classes cast at your level, preferring spells you've cast or memorized, then ones in your
