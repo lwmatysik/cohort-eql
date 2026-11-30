@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- The Linux AppImage offers (once) to add Cohort to your applications menu, which also gives its
+  windows their icon on Wayland; Settings > Applications Menu Entry adds or removes it.
+- Grey text (labels, notes) is readable on dark themes where the AppImage's Qt took the light
+  theme's near-black for it.
 - Spawn points on the maps: kills right after one of your /locs, gathered by place, as rings
   (named ones red). Confirm or remove them with a right-click; copy a zone's points as one line
   for a friend, and add theirs after seeing what they add.

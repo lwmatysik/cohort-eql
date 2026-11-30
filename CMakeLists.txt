@@ -138,6 +138,7 @@ if(EQB_BUILD_GUI)
     src/ui/AlertOverlay.cpp
     src/ui/BuffsOverlay.cpp
     src/ui/DocDialog.cpp
+    src/ui/DesktopEntry.cpp
     src/ui/KitsPage.cpp
     src/ui/HuntPage.cpp
     src/ui/QuestsPage.cpp

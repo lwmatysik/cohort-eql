@@ -12,6 +12,7 @@
 #include "core/Engine.h"
 #include "core/Knowledge.h"
 #include "core/Store.h"
+#include "ui/DesktopEntry.h"
 #include "ui/MainWindow.h"
 #include "ui/Platform.h"
 #include "ui/Util.h"
@@ -67,6 +68,7 @@ int main(int argc, char** argv) {
     QGuiApplication::setDesktopFileName("cohort-eql");
     QApplication app(argc, argv);
     QApplication::setWindowIcon(QIcon(":/icons/cohort-eql.png"));
+    ui::keepDimTextReadable();
 
     // ~/.local/share/cohort-eql on Linux, %APPDATA%\cohort-eql on Windows,
     // ~/Library/Application Support/cohort-eql on macOS.
@@ -113,6 +115,7 @@ int main(int argc, char** argv) {
         ui::MainWindow w(engine, uiDb);
         w.show();
         w.chooseInitialLog();
+        ui::desktop::offerOnce(&w);  // an AppImage's first run: add it to the applications menu?
         rc = app.exec();
     }
     engine.stop();  // flushes the in-progress fight and the checkpoint

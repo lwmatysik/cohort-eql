@@ -38,6 +38,7 @@
 #include "ui/BuffsOverlay.h"
 #include "ui/LevelingOverlay.h"
 #include "ui/LevelingPage.h"
+#include "ui/DesktopEntry.h"
 #include "ui/DocDialog.h"
 #include "ui/UpdateCheck.h"
 #include "ui/Alerts.h"
@@ -252,6 +253,17 @@ void MainWindow::buildMenus() {
     follow->setChecked(settings().value("AutoFollow", true).toBool());
     follow->setToolTip(tr("Switch automatically to whichever character log is being written"));
     set->addAction(tr("&Encounter Timeout..."), this, &MainWindow::onTimeout);
+    if (!desktop::appImage().isEmpty()) {  // an AppImage: the desktop doesn't know it unless it's added
+        auto* entry = set->addAction(tr("&Applications Menu Entry"));
+        entry->setCheckable(true);
+        entry->setToolTip(tr("Cohort in your applications menu, pointing at this AppImage - and, on Wayland, its icon on its windows"));
+        connect(set, &QMenu::aboutToShow, entry, [entry] { entry->setChecked(desktop::installed()); });
+        connect(entry, &QAction::triggered, this, [this](bool on) {
+            QString err;
+            if (!on) desktop::remove();
+            else if (!desktop::install(&err)) QMessageBox::warning(this, tr("Applications menu"), err);
+        });
+    }
     stats_->addToMenu(set->addMenu(tr("Status &Bar")));
 
     QMenu* help = menuBar()->addMenu(tr("&Help"));

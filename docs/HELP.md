@@ -218,6 +218,11 @@ Nothing leaves your computer unless you ask:
   right log. **File > Choose Character** switches between characters.
 - **Numbers look wrong after an update** - **File > Re-import This Log** reads it again from the
   start.
+- **No icon on Cohort's windows, or no menu entry (the Linux AppImage)** - an AppImage installs
+  nothing, and on Wayland a window's icon comes from its desktop entry. Cohort offers to add one the
+  first time it runs from an AppImage; **Settings > Applications Menu Entry** adds or removes it
+  (`~/.local/share/applications/cohort-eql.desktop` and its icon), and it follows the AppImage if
+  you move it or run a newer one.
 - **The floating overlays aren't on top (Linux)** - on GNOME, which doesn't offer layer-shell,
   start the app with `EQB_FORCE_X11=1` so they can stay on top through XWayland.
 - **No sounds** - check the volume on the Triggers tab and that the trigger has a sound. Builds

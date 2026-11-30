@@ -79,6 +79,41 @@ bool isDarkTheme() {
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
+QColor readableDim(const QColor& text, const QColor& background, double share) {
+    auto mix = [&](int a, int b) { return static_cast<int>(std::lround(a + (b - a) * share)); };
+    return QColor(mix(text.red(), background.red()), mix(text.green(), background.green()), mix(text.blue(), background.blue()));
+}
+
+bool readableOn(const QColor& c, const QColor& background) {
+    const double a = c.alphaF();
+    const double l = a * c.lightness() + (1 - a) * background.lightness();
+    return std::abs(l - background.lightness()) >= 70;
+}
+
+namespace {
+void fixDimText() {
+    // Start from the theme's own palette, then set only what needs it: the rest keeps following it.
+    QGuiApplication::setPalette(QPalette());
+    const QPalette p = QGuiApplication::palette();
+    QPalette fix;
+    bool any = false;
+    for (auto g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        const QColor bg = p.color(g, QPalette::Window);
+        if (readableOn(p.color(g, QPalette::PlaceholderText), bg)) continue;
+        fix.setColor(g, QPalette::PlaceholderText, readableDim(p.color(g, QPalette::WindowText), bg));
+        any = true;
+    }
+    if (any) QGuiApplication::setPalette(fix);
+}
+}  // namespace
+
+void keepDimTextReadable() {
+    fixDimText();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp, [] { fixDimText(); });
+#endif
+}
+
 Knowledge& knowledge() {
     static Knowledge k;
     return k;
