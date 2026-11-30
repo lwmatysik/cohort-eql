@@ -6,27 +6,29 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
-- The Linux AppImage offers (once) to add Cohort to your applications menu, which also gives its
-  windows their icon on Wayland; Settings > Applications Menu Entry adds or removes it.
-- Grey text (labels, notes) is readable on dark themes where the AppImage's Qt took the light
-  theme's near-black for it.
-- Spawn points on the maps: kills right after one of your /locs, gathered by place, as rings
-  (named ones red). Confirm or remove them with a right-click; copy a zone's points as one line
-  for a friend, and add theirs after seeing what they add.
+## 0.3.0 - 2026-11-30
+
+- Mez timers: every mez on a mob counts down on the alerts overlay - yours and your group's -
+  until it wakes, with a ding a tick before yours end and an alert the moment a mob is woken early
+  (and by whom). Your mezzes' length is learned from their wear-offs.
+- Spawn timers learn: a named re-killed sooner than the wiki says (staying in the zone, seen twice)
+  counts down with your time instead. Set your own respawn time for any named, start a timer by
+  hand for a camp you arrived at late, and killing a named's placeholder starts the named's timer.
 - A Quests tab: every quest on the wiki, searchable by name, item, reward, giver or zone, filtered
   to your classes, sorted by how many zones away it starts (with the way there), and with the
   quest's items you already have ticked. Track quests, mark them turned in, hunt what's missing;
   Plane of Sky and Epics on their own.
-- Spawn timers learn: a named re-killed sooner than the wiki says (staying in the zone, seen twice)
-  counts down with your time instead. Set your own respawn time for any named, start a timer by
-  hand for a camp you arrived at late, and killing a named's placeholder starts the named's timer.
-- Mez timers: every mez on a mob counts down on the alerts overlay - yours and your group's -
-  until it wakes, with a ding a tick before yours end and an alert the moment a mob is woken early
-  (and by whom). Your mezzes' length is learned from their wear-offs.
-- A spell worn off one mob ("Your X spell has worn off of Y.") ends only that mob's timer.
+- Spawn points on the maps: kills right after one of your /locs, gathered by place, as rings
+  (named ones red). Confirm or remove them with a right-click; copy a zone's points as one line
+  for a friend, and add theirs after seeing what they add.
 - Help > Check for Updates: asks first, every time, then reads GitHub's list of releases over a
   checked HTTPS connection and shows what's changed since your version, with the download's SHA-256
   to check. It never downloads or installs anything; you do that from the release page.
+- The Linux AppImage offers (once) to add Cohort to your applications menu, which also gives its
+  windows their icon on Wayland; Settings > Applications Menu Entry adds or removes it.
+- Grey text (labels, notes) is readable on dark themes where the AppImage's Qt took the light
+  theme's near-black for it.
+- A spell worn off one mob ("Your X spell has worn off of Y.") ends only that mob's timer.
 
 ## 0.2.0 - 2026-11-30
 
