@@ -40,6 +40,21 @@ app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
   trusts the places you stood; bind /loc to a key you press often for a good trail.
 - **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
   they die. Correct the list yourself (right-click) and the app remembers.
+- **Leveling** - how you level, from your log. The top line compares this run with an earlier one
+  on the levels both finished. Then: where you are now (into the level, experience an hour, time
+  and kills to the next level, this level against your usual); every run's climb by hours played,
+  or the minutes each level took; your best zones for each ten levels (or for AA at 50) by
+  experience per played hour; levels per day; and each run with its classes and race.
+  - Played time counts the gaps between things happening in your log up to ten minutes each, so
+    being logged out, AFK or away doesn't count.
+  - A **run** is levels gained one after another. Your level dropping (a reincarnation, or switching
+    to a lower class) starts a new one. Jumping up more than a level - play this log didn't see,
+    on another computer, say - carries on the same run with those levels missing. Switching back to
+    a higher class carries on the run you'd left.
+  - Classes and race come from your `/who` lines: type `/who` now and then and each run's known.
+  - "With a bonus" is the experience the game said came with a bonus, from an event like the Black
+    Friday weekend. It isn't compared against experience without one: the bonus came on whatever
+    run you were on then, so the difference would be the run, not the bonus.
 - **AAs** - every AA with ranks, costs and requirements, next to what you've trained.
 - **Kits** - your class trio's best gear, solved by TrioForge, for each role and item tier, with
   the next three options for every slot (and how much of the kit's value each gives up).
@@ -79,6 +94,7 @@ layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
 | Crawl checklist | View > Crawl Checklist (Ctrl+L) | rares still to kill |
 | Alerts | View > Alerts Overlay (Ctrl+J) | what just fired, and countdowns |
 | Buffs | View > Buffs Overlay (Ctrl+B) | the spells on you, with time left |
+| Leveling | View > Leveling Overlay (Ctrl+E) | how far into the level (or the next AA), experience an hour, time and kills to go |
 
 The **Buffs overlay** shows every spell on you - yours or anyone's - as an icon with the time it
 has left: beneficial first, then detrimental in red. (Your abilities' cooldowns are on the alerts
@@ -141,7 +157,7 @@ the old one. Or choose **Save a merged copy** to leave your log alone.
 | F1 | this help |
 | Ctrl+K | choose character |
 | Ctrl+O | open a log file |
-| Ctrl+M / Ctrl+L / Ctrl+J / Ctrl+B | floating meter / crawl checklist / alerts / buffs overlay |
+| Ctrl+M / Ctrl+L / Ctrl+J / Ctrl+B / Ctrl+E | floating meter / crawl checklist / alerts / buffs / leveling overlay |
 | Ctrl+F | search the live feed (on that tab) |
 | Enter / Shift+Enter | send / new line, in the assistant |
 | Ctrl+Q | quit |

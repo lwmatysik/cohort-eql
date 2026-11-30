@@ -256,6 +256,30 @@ void Parser::classify(sv t, Event& ev) const {
 // --- system messages, status, spell landings ------------------------------------------------------
 
 bool Parser::system(sv t, Event& ev) const {
+    // /who: "[33 SHD/SHM/NEC] Soandso (Dark Elf)  ZONE: The Lair of the Splitpaw 994 (paw)".
+    // Yours is how the log says what you are: level, classes, race (System "who"; the zone is
+    // in `target`; anyone else's is a System "who" with the name as `actor`).
+    if (!t.empty() && t[0] == '[' && isDigit(t.size() > 1 ? t[1] : ' ')) {
+        sv body = t.substr(1);
+        sv levelClasses, rest, name, afterName;
+        if (splitFirst(body, "] ", levelClasses, rest) && splitFirst(rest, " (", name, afterName)) {
+            sv lvl, classes, race, zone;
+            const size_t close = afterName.find(')');
+            if (splitFirst(levelClasses, " ", lvl, classes) && close != sv::npos && toInt(lvl, ev.amount) && !name.empty() &&
+                name.find(' ') == sv::npos) {
+                race = afterName.substr(0, close);
+                sv tail = afterName.substr(close + 1);
+                if (sv z, ignored; splitFirst(tail, "ZONE: ", ignored, z)) zone = trim(z);
+                ev.kind = Kind::System;
+                ev.extra = "who";
+                ev.actor = norm(name);
+                ev.skill = trim(classes);
+                ev.mods = race;
+                ev.target = zone;
+                return true;
+            }
+        }
+    }
     // Tasks and achievements. Task names can have apostrophes in them ("Dungeon Crawler's
     // Reincarnation Token"), so these anchor on the whole phrase around the name.
     {
@@ -808,6 +832,7 @@ bool Parser::youLines(sv t, Event& ev) const {
         if (!contains(body, "experience")) return false;
         ev.kind = Kind::Exp;
         ev.flag = startsWith(body, "party") || startsWith(body, "raid");
+        if (contains(body, "(with a bonus)")) ev.extra = "bonus";
         size_t open = body.rfind('(');
         size_t pct = body.rfind("%)");
         if (open != sv::npos && pct != sv::npos && pct > open) {

@@ -36,6 +36,8 @@
 #include "ui/AAPage.h"
 #include "ui/AlertOverlay.h"
 #include "ui/BuffsOverlay.h"
+#include "ui/LevelingOverlay.h"
+#include "ui/LevelingPage.h"
 #include "ui/DocDialog.h"
 #include "ui/Alerts.h"
 #include "ui/FactionsPage.h"
@@ -97,6 +99,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     });
     connect(crawlOverlay_, &CrawlOverlay::hidden, this, [this] { setCrawlOverlayVisible(false); });
     connect(crawlPage_->overlayButton(), &QPushButton::toggled, this, [this](bool on) { setCrawlOverlayVisible(on); });
+    addPage(new LevelingPage(db_), tr("Leveling"));
     addPage(new AAPage(db_), tr("AAs"));
 
     // Gear (kits, what you've looted, the treasure hunt) and alerts follow the log whichever tab is up.
@@ -105,6 +108,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     alertOverlay_ = new AlertOverlay(*alerts_);
     buffsOverlay_ = new BuffsOverlay(*alerts_);
     connect(buffsOverlay_, &BuffsOverlay::hidden, this, [this] { setBuffsOverlayVisible(false); });
+    levelingOverlay_ = new LevelingOverlay(db_);
+    connect(levelingOverlay_, &LevelingOverlay::hidden, this, [this] { setLevelingOverlayVisible(false); });
     auto* kits = new KitsPage(*gear_);
     auto* hunt = new HuntPage(*gear_, db_);
     auto openItem = [this](const QString& name) {
@@ -167,6 +172,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     if (cfg.value("Overlay/Show", false).toBool()) setOverlayVisible(true);
     if (cfg.value("CrawlOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setCrawlOverlayVisible(true);
     if (cfg.value("BuffsOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setBuffsOverlayVisible(true);
+    if (cfg.value("LevelingOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setLevelingOverlayVisible(true);
 
     connect(tabs_, &QTabWidget::currentChanged, this, [this] { lastTab_ = -1; });  // refresh the new tab now
     connect(&timer_, &QTimer::timeout, this, &MainWindow::onTimer);
@@ -188,6 +194,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
 MainWindow::~MainWindow() {
     delete alertOverlay_;
     delete buffsOverlay_;
+    delete levelingOverlay_;
     delete overlay_;
     delete crawlOverlay_;
 }
@@ -227,6 +234,9 @@ void MainWindow::buildMenus() {
     buffsAction_ = view->addAction(tr("&Buffs Overlay"), QKeySequence(tr("Ctrl+B")), this,
                                    [this](bool on) { setBuffsOverlayVisible(on); });
     buffsAction_->setCheckable(true);
+    levelingAction_ = view->addAction(tr("&Leveling Overlay"), QKeySequence(tr("Ctrl+E")), this,
+                                      [this](bool on) { setLevelingOverlayVisible(on); });
+    levelingAction_->setCheckable(true);
 
     QMenu* set = menuBar()->addMenu(tr("&Settings"));
     QAction* follow = set->addAction(tr("&Follow Active Character"), this, [this](bool on) {
@@ -463,6 +473,21 @@ void MainWindow::setBuffsOverlayVisible(bool show) {
     }
 }
 
+void MainWindow::setLevelingOverlayVisible(bool show) {
+    {
+        QSignalBlocker a(levelingAction_);
+        levelingAction_->setChecked(show);
+    }
+    settings().setValue("LevelingOverlay/Show", show);
+    if (show) {
+        levelingOverlay_->updateFrom(engine_.snapshot(), true);
+        levelingOverlay_->show();
+    } else {
+        levelingOverlay_->saveGeometry();
+        levelingOverlay_->hide();
+    }
+}
+
 void MainWindow::setOverlayVisible(bool show) {
     overlayAction_->setChecked(show);
     settings().setValue("Overlay/Show", show);
@@ -512,6 +537,7 @@ void MainWindow::onTimer() {
     else if (tabs_->currentWidget() == meter_) meter_->updateFrom(s);
     for (Page* p : pages_)
         if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
+    if (levelingOverlay_->isVisible()) levelingOverlay_->updateFrom(s, dbChanged);
     if (overlay_->isVisible()) {
         overlay_->setMergePets(meter_->mergePets());
         overlay_->updateFrom(s);
@@ -578,6 +604,7 @@ void MainWindow::screenshotTour(const QString& prefix) {
                     box->clear();
                     filter->setCurrentIndex(0);
                 }
+                if (auto* lv = dynamic_cast<LevelingPage*>(tabs_->widget(tab))) lv->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
                 if (auto* maps = qobject_cast<MapsPage*>(tabs_->widget(tab)))
                     maps->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
                 if (tabs_->widget(tab) == meter_) {  // the combat tab's other views
@@ -629,6 +656,8 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 alerts_->cooldownForTest("Harm Touch", 17 * 60 + 41);
                 buffsOverlay_->resize(460, 260);
                 buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
+                levelingOverlay_->updateFrom(engine_.snapshot(), true);
+                levelingOverlay_->grab().save(prefix + "-leveling-overlay.png");
                 // The Help menu's documents.
                 int docNo = 0;
                 for (const auto& [title, pages] : std::vector<std::pair<QString, std::vector<DocDialog::Page>>>{

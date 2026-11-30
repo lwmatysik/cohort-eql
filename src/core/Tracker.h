@@ -120,7 +120,8 @@ struct Pending {
     struct Kill { int64_t ts; std::string zone, mob, killer; bool byYou; };
     struct Loot { int64_t ts; std::string zone, item, source, disposition; int64_t qty; std::string result; };
     struct Coin { int64_t ts; std::string zone, source; int64_t copper; };
-    struct Exp { int64_t ts; std::string zone; double pct; bool party; };
+    struct Exp { int64_t ts; std::string zone; double pct; bool party; bool bonus = false; };
+    struct Who { int64_t ts; int level; std::string classes, race, zone; };  // your own /who line
     struct Level { int64_t ts; int level; };
     struct Named { std::string name; int64_t amount; };
     // A death and what led to it: damage taken in the final seconds, by attacker and by ability.
@@ -143,6 +144,7 @@ struct Pending {
     std::vector<Coin> coin;
     std::vector<Exp> exp;
     std::vector<Level> levels;
+    std::vector<Who> who;
     std::vector<Death> deaths;
     std::vector<Zone> zones;
     std::vector<AA> aa;

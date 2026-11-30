@@ -1,4 +1,6 @@
 // Every line here is a real EverQuest Legends log line.
+#include <cmath>
+
 #include "check.h"
 #include "core/Parser.h"
 
@@ -365,4 +367,30 @@ TEST(tasks_and_achievements) {
     CHECK(e.kind == Kind::Task);
     CHECK_EQ(e.extra, "achievement");
     CHECK_EQ(e.skill, "Level 30");
+}
+
+// /who: yours says your level, classes and race; anyone else's too, by name. And experience that
+// came with an event's bonus.
+TEST(who_lines_and_bonus_experience) {
+    Event e = P("[33 SHD/SHM/NEC] {me} (Dark Elf)  ZONE: The Lair of the Splitpaw 994 (paw)  ");
+    CHECK(e.kind == Kind::System);
+    CHECK_EQ(e.extra, "who");
+    CHECK_EQ(e.actor, "You");
+    CHECK_EQ(e.amount, 33);
+    CHECK_EQ(e.skill, "SHD/SHM/NEC");
+    CHECK_EQ(e.mods, "Dark Elf");
+    CHECK_EQ(e.target, "The Lair of the Splitpaw 994 (paw)");
+    e = P("[50 Warrior] Soandso (Ogre) <Some Guild>");
+    CHECK_EQ(e.extra, "who");
+    CHECK_EQ(e.actor, "Soandso");
+    CHECK_EQ(e.amount, 50);
+    e = P("[ANONYMOUS] Soandso");
+    CHECK(e.extra != "who");
+    e = P("You gain experience (with a bonus)! (2.762%)");
+    CHECK(e.kind == Kind::Exp);
+    CHECK_EQ(e.extra, "bonus");
+    CHECK(std::abs(e.pct - 2.762) < 1e-6);
+    e = P("You gain experience! (1.325%)");
+    CHECK(e.kind == Kind::Exp);
+    CHECK(e.extra != "bonus");
 }

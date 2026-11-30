@@ -16,11 +16,11 @@ namespace {
 
 // Bump when parsing or the derived tables change. Everything except `logs` (and hand-made pet
 // links) is derived from the log files, so an upgrade just rebuilds it by re-reading them.
-constexpr int kDataVersion = 11;  // 10: loot.result, factions; 11: tasks
+constexpr int kDataVersion = 12;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who
 const char* kDerivedTables[] = {"encounters", "enc_actors", "enc_skills", "enc_targets", "kills", "loot", "coin",
                                 "exp",        "levels",     "deaths",     "zones",       "aa",    "logins",
                                 "enc_procs",  "states",     "locs",        "aa_spend",   "crawls",      "instances",
-                                "factions",   "tasks"};
+                                "factions",   "tasks",      "who"};
 
 const char* kSchema = R"SQL(
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
@@ -49,9 +49,10 @@ CREATE TABLE IF NOT EXISTS loot(log_id INTEGER, ts INTEGER, zone TEXT, item TEXT
 CREATE INDEX IF NOT EXISTS loot_log_ts ON loot(log_id, ts);
 CREATE TABLE IF NOT EXISTS coin(log_id INTEGER, ts INTEGER, zone TEXT, source TEXT, copper INTEGER);
 CREATE INDEX IF NOT EXISTS coin_log_ts ON coin(log_id, ts);
-CREATE TABLE IF NOT EXISTS exp(log_id INTEGER, ts INTEGER, zone TEXT, pct REAL, party INTEGER);
+CREATE TABLE IF NOT EXISTS exp(log_id INTEGER, ts INTEGER, zone TEXT, pct REAL, party INTEGER, bonus INTEGER);
 CREATE INDEX IF NOT EXISTS exp_log_ts ON exp(log_id, ts);
 CREATE TABLE IF NOT EXISTS levels(log_id INTEGER, ts INTEGER, level INTEGER);
+CREATE TABLE IF NOT EXISTS who(log_id INTEGER, ts INTEGER, level INTEGER, classes TEXT, race TEXT, zone TEXT);
 CREATE TABLE IF NOT EXISTS deaths(log_id INTEGER, ts INTEGER, zone TEXT, killer TEXT,
   recent_damage INTEGER, by_source TEXT, by_skill TEXT);
 CREATE INDEX IF NOT EXISTS deaths_log_ts ON deaths(log_id, ts);
@@ -235,6 +236,42 @@ bool Store::open(const std::string& path, std::string* err) {
     return true;
 }
 
+LevelInput Store::levelInput(int64_t logId) {
+    LevelInput in;
+    {
+        Stmt q(prep("SELECT ts, zone, pct, party, coalesce(bonus, 0) FROM exp WHERE log_id = ? ORDER BY ts"));
+        q.b(1, logId);
+        while (q.step()) in.exp.push_back({q.i64(0), q.str(1), q.dbl(2), q.i64(3) != 0, q.i64(4) != 0});
+    }
+    {
+        Stmt q(prep("SELECT ts, level FROM levels WHERE log_id = ? ORDER BY ts"));
+        q.b(1, logId);
+        while (q.step()) in.dings.push_back({q.i64(0), static_cast<int>(q.i64(1))});
+    }
+    {
+        Stmt q(prep("SELECT ts, level, classes, race FROM who WHERE log_id = ? ORDER BY ts"));
+        q.b(1, logId);
+        while (q.step()) in.who.push_back({q.i64(0), static_cast<int>(q.i64(1)), q.str(2), q.str(3)});
+    }
+    {
+        Stmt q(prep("SELECT ts, gained FROM aa WHERE log_id = ? ORDER BY ts"));
+        q.b(1, logId);
+        while (q.step()) in.aa.push_back({q.i64(0), static_cast<int>(q.i64(1))});
+    }
+    // When you were playing: anything the log says happened.
+    for (const char* table : {"kills", "zones", "logins", "loot", "coin", "deaths"}) {
+        Stmt q(prep((std::string("SELECT ts FROM ") + table + " WHERE log_id = ?").c_str()));
+        q.b(1, logId);
+        while (q.step()) in.activity.push_back(q.i64(0));
+    }
+    {  // fights, start to end (fighting what gives no experience is still playing)
+        Stmt q(prep("SELECT start_ts, end_ts FROM encounters WHERE log_id = ?"));
+        q.b(1, logId);
+        while (q.step()) in.activity.push_back(q.i64(0)), in.activity.push_back(q.i64(1));
+    }
+    return in;
+}
+
 Store::LogRow Store::logFor(const std::string& path, const std::string& character, const std::string& server) {
     LogRow r;
     {
@@ -337,8 +374,11 @@ bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, c
         Stmt(prep("INSERT INTO coin(log_id, ts, zone, source, copper) VALUES(?,?,?,?,?)"))
             .b(1, logId).b(2, c.ts).b(3, c.zone).b(4, c.source).b(5, c.copper).run();
     for (const auto& x : p.exp)
-        Stmt(prep("INSERT INTO exp(log_id, ts, zone, pct, party) VALUES(?,?,?,?,?)"))
-            .b(1, logId).b(2, x.ts).b(3, x.zone).b(4, x.pct).b(5, x.party ? 1 : 0).run();
+        Stmt(prep("INSERT INTO exp(log_id, ts, zone, pct, party, bonus) VALUES(?,?,?,?,?,?)"))
+            .b(1, logId).b(2, x.ts).b(3, x.zone).b(4, x.pct).b(5, x.party ? 1 : 0).b(6, x.bonus ? 1 : 0).run();
+    for (const auto& w : p.who)
+        Stmt(prep("INSERT INTO who(log_id, ts, level, classes, race, zone) VALUES(?,?,?,?,?,?)"))
+            .b(1, logId).b(2, w.ts).b(3, w.level).b(4, w.classes).b(5, w.race).b(6, w.zone).run();
     for (const auto& l : p.levels)
         Stmt(prep("INSERT INTO levels(log_id, ts, level) VALUES(?,?,?)")).b(1, logId).b(2, l.ts).b(3, l.level).run();
     for (const auto& d : p.deaths)

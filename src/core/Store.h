@@ -1,4 +1,5 @@
 #pragma once
+#include "core/LevelStats.h"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -108,6 +109,8 @@ public:
     };
     // Everything is relative to `anchor` (the time of the latest log activity).
     Leveling leveling(int64_t logId, int64_t anchor);
+    // Everything the Leveling tab works from (core/LevelStats).
+    LevelInput levelInput(int64_t logId);
 
     // (level reached, seconds of play it took), newest first. Offline gaps (> 10 minutes without
     // any recorded activity) are not counted as play.

@@ -20,6 +20,7 @@ class CombatPanel;
 class Gear;
 class TriggersPage;
 class CrawlOverlay;
+class LevelingOverlay;
 class CrawlPage;
 class CrawlTracker;
 class MapsPage;
@@ -53,6 +54,7 @@ private:
     void setCrawlOverlayVisible(bool show);
     void setAlertOverlayVisible(bool show);
     void setBuffsOverlayVisible(bool show);
+    void setLevelingOverlayVisible(bool show);
     void screenshotTour(const QString& prefix);  // EQB_SCREENSHOT=/path/prefix: capture each tab, then quit
 
     Engine& engine_;
@@ -78,6 +80,8 @@ private:
     AlertOverlay* alertOverlay_ = nullptr;
     QAction* alertsAction_ = nullptr;
     BuffsOverlay* buffsOverlay_ = nullptr;
+    LevelingOverlay* levelingOverlay_ = nullptr;
+    QAction* levelingAction_ = nullptr;
     QAction* buffsAction_ = nullptr;
     TriggersPage* triggersPage_ = nullptr;
 

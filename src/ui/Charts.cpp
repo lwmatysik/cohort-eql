@@ -532,3 +532,222 @@ void SegmentBar::leaveEvent(QEvent*) {
 }
 
 }  // namespace eqb::ui
+
+// --- LineChart ------------------------------------------------------------------------------
+
+namespace eqb::ui {
+
+namespace {
+// A round step near range/target: 1, 2 or 5 times a power of ten.
+double niceStep(double range, int target) {
+    if (range <= 0) return 1;
+    const double raw = range / std::max(1, target);
+    const double mag = std::pow(10.0, std::floor(std::log10(raw)));
+    for (double m : {1.0, 2.0, 5.0, 10.0})
+        if (raw <= m * mag) return m * mag;
+    return 10 * mag;
+}
+}  // namespace
+
+LineChart::LineChart(QWidget* parent) : QWidget(parent) {
+    setMouseTracking(true);
+    setMinimumHeight(200);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    xText_ = yText_ = [](double v) { return QString::number(v); };
+}
+
+void LineChart::setData(std::vector<Series> series) {
+    series_ = std::move(series);
+    bool any = false;
+    double xmin = 0, xmax = 0, ymin = 0, ymax = 0;
+    for (const auto& s : series_)
+        for (const QPointF& p : s.points) {
+            if (std::isnan(p.y())) continue;  // a gap
+            if (!any) xmin = xmax = p.x(), ymin = ymax = p.y(), any = true;
+            xmin = std::min(xmin, p.x()), xmax = std::max(xmax, p.x());
+            ymin = std::min(ymin, p.y()), ymax = std::max(ymax, p.y());
+        }
+    if (!any) xmin = 0, xmax = 1, ymin = 0, ymax = 1;
+    xStep_ = niceStep(xmax - xmin, 8);
+    yStep_ = niceStep(ymax - std::min(ymin, 0.0), 5);
+    x0_ = std::floor(xmin / xStep_) * xStep_;
+    x1_ = std::max(x0_ + xStep_, std::ceil(xmax / xStep_) * xStep_);
+    y0_ = std::min(0.0, std::floor(ymin / yStep_) * yStep_);
+    y1_ = std::max(y0_ + yStep_, std::ceil(ymax / yStep_) * yStep_);
+    update();
+}
+
+int LineChart::legendHeight() const { return fontMetrics().height() + 8; }
+
+QRectF LineChart::plotRect() const {
+    const QFontMetrics fm(font());
+    int labelW = fm.horizontalAdvance(yText_(y1_));
+    labelW = std::max(labelW, fm.horizontalAdvance(yText_(y0_)));
+    // Room on the right for the names at the lines' ends.
+    int nameW = 0;
+    for (const auto& s : series_)
+        if (s.colour.isValid()) nameW = std::max(nameW, fm.horizontalAdvance(s.name));
+    const double top = legendHeight() + 4, bottom = fm.height() * (xTitle_.isEmpty() ? 1.6 : 2.8);
+    return QRectF(labelW + 10, top, std::max(40.0, width() - labelW - 10.0 - nameW - 14), std::max(40.0, height() - top - bottom));
+}
+
+QPointF LineChart::map(QPointF v, const QRectF& r) const {
+    return {r.left() + (v.x() - x0_) / (x1_ - x0_) * r.width(), r.bottom() - (v.y() - y0_) / (y1_ - y0_) * r.height()};
+}
+
+void LineChart::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QFontMetrics fm(font());
+    bool any = false;
+    for (const auto& s : series_) any = any || !s.points.empty();
+    if (!any) {
+        p.setPen(colours::textDim());
+        p.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, empty_);
+        return;
+    }
+    const QRectF r = plotRect();
+    QColor grey = colours::textDim();
+    grey.setAlpha(110);
+
+    // Legend: the coloured series, newest first as given, then the grey ones under one name.
+    {
+        double x = r.left();
+        const double y = 2;
+        auto entry = [&](const QColor& c, const QString& name) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(c);
+            p.drawRoundedRect(QRectF(x, y + fm.height() / 2.0 - 5, 10, 10), 2, 2);
+            p.setPen(colours::text());
+            p.drawText(QPointF(x + 15, y + fm.ascent()), name);
+            x += 15 + fm.horizontalAdvance(name) + 18;
+        };
+        for (const auto& s : series_)
+            if (s.colour.isValid()) entry(s.colour, s.name);
+        if (!greyName_.isEmpty() && std::any_of(series_.begin(), series_.end(), [](const auto& s) { return !s.colour.isValid(); }))
+            entry(grey, greyName_);
+    }
+    // Grid and axes: recessive.
+    p.setPen(QPen(colours::grid(), 1));
+    p.setBrush(Qt::NoBrush);
+    for (double y = y0_; y <= y1_ + 1e-9; y += yStep_) {
+        const QPointF a = map({x0_, y}, r);
+        p.drawLine(QPointF(r.left(), a.y()), QPointF(r.right(), a.y()));
+    }
+    p.setPen(colours::textDim());
+    for (double y = y0_; y <= y1_ + 1e-9; y += yStep_) {
+        const QPointF a = map({x0_, y}, r);
+        const QString t = yText_(y);
+        p.drawText(QRectF(0, a.y() - fm.height() / 2.0, r.left() - 6, fm.height()), Qt::AlignRight | Qt::AlignVCenter, t);
+    }
+    double lastRight = -1e9;
+    for (double x = x0_; x <= x1_ + 1e-9; x += xStep_) {
+        const QPointF a = map({x, y0_}, r);
+        const QString t = xText_(x);
+        const double w = fm.horizontalAdvance(t);
+        if (a.x() - w / 2 < lastRight + 6) continue;
+        p.drawText(QRectF(a.x() - w / 2 - 2, r.bottom() + 4, w + 4, fm.height()), Qt::AlignCenter, t);
+        lastRight = a.x() + w / 2;
+    }
+    if (!xTitle_.isEmpty())
+        p.drawText(QRectF(r.left(), r.bottom() + 4 + fm.height(), r.width(), fm.height() + 2), Qt::AlignCenter, xTitle_);
+
+    // Lines: the grey ones underneath, thin; the coloured on top, 2px.
+    for (int pass = 0; pass < 2; ++pass)
+        for (auto it = series_.rbegin(); it != series_.rend(); ++it) {  // the first given on top
+            const Series& s = *it;
+            if (s.colour.isValid() != (pass == 1) || s.points.empty()) continue;
+            QPainterPath path;
+            bool pen = false;  // a NaN breaks the line
+            for (const QPointF& pt : s.points) {
+                if (std::isnan(pt.y())) {
+                    pen = false;
+                    continue;
+                }
+                if (pen) path.lineTo(map(pt, r));
+                else path.moveTo(map(pt, r)), pen = true;
+            }
+            p.setPen(QPen(pass ? s.colour : grey, pass ? 2.0 : 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(path);
+        }
+    // Names at the coloured lines' ends, nudged apart so they don't overlap.
+    {
+        struct Label { double y; QString text; QColor colour; QPointF end; };
+        std::vector<Label> labels;
+        for (const auto& s : series_)
+            if (s.colour.isValid() && !s.points.empty() && !std::isnan(s.points.back().y())) {
+                const QPointF e = map(s.points.back(), r);
+                labels.push_back({e.y(), s.name, s.colour, e});
+            }
+        std::sort(labels.begin(), labels.end(), [](const auto& a, const auto& b) { return a.y < b.y; });
+        const double h = fm.height();
+        for (size_t i = 1; i < labels.size(); ++i) labels[i].y = std::max(labels[i].y, labels[i - 1].y + h);
+        for (const auto& l : labels) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(l.colour);
+            p.drawEllipse(l.end, 3, 3);
+            p.setPen(colours::text());
+            p.drawText(QRectF(l.end.x() + 7, l.y - h / 2, width() - l.end.x(), h), Qt::AlignLeft | Qt::AlignVCenter, l.text);
+        }
+    }
+    // Hover: a crosshair; each series' point nearest it in x, ringed, and a readout.
+    if (hoverX_ >= r.left() && hoverX_ <= r.right()) {
+        const double vx = x0_ + (hoverX_ - r.left()) / r.width() * (x1_ - x0_);
+        p.setPen(QPen(colours::textDim(), 1, Qt::DashLine));
+        p.drawLine(QPointF(hoverX_, r.top()), QPointF(hoverX_, r.bottom()));
+        struct Hit { const Series* s; QPointF v; };
+        std::vector<Hit> hits;
+        const double reach = (x1_ - x0_) * 0.04;
+        for (const auto& s : series_) {
+            const QPointF* best = nullptr;
+            for (const QPointF& pt : s.points)
+                if (!std::isnan(pt.y()) && (!best || std::abs(pt.x() - vx) < std::abs(best->x() - vx))) best = &pt;
+            if (best && std::abs(best->x() - vx) <= reach) hits.push_back({&s, *best});
+        }
+        if (!hits.empty()) {
+            std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.v.y() > b.v.y(); });
+            for (const Hit& h : hits) {
+                const QPointF at = map(h.v, r);
+                p.setPen(QPen(colours::surface(), 2));
+                p.setBrush(h.s->colour.isValid() ? h.s->colour : grey);
+                p.drawEllipse(at, 4.5, 4.5);
+            }
+            QStringList lines;
+            lines << xText_(hits.front().v.x());
+            for (const Hit& h : hits)
+                lines << h.s->name + ":  " + (readout_ ? readout_(*h.s, h.v) : yText_(h.v.y()));
+            const int lh = fm.height();
+            int w = 0;
+            for (const QString& l : lines) w = std::max(w, fm.horizontalAdvance(l));
+            QRectF box(hoverX_ + 12, r.top() + 4, w + 20, lh * lines.size() + 10);
+            if (box.right() > width() - 2) box.moveRight(hoverX_ - 12);
+            p.setPen(QPen(colours::grid(), 1));
+            p.setBrush(colours::raised());
+            p.drawRoundedRect(box, 4, 4);
+            for (int i = 0; i < lines.size(); ++i) {
+                const QRectF row(box.left() + 10, box.top() + 5 + i * lh, w + 4, lh);
+                if (i > 0) {
+                    const Series* s = hits[static_cast<size_t>(i - 1)].s;
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(s->colour.isValid() ? s->colour : grey);
+                    p.drawRoundedRect(QRectF(box.left() + 2, row.center().y() - 3, 5, 6), 1, 1);
+                }
+                p.setPen(i == 0 ? colours::textDim() : colours::text());
+                p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, lines[i]);
+            }
+        }
+    }
+}
+
+void LineChart::mouseMoveEvent(QMouseEvent* e) {
+    hoverX_ = e->position().x();
+    update();
+}
+
+void LineChart::leaveEvent(QEvent*) {
+    hoverX_ = -1;
+    update();
+}
+
+}  // namespace eqb::ui

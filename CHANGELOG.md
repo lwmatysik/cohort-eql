@@ -12,6 +12,15 @@ All notable changes to EQ Legends Buddy. Versions follow [Semantic Versioning](h
 - Spell timers on your pet end when you send it away (/pet leave), as they do when it dies.
 - Right-click a countdown on the alerts overlay to clear it (a cooldown the game shortened
   without saying so, a timer on something gone).
+- A Leveling tab: this run against your earlier ones on the levels both finished, your pace now,
+  every run's climb by hours played (or minutes per level), your best zones for each ten levels and
+  for AA at 50, levels per day, and your runs with their classes and race (from `/who`). Played time
+  leaves out being logged out and AFK. Reincarnating or switching class starts a new run, and
+  switching back carries on the old one.
+- A Leveling overlay (View > Leveling Overlay, Ctrl+E): how far into the level or the next AA,
+  experience an hour, and the time and kills to go.
+- Experience "with a bonus" (event weekends) is recorded, and your `/who` lines too. The log is
+  re-imported once to pick these up.
 
 ## 0.1.1 - 2026-11-29
 

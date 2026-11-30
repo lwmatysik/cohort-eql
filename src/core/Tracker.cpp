@@ -97,7 +97,8 @@ int64_t Encounter::dealtBy(std::string_view name, bool includePets) const {
 bool Pending::empty() const {
     return encounters.empty() && kills.empty() && loot.empty() && coin.empty() && exp.empty() &&
            levels.empty() && deaths.empty() && zones.empty() && aa.empty() && pets.empty() && logins.empty() && states.empty() &&
-           locs.empty() && aaSpends.empty() && crawls.empty() && instances.empty() && factions.empty() && tasks.empty();
+           locs.empty() && aaSpends.empty() && crawls.empty() && instances.empty() && factions.empty() && tasks.empty() &&
+           who.empty();
 }
 
 void Pending::clear() {
@@ -113,6 +114,7 @@ void Pending::clear() {
     coin.clear();
     exp.clear();
     levels.clear();
+    who.clear();
     deaths.clear();
     zones.clear();
     aa.clear();
@@ -514,7 +516,12 @@ void Tracker::apply(const Event& ev) {
         case Kind::Exp:
             session_.xpPct += ev.pct;
             ++session_.xpTicks;
-            pending_.exp.push_back({ev.ts, session_.zone, ev.pct, ev.flag});
+            pending_.exp.push_back({ev.ts, session_.zone, ev.pct, ev.flag, ev.extra == "bonus"});
+            break;
+        case Kind::System:
+            if (ev.extra == "who" && ev.actor == "You")
+                pending_.who.push_back({ev.ts, static_cast<int>(ev.amount), std::string(ev.skill), std::string(ev.mods),
+                                        std::string(ev.target)});
             break;
         case Kind::Level:
             if (session_.level && ev.amount > session_.level) ++session_.levelsGained;

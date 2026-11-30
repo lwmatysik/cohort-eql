@@ -149,4 +149,42 @@ private:
     int hover_ = -1;
 };
 
+// Lines over a shared x and y: a few coloured series with their names at their ends, the rest in grey;
+// a legend; a crosshair that reads out each series' point nearest the pointer.
+class LineChart : public QWidget {
+public:
+    struct Series {
+        QString name;
+        QColor colour;  // invalid: a grey background series
+        std::vector<QPointF> points;  // by x; a NaN y breaks the line there
+    };
+    explicit LineChart(QWidget* parent = nullptr);
+    void setData(std::vector<Series> series);
+    void setEmptyText(const QString& t) { empty_ = t; update(); }
+    void setAxisLabels(std::function<QString(double)> x, std::function<QString(double)> y) {
+        xText_ = std::move(x), yText_ = std::move(y);
+    }
+    void setXTitle(const QString& t) { xTitle_ = t; }
+    void setGreyName(const QString& t) { greyName_ = t; }  // the legend's entry for the grey series
+    // A point as the readout says it (default: the y label).
+    void setReadout(std::function<QString(const Series&, QPointF)> f) { readout_ = std::move(f); }
+    QSize sizeHint() const override { return QSize(600, 260); }
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void leaveEvent(QEvent*) override;
+
+private:
+    QRectF plotRect() const;
+    QPointF map(QPointF v, const QRectF& r) const;
+    int legendHeight() const;
+    std::vector<Series> series_;
+    QString empty_, xTitle_, greyName_;
+    std::function<QString(double)> xText_, yText_;
+    std::function<QString(const Series&, QPointF)> readout_;
+    double x0_ = 0, x1_ = 1, y0_ = 0, y1_ = 1, xStep_ = 1, yStep_ = 1;
+    double hoverX_ = -1;  // in pixels; < 0: none
+};
+
 }  // namespace eqb::ui

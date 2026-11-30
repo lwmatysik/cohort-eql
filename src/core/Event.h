@@ -17,7 +17,7 @@ enum class Kind : uint8_t {
     Kill,          // actor = killer (may be empty), target = victim
     Death,         // actor = killer (may be empty), target = You
     Zone,          // target = zone name
-    Exp,           // pct, flag = party/raid
+    Exp,           // pct, flag = party/raid, extra = "bonus" when it came with a bonus
     Level,         // amount = new level
     AAGain,        // amount = gained, amount2 = total unspent
     AASpend,       // skill = ability, amount = rank, amount2 = cost
