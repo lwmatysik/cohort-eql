@@ -57,7 +57,8 @@ if [ -n "${WIN_HOST:-}" ]; then
   wdir="${WIN_DIR:-eqb-release}"
   wssh=(ssh -o BatchMode=yes -p "${WIN_PORT:-22}" "$WIN_HOST")
   # Windows' OpenSSH runs commands in cmd; tar.exe comes with Windows 10 and 11.
-  "${wssh[@]}" "if exist $wdir rmdir /s /q $wdir & mkdir $wdir"
+  # (In cmd everything after "if exist X" on the line is the if's: bracket it, or mkdir only runs when X exists.)
+  "${wssh[@]}" "(if exist $wdir rmdir /s /q $wdir) & mkdir $wdir"
   tar -C "$src" -cz . | "${wssh[@]}" "tar -xzf - -C $wdir"
   "${wssh[@]}" "cd $wdir && powershell -NoProfile -ExecutionPolicy Bypass -File packaging\\windows\\build-zip.ps1 -Version $version"
   scp -q -o BatchMode=yes -P "${WIN_PORT:-22}" "$WIN_HOST:$wdir/EQ_Legends_Buddy-${version}-windows-x64.zip" "$out/"
