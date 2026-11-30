@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.2.0 - 2026-11-30
+
 - EQ Legends Buddy is now Cohort. The program is `cohort-eql`, and your database, settings and
   triggers move from the EQLegendsBuddy folders to cohort-eql ones the first time it starts.
 - File > Merge Logs: play on two computers? Merge the other one's log into this one - one log, in
