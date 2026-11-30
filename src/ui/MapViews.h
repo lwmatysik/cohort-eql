@@ -36,6 +36,9 @@ struct MapContent {
     std::array<bool, 4> layers{true, true, true, true};
     bool labels = true;
     float zMin = -1e9f, zMax = 1e9f;  // height slice; lines entirely outside are hidden
+    // Breadcrumbs: your /loc trail in this zone, oldest first (map x, y, z and when). Drawn as a
+    // trail, and the 3D floor takes them as places there's floor. Empty when that's switched off.
+    std::vector<std::array<float, 4>> crumbs;
 };
 
 // Height bands for maps with floors stacked on each other (Lower Guk has three): clusters of

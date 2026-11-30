@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -23,12 +24,15 @@
 #endif
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
 
 #include "core/Kits.h"
 #include "core/Knowledge.h"
 #include "core/Respawn.h"
+#include "core/Replay.h"
+#include "core/SpellChoice.h"
 #include "ui/Gear.h"
 #include "ui/Util.h"
 
@@ -39,6 +43,7 @@ constexpr size_t kRecentCap = 200;
 constexpr qint64 kLootRepeatMs = 10 * 60 * 1000;  // the same item again this soon: no second fanfare
 
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
+constexpr qint64 kFadeLag = 6500;  // ms: how long after a buff ends its fade line shows, typically
 
 // "3 days", "8 hours", "22 minutes", "6:40" - how a respawn reads in a sentence.
 QString roughDuration(int64_t s) {
@@ -178,7 +183,18 @@ std::vector<Trigger> AlertCenter::defaults() {
 
 QString AlertCenter::triggersPath() { return QFileInfo(settings().fileName()).absoluteDir().filePath("triggers.json"); }
 
-AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent) : QObject(parent), engine_(engine), gear_(gear) {
+AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
+    : QObject(parent), engine_(engine), gear_(gear), timers_([](const std::string& spell) {
+          SpellTimers::Facts f;
+          if (const auto sp = knowledge().spell(spell)) {
+              if (const auto d = parseDuration(sp->duration); d && *d >= 6) f.secs = *d;
+              f.castSecs = sp->castTime;
+              f.name = sp->name;
+              f.other = sp->msgOther;
+              f.fades = sp->msgFades;
+          }
+          return f;
+      }) {
     QSettings& cfg = settings();
     builtins_.upgrade = cfg.value("Alerts/LootUpgrade", true).toBool();
     builtins_.huntFound = cfg.value("Alerts/HuntFound", true).toBool();
@@ -189,6 +205,7 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent) : QObject(
     quiet_ = std::getenv("EQB_SCREENSHOT") != nullptr || std::getenv("EQB_QUIET") != nullptr;  // test runs make no noise
     setSoundPackId(cfg.value("Alerts/SoundPack", "day").toString());
     load();
+    loadReuse();
     auto* tick = new QTimer(this);
     connect(tick, &QTimer::timeout, this, &AlertCenter::tickCountdowns);
     tick->start(250);
@@ -303,9 +320,39 @@ void AlertCenter::poll(const Snapshot& s) {
     }
     seq_ = engine_.feedSince(seq_, fresh, 4000);
     zone_ = s.session.zone;
+    level_ = s.session.level;
+    logPath_ = s.status.path;
+    if (const QString who = U(s.status.character); who != character_) {  // whose spells these are
+        character_ = who;
+        known_.clear();
+        for (const QString& n : settings().value("KnownSpells/" + who).toStringList()) known_.insert(S(n));
+        durationSamples_.clear();
+        for (const QVariant& v : settings().value("BuffDurations3/" + who).toList()) durationSamples_.push_back(v.toDouble());
+        // (The "3" keys: buff lengths without the fade's lag or zoning time; earlier ones ran long,
+        // so they're learned again, from the log's last week.)
+        samplesUpTo_ = settings().value("BuffDurationsUpTo3/" + who, 0).toLongLong();
+        buffRuns_.clear();
+        settings().beginGroup("BuffTicks3/" + who);
+        for (const QString& spell : settings().childKeys())
+            for (const QString& part : settings().value(spell).toString().split(',', Qt::SkipEmptyParts))
+                if (const QStringList tn = part.split(':'); tn.size() == 2) buffRuns_[S(spell)][tn[0].toInt()] = tn[1].toInt();
+        settings().endGroup();
+        buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
+        rebuildPending_ = true;  // what's running now, from the log's recent past - once your trio's known
+        pendingPolls_ = 0;
+    }
+    if (rebuildPending_) {
+        // The class guess for shared landing lines needs your trio, which the gear model works
+        // out when it first sees the character; wait for it a little (it may never come).
+        if (gear_.trio().empty() && ++pendingPolls_ < 40) return;
+        rebuildPending_ = false;
+        rebuildFromLog();
+        return;
+    }
     if (fresh.empty() || s.status.catchingUp) return;  // history being imported isn't news
     // Nor is the last stretch of an import (the engine counts as live a little before the end).
     const int64_t stale = QDateTime::currentSecsSinceEpoch() - 30;
+    bool loggedBackIn = false;
     for (const FeedItem& f : fresh) {
         if (f.ts < stale) continue;
         const QString line = U(f.text);
@@ -328,61 +375,140 @@ void AlertCenter::poll(const Snapshot& s) {
             c.lastFired = now;
             fire(t, caps, line);
         }
-        // A spell timer ends with its fade message too ("The darkness fades.").
-        if (!countdowns_.empty()) {
-            const auto before = countdowns_.size();
-            countdowns_.erase(std::remove_if(countdowns_.begin(), countdowns_.end(),
-                                             [&](const Countdown& c) {
-                                                 return !c.spell.isEmpty() && !spellInfo(c.spell).fades.isEmpty() &&
-                                                        spellInfo(c.spell).fades.compare(line, Qt::CaseInsensitive) == 0;
-                                             }),
-                              countdowns_.end());
-            if (countdowns_.size() != before) emit countdownsChanged();
-        }
-        if (f.kind == Kind::Death && !buffs_.empty()) {  // dying takes everything off you
-            buffs_.clear();
-            emit buffsChanged();
-        }
-        if (!buffs_.empty()) {  // a buff's own fade message ("Your speed returns to normal.")
-            for (size_t i = 0; i < buffs_.size(); ++i) {
-                const Buff& b = buffs_[i];
-                const bool ends = b.candidates.isEmpty()
-                                      ? !spellInfo(b.spell).fades.isEmpty() && spellInfo(b.spell).fades.compare(line, Qt::CaseInsensitive) == 0
-                                      : std::any_of(b.fades.begin(), b.fades.end(),
-                                                    [&](const QString& fd) { return fd.compare(line, Qt::CaseInsensitive) == 0; });
-                if (ends) {
-                    dropBuff(b.spell);
-                    break;
-                }
-            }
-        }
-        if (f.kind == Kind::SpellEmote && f.value == 1 && f.subject.empty() && builtins_.spellTimers) {
-            onLandedShared(line);
-            continue;
-        }
-        if (f.subject.empty()) continue;
-        if (f.kind == Kind::SpellEmote) {
-            if (builtins_.spellTimers) onLanded(U(f.subject));
-            continue;
-        }
-        if (f.kind == Kind::System && f.value > 0) {  // "You can use the ability X again in ..."
-            if (!builtins_.spellTimers) continue;
-            Countdown c;
-            c.label = tr("%1 ready").arg(U(f.subject));
-            c.spell = U(f.subject);
-            c.start = f.ts * 1000LL;
-            c.end = (f.ts + f.value) * 1000LL;
-            c.ring = true;
-            startCountdown(std::move(c));
-            continue;
-        }
+        applyState(f, line);
+        if (f.kind == Kind::Login && f.value > 60) loggedBackIn = true;
         if (f.kind == Kind::Loot) onLoot(f.subject);
-        else if (builtins_.spellTimers && (f.kind == Kind::CastBegin || f.kind == Kind::CastFizzle || f.kind == Kind::CastInterrupt ||
-                                           f.kind == Kind::Resist || f.kind == Kind::BuffFade))
-            onSpell(f.kind, U(f.subject), line);
         else if (f.kind == Kind::Kill) onKill(f.subject, f.ts);
         else if (f.kind == Kind::Zone) onZone(f.subject);
     }
+    // Back from a logout with the app open: it counted your buffs down meanwhile, but the game
+    // doesn't. Work them out again from the log.
+    if (loggedBackIn) rebuildFromLog();
+    syncTimers();
+}
+
+// What a line changes - your buffs, spell and ability timers, what's learned - without the
+// noise (that's poll's). The replay feeds the log's recent past through here too, on its clock.
+void AlertCenter::applyState(const FeedItem& f, const QString& line) {
+    if (f.kind == Kind::Login && f.value > 60) {
+        // Logged out for a while: buff timers don't run then, so theirs move on by that much.
+        const qint64 away = f.value * 1000LL;
+        for (Buff& b : buffs_) {
+            b.start += away;
+            if (b.end > 0) b.end += away;
+        }
+        timers_.zoned();  // and the mobs you'd cursed are gone
+        emit buffsChanged();
+    }
+    // Zoning: buff timers stop from the loading screen until you're in (Health's 81 minutes ran
+    // 84 over thirty zone changes).
+    if (f.kind == Kind::System && f.value == -1) loadingAt_ = f.ts * 1000LL;
+    if (f.kind == Kind::Zone && loadingAt_ > 0) {
+        const qint64 away = f.ts * 1000LL - loadingAt_;
+        loadingAt_ = 0;
+        if (away > 0 && away < 10 * 60000) {
+            for (Buff& b : buffs_) {
+                b.start += away;
+                if (b.end > 0) b.end += away;
+            }
+            emit buffsChanged();
+        }
+    }
+    timers_.line(f.text);  // a spell timer ends with its fade message too ("The darkness fades.")
+    if (f.kind == Kind::Death && !buffs_.empty()) {  // dying takes everything off you
+        buffs_.clear();
+        emit buffsChanged();
+    }
+    if (!buffs_.empty()) {  // a buff's own fade message ("Your speed returns to normal.")
+        for (size_t i = 0; i < buffs_.size(); ++i) {
+            const Buff& b = buffs_[i];
+            const bool ownFade = !spellInfo(b.spell).fades.isEmpty() &&
+                                 spellInfo(b.spell).fades.compare(line, Qt::CaseInsensitive) == 0;
+            const bool familyFade = std::any_of(b.fades.begin(), b.fades.end(),
+                                                [&](const QString& fd) { return fd.compare(line, Qt::CaseInsensitive) == 0; });
+            const bool ends = b.candidates.isEmpty() ? ownFade || familyFade : familyFade;
+            if (ends) {
+                dropBuff(b.spell, ownFade);  // its own fade: it ran its course (or was clicked off)
+                break;
+            }
+        }
+    }
+    if (!builtins_.spellTimers) return;
+    switch (f.kind) {
+        case Kind::SpellEmote:
+            if (f.value != 1) timers_.landedOn(f.target, f.subject, f.text, lineMs(f));
+            else if (f.subject.empty()) onLandedShared(line);
+            else onLanded(U(f.subject));
+            break;
+        case Kind::Kill: timers_.died(f.subject); break;  // dead: the spells on them went too
+        case Kind::Zone: timers_.zoned(); break;          // left the zone: and its mobs
+        case Kind::Damage:  // your damage: an ability's use starts its reuse timer
+            if (!f.subject.empty()) timers_.hit(f.subject, lineMs(f), f.target, f.value == 1);
+            break;
+        case Kind::System:
+            if (f.subject.empty()) break;
+            if (f.value == 0) know(f.subject);  // "You have finished memorizing X."
+            else timers_.cooldownMessage(f.subject, f.value, f.ts * 1000LL);  // "...again in ..."
+            break;
+        case Kind::CastBegin:
+        case Kind::CastFizzle:
+        case Kind::CastInterrupt:
+        case Kind::Resist:
+        case Kind::BuffFade:
+            if (!f.subject.empty()) onSpell(f.kind, U(f.subject), line, lineMs(f));
+            break;
+        default: break;
+    }
+}
+
+// Your buffs and timers as they stand, from the log's last week played through applyState on
+// its own clock: what landed and hasn't faded or run out (with logouts not counting), your
+// abilities' cooldowns, and what's learned along the way (your buff extension, reuse times).
+// Dying clears your buffs on the way, so only what's on you since then is left.
+void AlertCenter::rebuildFromLog() {
+    if (logPath_.empty() || character_.isEmpty() || !builtins_.spellTimers) return;
+    ReplayOptions opt;
+    opt.character = S(character_);
+    opt.spellMessages = engine_.spellMessages();
+    opt.since = QDateTime::currentSecsSinceEpoch() - 7 * 86400;
+    QElapsedTimer took;
+    took.start();
+    const std::vector<FeedItem> past = replayLog(logPath_, opt);
+    buffs_.clear();
+    timers_.clear();
+    recentCasts_.clear();
+    for (const FeedItem& f : past) {
+        replayNow_ = f.ts * 1000LL;
+        timers_.tick(replayNow_);  // casts go off as they did
+        applyState(f, U(f.text));
+    }
+    replayNow_ = 0;
+    recentCasts_.clear();
+    const qint64 now = nowMs();  // what's run out since, quietly (it's old news)
+    buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return b.end > 0 && now > b.end; }),
+                 buffs_.end());
+    timers_.tick(now);
+    syncTimers();
+    for (Countdown& c : countdowns_)
+        if (c.timerId && c.end <= now) c.done = c.warned = true;
+    emit buffsChanged();
+    if (std::getenv("EQB_VERBOSE"))
+        std::fprintf(stderr, "alerts: replayed %zu lines of the last week in %lld ms: %zu buffs, %zu timers\n", past.size(),
+                     static_cast<long long>(took.elapsed()), buffs_.size(), timers_.timers().size());
+    if (std::getenv("EQB_VERBOSE"))
+        for (const auto& [spell, counts] : timers_.tickRuns())
+            if (const auto n = timers_.learnedTicks(spell))
+                std::fprintf(stderr, "  %s lasts %lld ticks (%lld s; the book: %lld s)\n", spell.c_str(), static_cast<long long>(*n),
+                             static_cast<long long>(*n * 6), static_cast<long long>(spellInfo(U(spell)).secs));
+    if (std::getenv("EQB_VERBOSE"))
+        for (const auto& [spell, runs] : buffRuns_)
+            if (const auto n = likelyTicks(runs))
+                std::fprintf(stderr, "  buff %s lasts %.1f min (the book: %.1f)\n", spell.c_str(), *n / 10.0,
+                             spellInfo(U(spell)).secs / 60.0);
+    if (std::getenv("EQB_VERBOSE"))
+        for (const Buff& b : buffs_)
+            std::fprintf(stderr, "  %s%s: %s\n", qPrintable(b.spell), b.mine ? " (yours)" : "",
+                         b.end > 0 ? qPrintable(QString("%1 min left").arg((b.end - now) / 60000.0, 0, 'f', 1)) : "until it fades");
 }
 
 void AlertCenter::fireForTest(const Trigger& t, const QString& line) {
@@ -417,8 +543,10 @@ void AlertCenter::fire(const Trigger& t, const QStringList& caps, const QString&
 }
 
 void AlertCenter::startCountdown(Countdown c) {
-    // The same countdown again restarts it rather than stacking a second one.
-    auto same = std::find_if(countdowns_.begin(), countdowns_.end(), [&](const Countdown& x) { return x.label == c.label; });
+    // The same countdown again restarts it rather than stacking a second one. (Your triggers' and
+    // respawns'; spell and ability timers come from SpellTimers, through syncTimers.)
+    auto same = std::find_if(countdowns_.begin(), countdowns_.end(),
+                             [&](const Countdown& x) { return x.label == c.label && x.target == c.target; });
     if (same != countdowns_.end()) *same = std::move(c);
     else countdowns_.push_back(std::move(c));
     std::sort(countdowns_.begin(), countdowns_.end(), [](const Countdown& a, const Countdown& b) { return a.end < b.end; });
@@ -441,71 +569,218 @@ const AlertCenter::SpellInfo& AlertCenter::spellInfo(const QString& spell) {
 
 // Your spells with a duration: the countdown starts when the cast finishes (unless it fizzled or
 // was interrupted first), goes away early if it's resisted, and ends when it wears off.
-void AlertCenter::onSpell(Kind kind, const QString& spell, const QString& line) {
+void AlertCenter::onSpell(Kind kind, const QString& spell, const QString& line, qint64 at) {
     (void)line;
+    const std::string sp = S(spell);
     switch (kind) {
         case Kind::CastBegin:
-            recentCasts_.emplace_back(spell, nowMs());
+            know(sp);
+            recentCasts_.emplace_back(spell, at);
             while (recentCasts_.size() > 8) recentCasts_.pop_front();
-            if (spellInfo(spell).secs > 0) {
-                casting_ = spell;
-                castLands_ = nowMs() + static_cast<qint64>(spellInfo(spell).castSecs * 1000);
-            } else {
-                casting_.clear();
-            }
+            timers_.castBegin(sp, at);
             break;
         case Kind::CastFizzle:
-        case Kind::CastInterrupt:
-            if (spell == casting_) casting_.clear();
+        case Kind::CastInterrupt: timers_.castFailed(sp); break;
+        case Kind::Resist: timers_.resisted(sp, at); break;  // landed a moment ago, then resisted
+        case Kind::BuffFade:
+            dropBuff(spell, true);
+            timers_.fadedFromYou(sp);
             break;
-        case Kind::Resist: {
-            if (spell == casting_) casting_.clear();
-            const qint64 now = nowMs();  // landed a moment ago, then the resist line: take it back
-            const auto before = countdowns_.size();
-            countdowns_.erase(std::remove_if(countdowns_.begin(), countdowns_.end(),
-                                             [&](const Countdown& c) { return c.spell == spell && now - c.start < 3000; }),
-                              countdowns_.end());
-            if (countdowns_.size() != before) emit countdownsChanged();
-            break;
-        }
-        case Kind::BuffFade: {
-            dropBuff(spell);
-            const auto before = countdowns_.size();
-            countdowns_.erase(std::remove_if(countdowns_.begin(), countdowns_.end(), [&](const Countdown& c) { return c.spell == spell; }),
-                              countdowns_.end());
-            if (countdowns_.size() != before) emit countdownsChanged();
-            break;
-        }
         default: break;
     }
+    syncTimers();
 }
 
 void AlertCenter::onLanded(const QString& spell) {
     const SpellInfo& info = spellInfo(spell);
     if (info.secs <= 0 && !info.permanent) return;  // instant: nothing stays on you
-    const qint64 now = nowMs();
-    Buff b{spell, now, info.secs > 0 ? now + info.secs * 1000 : 0, info.bad, {}, {}};
+    // Your own lifetap DoT ticking says its "on you" line to you: not a curse on you.
+    if (info.bad && (timers_.hitRecently(S(spell), clockMs()) || timers_.spellHitWithin(clockMs(), 1500))) return;
+    const qint64 now = clockMs();
+    const bool mine = !info.bad && isMine(spell);
+    Buff b{spell, now, info.secs > 0 ? now + buffDurationMs(spell, mine) : 0, info.bad, {}, {}};
+    b.mine = mine;
     auto same = std::find_if(buffs_.begin(), buffs_.end(), [&](const Buff& x) { return x.spell == spell; });
     if (same != buffs_.end()) *same = b;  // landed again: refreshed
     else buffs_.push_back(b);
     // Your own self-buff: the buff tile shows it, so the cast-based spell timer steps aside.
-    if (casting_ == spell) casting_.clear();
-    const auto before = countdowns_.size();
-    countdowns_.erase(std::remove_if(countdowns_.begin(), countdowns_.end(),
-                                     [&](const Countdown& c) { return c.spell == spell && !c.ring && now - c.start < 5000; }),
-                      countdowns_.end());
-    if (countdowns_.size() != before) emit countdownsChanged();
+    timers_.landedOnYou(S(spell), now);
+    syncTimers();
     emit buffsChanged();
 }
 
+void AlertCenter::castForTest(const QString& spell) {
+    const qint64 now = nowMs();
+    timers_.castBegin(S(spell), now - static_cast<qint64>(spellInfo(spell).castSecs * 1000));
+    timers_.tick(now);
+    syncTimers();
+}
+
+void AlertCenter::landOnForTest(const QString& target, const QString& spell, const QString& line) {
+    timers_.landedOn(S(target), S(spell), S(line), nowMs());
+    syncTimers();
+}
+
+void AlertCenter::killForTest(const QString& mob) {
+    timers_.died(S(mob));
+    syncTimers();
+}
+
 void AlertCenter::cooldownForTest(const QString& ability, int secs) {
-    Countdown c;
-    c.label = tr("%1 ready").arg(ability);
-    c.spell = ability;
-    c.start = nowMs();
-    c.end = c.start + secs * 1000LL;
-    c.ring = true;
-    startCountdown(std::move(c));
+    timers_.cooldownMessage(S(ability), secs, nowMs());
+    syncTimers();
+}
+
+// The spell timers, as countdowns the overlay and Timers tab show (keeping the ones already shown
+// as they were: announced, warned). Learned reuse times go into the settings as they change.
+void AlertCenter::syncTimers() {
+    if (timers_.changes() == timersSeen_) return;
+    timersSeen_ = timers_.changes();
+    std::vector<Countdown> next;
+    QHash<quint64, const Countdown*> shown;
+    for (const Countdown& c : countdowns_) {
+        if (c.timerId == 0) next.push_back(c);
+        else shown.insert(c.timerId, &c);
+    }
+    for (const auto& t : timers_.timers()) {
+        Countdown c;
+        c.timerId = t.id;
+        c.spell = U(t.spell);
+        c.target = U(t.target);
+        c.label = t.ability ? tr("%1 ready").arg(c.spell) : c.spell;
+        c.start = t.start;
+        c.end = t.end;
+        c.ring = t.ability;  // an ability coming back is worth a ding; a spell running out isn't
+        if (const Countdown* old = shown.value(t.id); old && old->end == c.end) {
+            c.done = old->done;
+            c.warned = old->warned;
+        }
+        next.push_back(std::move(c));
+    }
+    std::sort(next.begin(), next.end(), [](const Countdown& a, const Countdown& b) { return a.end < b.end; });
+    countdowns_ = std::move(next);
+    emit countdownsChanged();
+    // Reuse times, learned or yours, and your DoTs' tick runs, for next time.
+    QSettings& cfg = settings();
+    qint64 runs = 0;
+    for (const auto& [spell, counts] : timers_.tickRuns())
+        for (const auto& [ticks, n] : counts) runs += n;
+    if (runs != runsSaved_) {
+        runsSaved_ = runs;
+        for (const auto& [spell, counts] : timers_.tickRuns()) {
+            QStringList parts;
+            for (const auto& [ticks, n] : counts) parts << QString("%1:%2").arg(ticks).arg(n);
+            cfg.setValue("DotTicks/" + U(spell), parts.join(','));
+        }
+    }
+    for (const std::string& a : timers_.abilities()) {
+        const QPair<qint64, qint64> now{timers_.learnedReuse(a).value_or(0), timers_.reuseOverride(a).value_or(0)};
+        const QString name = U(a);
+        if (savedReuse_.value(name) == now) continue;
+        savedReuse_.insert(name, now);
+        cfg.setValue("AbilityReuse/" + name + "/learned", now.first);
+        cfg.setValue("AbilityReuse/" + name + "/yours", now.second);
+    }
+}
+
+// A spell you've cast or memorized (by the knowledge's name too, which may leave out the rank).
+void AlertCenter::know(const std::string& spell) {
+    if (spell.empty() || character_.isEmpty()) return;
+    bool added = known_.insert(spell).second;
+    if (const auto sp = knowledge().spell(spell); sp && !sp->name.empty()) added = known_.insert(sp->name).second || added;
+    if (!added) return;
+    QStringList all;
+    for (const std::string& s : known_) all << U(s);
+    settings().setValue("KnownSpells/" + character_, all);
+}
+
+qint64 AlertCenter::clockMs() const { return replayNow_ ? replayNow_ : nowMs(); }
+
+// When the game wrote a line: its stamp has whole seconds, so the middle of that second - never
+// later than now (reading it takes the app a moment; counting from then would run late).
+qint64 AlertCenter::lineMs(const FeedItem& f) const { return std::min<qint64>(f.ts * 1000LL + 500, clockMs()); }
+
+bool AlertCenter::isMine(const QString& spell) const {
+    const std::string s = S(spell);
+    if (known_.count(s) || gear_.spellbook().count(s)) return true;
+    if (const auto sp = knowledge().spell(s)) return known_.count(sp->name) || gear_.spellbook().count(sp->name);
+    return false;
+}
+
+// One of your buffs wore off: how long it lasted against the wiki's time is a sample of your
+// duration extension (focus effects, AAs).
+// How long a buff of yours lasts: what this spell has lasted before, if it's been seen enough;
+// else the book's time stretched like your others; someone else's, the book's.
+int64_t AlertCenter::buffDurationMs(const QString& spell, bool mine) {
+    const int64_t book = spellInfo(spell).secs * 1000;
+    if (!mine) return book;
+    if (auto it = buffRuns_.find(S(spell)); it != buffRuns_.end()) {
+        // Only runs that could be the whole thing: not under the book's time (cut short: clicked
+        // off, a death), not over three times it (no focus stretches that far; a refresh nobody
+        // saw, a fade that never came - Stamina's 827 minutes).
+        const int lo = static_cast<int>(book / 6000), hi = static_cast<int>(book * 3 / 6000);
+        std::map<int, int> whole;
+        for (const auto& [ticks, n] : it->second)
+            if (ticks >= lo && ticks <= hi) whole[ticks] += n;
+        if (const auto n = likelyTicks(whole)) return *n * 6000LL;
+        // None repeated yet: the longest (with zoning and the fade's lag taken out, a whole run
+        // doesn't come out long).
+        if (!whole.empty()) return whole.rbegin()->first * 6000LL;
+    }
+    return static_cast<int64_t>(book * buffFactor_);
+}
+
+void AlertCenter::sampleDuration(const Buff& b, qint64 now) {
+    const SpellInfo& info = spellInfo(b.spell);
+    if (info.secs < 60 || character_.isEmpty()) return;  // short ones say too little
+    if (now <= samplesUpTo_) return;  // already counted (the replay goes over the same week each start)
+    samplesUpTo_ = now;
+    settings().setValue("BuffDurationsUpTo3/" + character_, samplesUpTo_);
+    // This spell's own length, in ticks.
+    auto& runs = buffRuns_[S(b.spell)];
+    // In ticks: the fade line comes 4-9 s after a buff ends (Endure Magic's 40:30 faded at 40:34
+    // to 40:39), so take that off and round.
+    ++runs[static_cast<int>(std::max<qint64>(0, now - b.start - kFadeLag + 3000) / 6000)];
+    QStringList parts;
+    for (const auto& [ticks, n] : runs) parts << QString("%1:%2").arg(ticks).arg(n);
+    settings().setValue("BuffTicks3/" + character_ + "/" + b.spell, parts.join(','));
+    durationSamples_.push_back(static_cast<double>(now - b.start) / (info.secs * 1000.0));
+    if (durationSamples_.size() > 20) durationSamples_.erase(durationSamples_.begin());
+    buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
+    QVariantList all;
+    for (double r : durationSamples_) all << r;
+    settings().setValue("BuffDurations3/" + character_, all);
+}
+
+void AlertCenter::loadReuse() {
+    QSettings& cfg = settings();
+    cfg.beginGroup("AbilityReuse");
+    const QStringList names = cfg.childGroups();
+    cfg.endGroup();
+    for (const QString& name : names) {
+        const qint64 learned = cfg.value("AbilityReuse/" + name + "/learned", 0).toLongLong();
+        const qint64 yours = cfg.value("AbilityReuse/" + name + "/yours", 0).toLongLong();
+        if (learned > 0) timers_.setLearnedReuse(S(name), learned);
+        if (yours > 0) timers_.setReuseOverride(S(name), yours);
+        savedReuse_.insert(name, {learned, yours});
+    }
+    cfg.beginGroup("DotTicks");
+    for (const QString& spell : cfg.childKeys()) {
+        std::map<int, int> counts;
+        for (const QString& part : cfg.value(spell).toString().split(',', Qt::SkipEmptyParts)) {
+            const QStringList tn = part.split(':');
+            if (tn.size() == 2) counts[tn[0].toInt()] = tn[1].toInt();
+            runsSaved_ += tn.size() == 2 ? tn[1].toInt() : 0;
+        }
+        timers_.setTickRuns(S(spell), std::move(counts));
+    }
+    cfg.endGroup();
+    timersSeen_ = timers_.changes();
+}
+
+void AlertCenter::setReuseOverride(const QString& ability, std::optional<int64_t> secs) {
+    timers_.setReuseOverride(S(ability), secs);
+    syncTimers();
 }
 
 void AlertCenter::onLandedShared(const QString& line) {
@@ -519,12 +794,40 @@ void AlertCenter::onLandedShared(const QString& line) {
     const QStringList& cands = *it;
     if (cands.isEmpty()) return;
     // You just cast one of them: it's that one (ranks aside: "Strengthen III" is Strengthen).
-    const qint64 now = nowMs();
+    const qint64 now = clockMs();
     for (auto c = recentCasts_.rbegin(); c != recentCasts_.rend(); ++c) {
         if (now - c->second > 15000) break;
         const auto sp = knowledge().spell(S(c->first));
         if (sp && cands.contains(U(sp->name))) {
             onLanded(c->first);
+            return;
+        }
+    }
+    // No cast to go by (Quick Buff casts your whole set without a word): the likeliest of them is
+    // one your classes cast at your level - one you've cast or memorized first, then the highest.
+    {
+        std::vector<SpellCandidate> choices;
+        for (const QString& c : cands) {
+            const auto sp = knowledge().spell(S(c));
+            choices.push_back({S(c), sp ? sp->classes : std::string()});
+        }
+        std::vector<std::string> classNames;
+        for (const std::string& code : gear_.trio()) classNames.push_back(kits::className(code));
+        // Cast or memorized first, then owned (the spellbook file).
+        if (const int i = likeliestSpell(choices, classNames, level_, known_, gear_.spellbook()); i >= 0) {
+            const QString spell = cands[i];
+            onLanded(spell);
+            auto guess = std::find_if(buffs_.begin(), buffs_.end(), [&](const Buff& x) { return x.spell == spell; });
+            if (guess != buffs_.end() && !guess->mine && !guess->bad) {  // your classes' spell: yours
+                guess->mine = true;
+                if (spellInfo(spell).secs > 0) guess->end = guess->start + buffDurationMs(spell, true);
+            }
+            if (guess != buffs_.end() && cands.size() > 1) {
+                guess->sharedBy = static_cast<int>(cands.size());
+                for (const QString& c : cands)  // a wrong guess still ends with its real fade
+                    if (const QString& fd = spellInfo(c).fades; !fd.isEmpty() && !guess->fades.contains(fd)) guess->fades << fd;
+                emit buffsChanged();
+            }
             return;
         }
     }
@@ -549,7 +852,10 @@ void AlertCenter::onLandedShared(const QString& line) {
     emit buffsChanged();
 }
 
-void AlertCenter::dropBuff(const QString& spell) {
+void AlertCenter::dropBuff(const QString& spell, bool faded) {
+    if (faded)
+        for (const Buff& b : buffs_)
+            if (b.spell == spell && b.mine && b.candidates.isEmpty()) sampleDuration(b, clockMs());
     const auto before = buffs_.size();
     buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return b.spell == spell; }), buffs_.end());
     if (buffs_.size() != before) emit buffsChanged();
@@ -637,11 +943,8 @@ void AlertCenter::setBuiltins(const Builtins& b) {
     cfg.setValue("Alerts/NamedDown", b.namedDown);
     cfg.setValue("Alerts/SpellTimers", b.spellTimers);
     if (!b.spellTimers) {
-        casting_.clear();
-        const auto before = countdowns_.size();
-        countdowns_.erase(std::remove_if(countdowns_.begin(), countdowns_.end(), [](const Countdown& c) { return !c.spell.isEmpty(); }),
-                          countdowns_.end());
-        if (countdowns_.size() != before) emit countdownsChanged();
+        timers_.clear();
+        syncTimers();
         if (!buffs_.empty()) {
             buffs_.clear();
             emit buffsChanged();
@@ -686,6 +989,11 @@ void AlertCenter::onZone(const std::string& zone) {
 
 void AlertCenter::cancelCountdown(int index) {
     if (index < 0 || index >= static_cast<int>(countdowns_.size())) return;
+    if (const uint64_t id = countdowns_[static_cast<size_t>(index)].timerId) {  // a spell timer: it owns it
+        timers_.cancel(id);
+        syncTimers();
+        return;
+    }
     countdowns_.erase(countdowns_.begin() + index);
     emit countdownsChanged();
 }
@@ -698,16 +1006,7 @@ void AlertCenter::tickCountdowns() {
                      buffs_.end());
         if (buffs_.size() != before) emit buffsChanged();
     }
-    if (!casting_.isEmpty() && now >= castLands_) {  // the cast went off
-        const SpellInfo& info = spellInfo(casting_);
-        Countdown c;
-        c.label = casting_;
-        c.spell = casting_;
-        c.start = castLands_;
-        c.end = castLands_ + info.secs * 1000;
-        casting_.clear();
-        startCountdown(std::move(c));
-    }
+    if (timers_.tick(now)) syncTimers();  // a cast went off; long-done ones dropped
     if (countdowns_.empty()) return;
     bool changed = false;
     for (auto& c : countdowns_) {

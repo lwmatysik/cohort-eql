@@ -25,9 +25,19 @@ struct FeedItem {
     // What the line is about: Loot, the item you ended up with (what a combine created, else what
     // you looted); Kill, who died; Zone, where you went; your own casts, fizzles, interruptions,
     // resisted spells and fades: the spell. Empty otherwise.
+    // SpellEmote: the spell, when only one says that message (else empty). Damage: your own, the
+    // skill or spell ("Harm Touch X"; empty for anyone else's).
     std::string subject;
-    int64_t value = 0;  // System "cooldown": the ability's seconds; SpellEmote: 1 if it landed on you
+    // System "cooldown": the ability's seconds (subject: the ability); System "memorized": 0 (subject:
+    // the spell). SpellEmote: 1 if it landed on you. Damage: 1 for a spell's or ability's (not melee).
+    // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). Login: seconds since the line before it (how
+    // long you were logged out; buff timers don't run then).
+    int64_t value = 0;
+    std::string target;  // SpellEmote on someone else: who ("a Knight of Innoruuk"); your Damage: whom
 };
+
+// A parsed line as the feed carries it (everything but `seq`).
+void fillFeedItem(const Event& ev, FeedItem& f);
 
 struct EngineStatus {
     std::string path, character, server;
@@ -79,6 +89,8 @@ public:
     uint64_t version() const { return version_.load(); }
     // Feed lines with seq > afterSeq (at most `max`, newest kept). Returns the newest seq.
     uint64_t feedSince(uint64_t afterSeq, std::vector<FeedItem>& out, size_t max = 2000) const;
+    // What spells say landing and fading (for parsing the log again: the alerts' replay).
+    std::shared_ptr<const Parser::SpellMessages> spellMessages() const { return opt_.spellMessages; }
     std::vector<std::pair<std::string, uint32_t>> unknownTop(size_t n) const;
     // The last /consider of a mob (level, description), if you've considered it this run.
     std::optional<Tracker::Con> considerOf(const std::string& mob) const;
@@ -123,6 +135,7 @@ private:
     std::string headSig_;
     int64_t lastFollowCheck_ = 0;
     uint64_t lineStart_ = 0;  // file offset where the next line begins
+    int64_t lastLineTs_ = 0;  // the previous line's time (a login says how long since)
 
     std::vector<FeedItem> ring_;
     uint64_t feedSeq_ = 0;

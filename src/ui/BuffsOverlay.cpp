@@ -34,7 +34,7 @@ QStringList twoLines(const QString& name, const QFontMetrics& fm, int w) {
 
 QString left(qint64 ms) {
     const qint64 s = std::max<qint64>(0, (ms + 999) / 1000);
-    if (s >= 600) return QString("%1m").arg((s + 59) / 60);
+    if (s >= 600) return QString("%1m").arg(s / 60);  // whole minutes left, as the game shows them
     return QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
 }
 }  // namespace
@@ -55,10 +55,10 @@ BuffsOverlay::BuffsOverlay(AlertCenter& alerts)
 
 std::vector<BuffsOverlay::Tile> BuffsOverlay::tiles() const {
     std::vector<Tile> good, bad, cool;
-    for (const auto& b : alerts_.buffs()) (b.bad ? bad : good).push_back({b.spell, b.end, b.bad ? 1 : 0, b.candidates});
+    for (const auto& b : alerts_.buffs()) (b.bad ? bad : good).push_back({b.spell, b.end, b.bad ? 1 : 0, b.candidates, b.sharedBy});
     if (cooldowns_)
         for (const auto& c : alerts_.countdowns())
-            if (c.ring && !c.done) cool.push_back({c.spell, c.end, 2, {}});
+            if (c.ring && !c.done) cool.push_back({c.spell, c.end, 2, {}, 0, c.start});
     // Soonest to run out first; "until it fades" last.
     auto order = [](const Tile& a, const Tile& b) {
         if ((a.end == 0) != (b.end == 0)) return b.end == 0;
@@ -112,7 +112,20 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         clip.addRoundedRect(QRectF(r), 4, 4);
         p.save();
         p.setClipPath(clip);
-        p.drawPixmap(r, abilityIcon(t.candidates.isEmpty() ? t.name : t.candidates.front()));
+        const QPixmap icon = abilityIcon(t.candidates.isEmpty() ? t.name : t.candidates.front());
+        if (t.kind == 2) {
+            // A cooldown, not something on you: greyed, with the part still to go swept dark (as
+            // the game's hotbar shows one coming back).
+            p.drawImage(r, icon.toImage().convertToFormat(QImage::Format_Grayscale8));
+            const double total = std::max<double>(1, static_cast<double>(t.end - t.start));
+            const double togo = std::clamp(static_cast<double>(t.end - now) / total, 0.0, 1.0);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 150));
+            p.drawPie(QRectF(r).adjusted(-size_ * 0.3, -size_ * 0.3, size_ * 0.3, size_ * 0.3), 90 * 16,
+                      -static_cast<int>(togo * 360 * 16));
+        } else {
+            p.drawPixmap(r, icon);
+        }
         // Darken the edges so the text reads on any icon.
         QLinearGradient shade(r.topLeft(), r.bottomLeft());
         shade.setColorAt(0, QColor(0, 0, 0, names_ ? 150 : 0));
@@ -123,7 +136,7 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         p.restore();
         const QColor edge = t.kind == 1 ? kBad : t.kind == 2 ? kCool : kGood;
         const bool soon = t.end > 0 && t.end - now < 30000;  // the last half minute: brighter
-        p.setPen(QPen(soon ? edge.lighter(150) : edge, soon ? 2.2 : 1.4));
+        p.setPen(QPen(soon ? edge.lighter(150) : edge, soon ? 2.2 : 1.4, t.kind == 2 ? Qt::DashLine : Qt::SolidLine));
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(QRectF(r).adjusted(0.7, 0.7, -0.7, -0.7), 4, 4);
         if (names_) {
@@ -147,7 +160,12 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         p.setPen(t.kind == 2 ? QColor(210, 214, 222) : Qt::white);
         p.drawText(tr_, Qt::AlignHCenter | Qt::AlignBottom, tl);
         const QString kind = t.kind == 1 ? tr("detrimental") : t.kind == 2 ? tr("cooldown") : tr("beneficial");
-        QString tip = t.end > 0 ? tr("%1 (%2) - %3 left").arg(t.name, kind, left(t.end - now)) : tr("%1 (%2) - until it fades").arg(t.name, kind);
+        QString tip = t.kind == 2   ? tr("%1 - on cooldown, back in %2").arg(t.name, left(t.end - now))
+                      : t.end > 0 ? tr("%1 (%2) - %3 left").arg(t.name, kind, left(t.end - now))
+                                  : tr("%1 (%2) - until it fades").arg(t.name, kind);
+        if (t.sharedBy > 1)
+            tip += tr("\nProbably: %1 spells land with this message; this is the one your classes cast at your level.")
+                       .arg(t.sharedBy);
         if (t.candidates.size() > 1)
             tip = tr("One of %1 spells that land with the same message (%2): the log doesn't say which, so not how long it lasts. "
                      "It goes when one of their fade messages shows up.")

@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 
+#include <cstdio>
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
@@ -519,13 +520,27 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 alerts_->fireForTest(d[1], "You have been slain by a fire giant warrior!");
                 alertOverlay_->resize(340, 220);
                 alertOverlay_->grab().save(prefix + "-alerts-overlay.png");
+                {  // spell timers on mobs (tests/test_spelltimers.cpp checks the logic; this is the picture)
+                    alerts_->castForTest("Asystole");  // its landing message is shared: matched by text
+                    alerts_->landOnForTest("A Knight of Innoruuk", {}, "A Knight of Innoruuk clutches their chest.");
+                    alerts_->castForTest("Vampiric Curse VI");  // the landing names it without the rank
+                    alerts_->landOnForTest("A Knight of Innoruuk", "Vampiric Curse", "A Knight of Innoruuk pales.");
+                    alerts_->castForTest("Quickness");
+                    alerts_->landOnForTest("Garanab", "Quickness", "Garanab feels much faster.");
+                    alerts_->castForTest("Asystole");  // a second mob: a second countdown, not a restart
+                    alerts_->landOnForTest("A Shade of Hate", {}, "A Shade of Hate clutches their chest.");
+                    alerts_->castForTest("Asystole");  // the first mob again: refreshed, not doubled
+                    alerts_->landOnForTest("A Knight of Innoruuk", {}, "A Knight of Innoruuk clutches their chest.");
+                    alerts_->killForTest("a Knight of Innoruuk");  // its timers go; the Shade's and the pet's stay
+                    alertOverlay_->grab().save(prefix + "-alerts-overlay-targets.png");
+                }
                 for (const char* sp : {"Symbol of Ryltan", "Stamina", "Strength", "Resist Magic", "Guard of Vie",
                                        "Blessing of Faith", "Spirit of the Puma", "Heat Blood", "Dooming Darkness"})
                     alerts_->landForTest(sp);
                 alerts_->landLineForTest("You feel stronger.");  // shared by several spells: which isn't known
                 alerts_->landLineForTest("Your eyes tingle.");
                 alerts_->cooldownForTest("Harm Touch", 17 * 60 + 41);
-                buffsOverlay_->resize(460, 190);
+                buffsOverlay_->resize(460, 260);
                 buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
                 // The Help menu's documents.
                 int docNo = 0;

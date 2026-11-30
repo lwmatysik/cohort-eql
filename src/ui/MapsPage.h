@@ -111,6 +111,7 @@ private:
     std::unordered_map<std::string, int64_t> kills_;
     std::vector<Knowledge::NamedMob> zoneMobs_;  // the shown zone's, from the wiki
     SessionStats::Loc liveLoc_;
+    bool breadcrumbs_ = false;  // Display > Breadcrumbs: your /loc trail (off unless you turn it on)
     std::shared_ptr<const GameData::Map> map_;
     std::vector<std::pair<float, float>> bands_;
 };

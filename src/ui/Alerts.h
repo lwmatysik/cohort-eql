@@ -7,10 +7,13 @@
 #include <QStringList>
 
 #include <deque>
+#include <optional>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
 #include "core/Engine.h"
+#include "core/SpellTimers.h"
 
 class QSoundEffect;
 class QTextToSpeech;
@@ -96,9 +99,11 @@ public:
         qint64 start = 0, end = 0;  // ms since epoch
         bool done = false;          // ran out (announced); dropped a few seconds later
         QString spell;              // a spell timer: the spell (for its icon); ends quietly unless `ring`
+        QString target;             // a spell timer on a mob: who it landed on (it ends if they die)
         bool ring = false;          // an ability coming back: worth a ding
         qint64 warnAt = 0;          // play the alert sound at this time (0 = no warning)
         bool warned = false;
+        uint64_t timerId = 0;       // one of the spell timers (SpellTimers), mirrored here
     };
     // Spells on you right now - yours or anyone's - from their landing and fade messages; durations
     // from the item knowledge (the longest a spell can last: a lower-level caster's ends early, and
@@ -110,6 +115,10 @@ public:
         // Several spells say the same thing when they land ("You feel stronger."): which one isn't
         // known, so neither is how long it lasts. `spell` names the family; any of `fades` ends it.
         QStringList candidates, fades;
+        // A guess: `spell` is the likeliest of this many that land with the same message (one your
+        // classes cast at your level). Any of their fade messages (`fades`) ends it too.
+        int sharedBy = 0;
+        bool mine = false;          // one of your spells: lasts your extended time (buffFactor)
     };
     const std::vector<Buff>& buffs() const { return buffs_; }
 
@@ -142,7 +151,13 @@ public:
     // Screenshot runs: a spell landing on you, an ability going on cooldown.
     void landForTest(const QString& spell) { onLanded(spell); }
     void landLineForTest(const QString& line) { onLandedShared(line); }
+    void landOnForTest(const QString& target, const QString& spell, const QString& line);
+    void killForTest(const QString& mob);
+    void castForTest(const QString& spell);  // your cast of it just went off
     void cooldownForTest(const QString& ability, int secs);
+    // Your abilities' reuse times: learned from your uses, or set by you (seconds; nullopt clears).
+    const SpellTimers& spellTimers() const { return timers_; }
+    void setReuseOverride(const QString& ability, std::optional<int64_t> secs);
     // Fire a trigger as if `line` had matched it (the editor's Test button).
     void fireForTest(const Trigger& t, const QString& line);
 
@@ -165,7 +180,7 @@ private:
     void onLoot(const std::string& item);
     void onKill(const std::string& mob, int64_t ts);
     void onZone(const std::string& zone);
-    void onSpell(Kind kind, const QString& spell, const QString& line);
+    void onSpell(Kind kind, const QString& spell, const QString& line, qint64 at);
     void startCountdown(Countdown c);
     struct SpellInfo {
         int64_t secs = 0;  // 0: no duration (instant, permanent, unknown)
@@ -174,6 +189,8 @@ private:
         bool permanent = false;  // "Permanent": stays until it fades
         bool bad = false;        // detrimental
     };
+    void syncTimers();  // the spell timers into countdowns_, and reuse times into the settings
+    void loadReuse();
     const SpellInfo& spellInfo(const QString& spell);
     void tickCountdowns();
     void setSoundPackId(const QString& pack);  // just the id (unknown -> "day")
@@ -190,11 +207,42 @@ private:
     void onLanded(const QString& spell);
     void onLandedShared(const QString& line);  // a landing message several spells share
     std::deque<std::pair<QString, qint64>> recentCasts_;  // your casts, the last few seconds
-    void dropBuff(const QString& spell);
+    void dropBuff(const QString& spell, bool faded = false);  // faded: it wore off by itself
     Builtins builtins_;
     QHash<QString, SpellInfo> spells_;
-    QString casting_;      // your spell being cast now, with a duration worth counting
-    qint64 castLands_ = 0;  // when that cast finishes
+    SpellTimers timers_;          // your spells' and abilities' timers
+    // For telling apart spells that share a landing message: your level, and the spells you've cast
+    // or memorized (per character, kept in the settings).
+    int level_ = 0;
+    QString character_;
+    std::set<std::string> known_;
+    void know(const std::string& spell);
+    bool isMine(const QString& spell) const;  // cast, memorized or in your spellbook
+    // How much longer your buffs last than the wiki says, learned from their fades (per character).
+    std::vector<double> durationSamples_;
+    double buffFactor_ = 1.0;
+    // ...and per spell, as some are stretched far more (Alacrity's 10:24 is 26:30): how long each
+    // of your buffs lasted, in ticks -> how often. Kept per character.
+    std::map<std::string, std::map<int, int>> buffRuns_;
+    int64_t buffDurationMs(const QString& spell, bool mine);
+    void sampleDuration(const Buff& b, qint64 now);
+    qint64 samplesUpTo_ = 0;  // the last fade sampled (ms): the replay doesn't count one twice
+    // Rebuilding from the log: each line applied on its own time.
+    void applyState(const FeedItem& f, const QString& line);
+    void rebuildFromLog();
+    qint64 replayNow_ = 0;  // the replayed line's time (ms); 0 when live
+    qint64 loadingAt_ = 0;  // zoning: when the loading screen came up (buff timers stop until you're in)
+    bool rebuildPending_ = false;
+    int pendingPolls_ = 0;
+    qint64 clockMs() const;
+    qint64 lineMs(const FeedItem& f) const;
+    std::string logPath_;
+public:
+    double buffFactor() const { return buffFactor_; }
+private:
+    uint64_t timersSeen_ = 0;     // timers_.changes() when last mirrored
+    QHash<QString, QPair<qint64, qint64>> savedReuse_;  // ability -> (learned, yours) as saved
+    qint64 runsSaved_ = 0;  // DoT tick runs counted, as saved
     std::string zone_;  // where you are (for which zone's respawn time a kill means)
     int volume_ = 80;
     bool quiet_ = false;

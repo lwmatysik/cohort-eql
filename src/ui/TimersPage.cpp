@@ -1,5 +1,8 @@
 #include "ui/TimersPage.h"
 
+#include <QInputDialog>
+#include <QMessageBox>
+
 #include <QCheckBox>
 #include <QDateTime>
 #include <QHBoxLayout>
@@ -27,6 +30,24 @@ const QColor kUp(46, 158, 106);
 int64_t nowSecs() { return QDateTime::currentSecsSinceEpoch(); }
 }  // namespace
 
+namespace {
+// "13:00", "13:5", "780" (seconds) -> seconds.
+std::optional<int64_t> minutesSeconds(const QString& text) {
+    const QString t = text.trimmed();
+    bool ok = false;
+    if (!t.contains(':')) {
+        const qint64 s = t.toLongLong(&ok);
+        return ok && s > 0 ? std::optional<int64_t>(s) : std::nullopt;
+    }
+    const QStringList parts = t.split(':');
+    if (parts.size() != 2) return std::nullopt;
+    bool okM = false, okS = false;
+    const qint64 m = parts[0].trimmed().toLongLong(&okM), s = parts[1].trimmed().toLongLong(&okS);
+    if (!okM || !okS || m < 0 || s < 0 || s >= 60 || m * 60 + s <= 0) return std::nullopt;
+    return m * 60 + s;
+}
+}  // namespace
+
 TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* parent)
     : Page(parent), alerts_(alerts), gear_(gear), db_(db) {
     auto* cdCard = new Card(tr("Countdowns"), this);
@@ -38,7 +59,7 @@ TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* pare
         const auto& cd = cds[static_cast<size_t>(r)];
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         switch (c) {
-            case 0: return cd.label;
+            case 0: return cd.target.isEmpty() ? cd.label : tr("%1 on %2").arg(cd.label, cd.target);
             case 1: return cd.done ? tr("up!") : duration((cd.end - now + 999) / 1000);
             case 2: return QDateTime::fromMSecsSinceEpoch(cd.end).toString("HH:mm:ss");
         }
@@ -60,6 +81,65 @@ TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* pare
     connect(&alerts_, &AlertCenter::countdownsChanged, this, [this] {
         cdModel_->setRows(static_cast<int>(alerts_.countdowns().size()));
     });
+
+    // Abilities: how long each takes to come back. The game's "again in ..." message can overstate
+    // it, so the app learns it from your uses - or you say.
+    auto* reuseCard = new Card(tr("Ability reuse"), this);
+    reuseCard->setNote(tr("learned from when you use them; set your own if you know better"));
+    reuseModel_ = new FnModel({{tr("Ability")}, {tr("Learned"), true}, {tr("Yours"), true}, {tr("Counting")}});
+    reuseModel_->text = [this](int r, int c) -> QString {
+        const auto& names = alerts_.spellTimers().abilities();
+        if (r < 0 || r >= static_cast<int>(names.size())) return {};
+        const std::string& a = names[static_cast<size_t>(r)];
+        const auto learned = alerts_.spellTimers().learnedReuse(a), yours = alerts_.spellTimers().reuseOverride(a);
+        switch (c) {
+            case 0: return U(a);
+            case 1: return learned ? duration(*learned) : tr("not yet");
+            case 2: return yours ? duration(*yours) : QString();
+            case 3: return yours ? tr("yours") : learned ? tr("learned") : tr("the game's message");
+        }
+        return {};
+    };
+    reuseModel_->icon = [this](int r, int c) -> QPixmap {
+        const auto& names = alerts_.spellTimers().abilities();
+        if (c != 0 || r < 0 || r >= static_cast<int>(names.size())) return {};
+        return abilityIcon(U(names[static_cast<size_t>(r)]));
+    };
+    reuseTable_ = makeTable(reuseModel_, {240, 90, 90, 160}, reuseCard);
+    auto* setReuse = new QPushButton(tr("Set my reuse time..."), reuseCard);
+    connect(setReuse, &QPushButton::clicked, this, [this] {
+        const auto& names = alerts_.spellTimers().abilities();
+        const int r = reuseTable_->currentIndex().row();
+        if (r < 0 || r >= static_cast<int>(names.size())) return;
+        const std::string a = names[static_cast<size_t>(r)];
+        const auto now = alerts_.spellTimers().reuse(a);
+        bool ok = false;
+        const QString text = QInputDialog::getText(
+            this, tr("Reuse time"),
+            tr("How long %1 takes to come back, as minutes:seconds (your hotbar shows it right after a use).\n"
+               "Leave it empty to go back to the learned time.").arg(U(a)),
+            QLineEdit::Normal, now ? QString("%1:%2").arg(*now / 60).arg(*now % 60, 2, 10, QChar('0')) : QString(), &ok);
+        if (!ok) return;
+        if (text.trimmed().isEmpty()) {
+            alerts_.setReuseOverride(U(a), std::nullopt);
+            return;
+        }
+        const auto secs = minutesSeconds(text);
+        if (!secs) {
+            QMessageBox::warning(this, tr("Reuse time"), tr("\"%1\" isn't a time like 13:00.").arg(text));
+            return;
+        }
+        alerts_.setReuseOverride(U(a), *secs);
+    });
+    reuseCard->body()->addWidget(reuseTable_);
+    auto* reuseBar = new QHBoxLayout;
+    reuseBar->addStretch(1);
+    reuseBar->addWidget(setReuse);
+    reuseCard->body()->addLayout(reuseBar);
+    connect(&alerts_, &AlertCenter::countdownsChanged, this, [this] {
+        reuseModel_->setRows(static_cast<int>(alerts_.spellTimers().abilities().size()));
+    });
+    reuseModel_->setRows(static_cast<int>(alerts_.spellTimers().abilities().size()));
 
     auto* namedCard = new Card(tr("Named respawns"), this);
     namedCard->setNote(tr("respawn times from the EverQuest Legends wiki"));
@@ -136,11 +216,13 @@ TimersPage::TimersPage(AlertCenter& alerts, Gear& gear, Store& db, QWidget* pare
 
     auto* split = new QSplitter(Qt::Vertical, this);
     split->addWidget(cdCard);
+    split->addWidget(reuseCard);
     split->addWidget(namedCard);
     split->addWidget(tasksCard);
     split->setStretchFactor(0, 1);
-    split->setStretchFactor(1, 3);
-    split->setStretchFactor(2, 1);
+    split->setStretchFactor(1, 1);
+    split->setStretchFactor(2, 3);
+    split->setStretchFactor(3, 1);
     auto* v = new QVBoxLayout(this);
     v->addWidget(split);
 

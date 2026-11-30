@@ -13,6 +13,8 @@ alerts and answers. It never touches the game itself: nothing is injected, nothi
    After that it only reads what's new.
 4. Optional but worth it: type `/outputfile inventory` in game now and then. The app picks the
    file up by itself and the **Kits** tab then knows what you're wearing and what you own.
+   `/outputfile spellbook` tells it which spells you have, so the buffs overlay can name the buffs
+   Quick Buff casts.
 
 The status bar shows the log being read, how many lines a minute are arriving, how long since the
 last one (it keeps climbing if `/log` is off), how much of the log the app understood, and the
@@ -34,6 +36,8 @@ app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
   15 seconds.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
+  **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
+  trusts the places you stood; bind /loc to a key you press often for a good trail.
 - **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
   they die. Correct the list yourself (right-click) and the app remembers.
 - **AAs** - every AA with ranks, costs and requirements, next to what you've trained.

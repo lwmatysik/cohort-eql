@@ -136,6 +136,45 @@ std::vector<std::pair<std::string, uint32_t>> Engine::unknownTop(size_t n) const
     return v;
 }
 
+void fillFeedItem(const Event& ev, FeedItem& f) {
+    f.value = ev.kind == Kind::System && ev.extra == "cooldown" ? ev.amount
+              : ev.kind == Kind::SpellEmote && ev.target == "You" ? 1
+              : ev.kind == Kind::Damage && ev.dtype != DmgType::Melee ? 1
+              : ev.kind == Kind::System && ev.extra == "loading" ? -1 : 0;
+    f.ts = ev.ts;
+    f.kind = ev.kind;
+    f.text.assign(ev.text);
+    if ((ev.kind == Kind::SpellEmote && ev.target != "You") || (ev.kind == Kind::Damage && ev.actor == "You"))
+        f.target.assign(ev.target);
+    else f.target.clear();
+    switch (ev.kind) {
+        case Kind::Loot: f.subject.assign(ev.mods.empty() ? ev.skill : ev.mods); break;
+        case Kind::Kill:
+        case Kind::Zone: f.subject.assign(ev.target); break;
+        // Your own spells: what it was (the spell timers follow these).
+        case Kind::CastBegin:
+        case Kind::CastFizzle:
+        case Kind::CastInterrupt:
+        case Kind::BuffFade:
+        case Kind::Resist:
+            if (ev.actor == "You") f.subject.assign(ev.skill);
+            else f.subject.clear();
+            break;
+        case Kind::Damage:  // your damage: with what (an ability's use, for its reuse timer)
+            if (ev.actor == "You") f.subject.assign(ev.skill);
+            else f.subject.clear();
+            break;
+        case Kind::SpellEmote:  // a spell landing: which (when only one spell says that); `target` says on whom
+            f.subject.assign(ev.skill);
+            break;
+        case Kind::System:  // an ability's cooldown: which, and how long; a spell memorized: which
+            if (ev.extra == "cooldown" || ev.extra == "memorized") f.subject.assign(ev.skill);
+            else f.subject.clear();
+            break;
+        default: f.subject.clear();
+    }
+}
+
 void Engine::onLine(std::string_view line, uint64_t endOffset) {
     const uint64_t start = endOffset > lineStart_ ? lineStart_ : 0;  // 0 after a truncation
     lineStart_ = endOffset;
@@ -146,34 +185,9 @@ void Engine::onLine(std::string_view line, uint64_t endOffset) {
 
     FeedItem& f = ring_[(++feedSeq_) % kRingSize];
     f.seq = feedSeq_;
-    f.value = ev_.kind == Kind::System && ev_.extra == "cooldown" ? ev_.amount
-              : ev_.kind == Kind::SpellEmote && ev_.target == "You" ? 1 : 0;
-    f.ts = ev_.ts;
-    f.kind = ev_.kind;
-    f.text.assign(ev_.text);
-    switch (ev_.kind) {
-        case Kind::Loot: f.subject.assign(ev_.mods.empty() ? ev_.skill : ev_.mods); break;
-        case Kind::Kill:
-        case Kind::Zone: f.subject.assign(ev_.target); break;
-        // Your own spells: what it was (the spell timers follow these).
-        case Kind::CastBegin:
-        case Kind::CastFizzle:
-        case Kind::CastInterrupt:
-        case Kind::BuffFade:
-        case Kind::Resist:
-            if (ev_.actor == "You") f.subject.assign(ev_.skill);
-            else f.subject.clear();
-            break;
-        case Kind::SpellEmote:  // a spell landing on you: which (when only one spell says that)
-            if (ev_.target == "You") f.subject.assign(ev_.skill);
-            else f.subject.clear();
-            break;
-        case Kind::System:  // an ability's cooldown: which, and how long
-            if (ev_.extra == "cooldown") f.subject.assign(ev_.skill);
-            else f.subject.clear();
-            break;
-        default: f.subject.clear();
-    }
+    fillFeedItem(ev_, f);
+    if (ev_.kind == Kind::Login) f.value = lastLineTs_ > 0 && ev_.ts > lastLineTs_ ? ev_.ts - lastLineTs_ : 0;
+    lastLineTs_ = ev_.ts;
 
     if (ev_.kind == Kind::Unknown) {
         ++status_.unknown;

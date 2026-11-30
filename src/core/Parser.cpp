@@ -430,7 +430,10 @@ std::shared_ptr<const Parser::SpellMessages> Parser::SpellMessages::build(
     const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells) {
     auto m = std::make_shared<SpellMessages>();
     auto put = [](StrMap<std::string>& map, std::string key, const std::string& spell) {
-        if (key.size() < 10) return;  // " fades." and the like say too little to name anything
+        // Too short or too common to name a spell by: " .", "N/A", and lines that mean something
+        // else in the log ("Soandso dies." is Feign Death's, but deaths say it too). " pales." and
+        // " yawns." are fine.
+        if (key.size() < 7 || key == " dies." || key == " fades." || key == " Gates.") return;
         auto [it, fresh] = map.emplace(std::move(key), spell);
         if (!fresh && it->second != spell) it->second.clear();  // shared by several spells
     };

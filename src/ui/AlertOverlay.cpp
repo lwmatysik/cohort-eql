@@ -64,8 +64,18 @@ void AlertOverlay::paintEvent(QPaintEvent* e) {
             p.drawPixmap(QRect(left, y + 1, sz, sz), abilityIcon(c.spell));
             textLeft += sz + 5;
         }
-        p.drawText(QRect(textLeft, y, right - textLeft, lineH - 4), Qt::AlignLeft | Qt::AlignVCenter,
-                   fm.elidedText(c.label, Qt::ElideRight, right - textLeft - fm.horizontalAdvance(remain) - 10));
+        const int room = right - textLeft - fm.horizontalAdvance(remain) - 10;
+        const QString label = fm.elidedText(c.label, Qt::ElideRight, room);
+        p.drawText(QRect(textLeft, y, room, lineH - 4), Qt::AlignLeft | Qt::AlignVCenter, label);
+        if (!c.target.isEmpty()) {  // which mob it's on, dimmer, in what room is left
+            const int at = textLeft + fm.horizontalAdvance(label) + 6;
+            if (room - (at - textLeft) > fm.horizontalAdvance("…") * 3) {
+                p.setPen(dim);
+                p.drawText(QRect(at, y, textLeft + room - at, lineH - 4), Qt::AlignLeft | Qt::AlignVCenter,
+                           fm.elidedText(c.target, Qt::ElideRight, textLeft + room - at));
+            }
+        }
+        p.setPen(c.done ? QColor(240, 120, 120) : text);
         p.drawText(QRect(left, y, right - left, lineH - 4), Qt::AlignRight | Qt::AlignVCenter, remain);
         y += lineH + 2;
     }

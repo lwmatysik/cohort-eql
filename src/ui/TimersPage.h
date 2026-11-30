@@ -36,6 +36,8 @@ private:
     QTimer clock_;
     FnModel* cdModel_ = nullptr;
     QTableView* cdTable_ = nullptr;
+    FnModel* reuseModel_ = nullptr;
+    QTableView* reuseTable_ = nullptr;
     FnModel* model_ = nullptr;
     QCheckBox* recent_ = nullptr;
     QLineEdit* search_ = nullptr;

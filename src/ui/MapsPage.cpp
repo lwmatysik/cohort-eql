@@ -174,6 +174,17 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     auto* mini = displayMenu->addAction(tr("Minimap while walking"));
     mini->setCheckable(true);
     mini->setChecked(cfg.value("Maps/Minimap", true).toBool());
+    auto* crumbs = displayMenu->addAction(tr("Breadcrumbs"));
+    crumbs->setCheckable(true);
+    crumbs->setChecked(cfg.value("Maps/Breadcrumbs", false).toBool());
+    crumbs->setToolTip(tr("Your /loc trail in this zone - bind /loc to a key you press often. The 3D floor "
+                          "takes the places you stood as floor, where its guess from the walls had none."));
+    breadcrumbs_ = crumbs->isChecked();
+    connect(crumbs, &QAction::toggled, this, [this](bool on) {
+        settings().setValue("Maps/Breadcrumbs", on);
+        breadcrumbs_ = on;
+        if (zone_ >= 0) pushContent(false);
+    });
     auto* orbit = displayMenu->addAction(tr("Slow orbit"));
     orbit->setCheckable(true);
     orbit->setChecked(cfg.value("Maps/AutoOrbit", false).toBool());
@@ -543,11 +554,20 @@ void MapsPage::fillList() {
     QSignalBlocker block(list_);
     list_->clear();
     const QString q = search_->text().trimmed();
+    // One entry per name: the wiki lists some zones under two short names (hateplane and
+    // hateplaneb are both the Plane of Hate) and only one has a map - list that one.
+    QSet<QString> mapped, listed;
+    for (const auto& zone : world_.zones())
+        if (!zone.mapName.empty()) mapped.insert(U(zone.name).toLower());
     std::vector<int> wiki, other;
     for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
         const auto& zone = world_.zones()[static_cast<size_t>(z)];
         if (!q.isEmpty() && !U(zone.name).contains(q, Qt::CaseInsensitive) && !U(zone.shortName).contains(q, Qt::CaseInsensitive))
             continue;
+        const QString key = U(zone.name).toLower();
+        if (zone.mapName.empty() && mapped.contains(key) && z != current_) continue;  // its twin has the map
+        if (listed.contains(key) && z != current_) continue;
+        listed.insert(key);
         (zone.knowledgeId ? wiki : other).push_back(z);
     }
     auto byName = [this](int a, int b) {
@@ -778,6 +798,15 @@ void MapsPage::pushContent(bool refit) {
         c.zMax = b.second + 5;
     }
     c.markers = markersFor(zone_);
+    if (breadcrumbs_) {  // your /loc trail here; a /loc of "Y, X, Z" is the map point (-X, -Y)
+        auto add = [&](const std::string& zone, double x, double y, double z, int64_t ts) {
+            if (world_.find(zone) != zone_) return;
+            if (!c.crumbs.empty() && c.crumbs.back()[3] >= static_cast<float>(ts)) return;
+            c.crumbs.push_back({static_cast<float>(-x), static_cast<float>(-y), static_cast<float>(z), static_cast<float>(ts)});
+        };
+        for (const auto& l : locs_) add(l.zone, l.x, l.y, l.z, l.ts);
+        if (liveLoc_.ts) add(liveLoc_.zone, liveLoc_.x, liveLoc_.y, liveLoc_.z, liveLoc_.ts);
+    }
     if (band_->currentIndex() > 0)  // mobs on other floors would float over this one
         c.markers.erase(std::remove_if(c.markers.begin(), c.markers.end(),
                                        [&](const MapMarker& m) {

@@ -19,6 +19,10 @@
 namespace eqb::ui {
 
 namespace {
+constexpr double kCrumbGap = 300;  // seconds: /locs further apart than this aren't joined in the trail
+}  // namespace
+
+namespace {
 
 constexpr float kPi = 3.14159265f;
 
@@ -196,6 +200,23 @@ void MapView2D::paintEvent(QPaintEvent*) {
     f.setPointSizeF(f.pointSizeF() * 0.85);
     p.setFont(f);
     const QFontMetricsF fm(f);
+
+    // Breadcrumbs: your /loc trail, a line between /locs taken within a few minutes of each
+    // other (further apart, you may have gone anywhere in between) and a dot at each.
+    if (!c_.crumbs.empty()) {
+        QColor trail("#d28e05");
+        trail.setAlphaF(0.7);
+        p.setPen(QPen(trail, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        for (size_t i = 1; i < c_.crumbs.size(); ++i) {
+            const auto& a = c_.crumbs[i - 1];
+            const auto& b = c_.crumbs[i];
+            if (b[3] - a[3] > kCrumbGap) continue;
+            p.drawLine(t.map(QPointF(a[0], a[1])), t.map(QPointF(b[0], b[1])));
+        }
+        p.setPen(Qt::NoPen);
+        p.setBrush(trail);
+        for (const auto& c : c_.crumbs) p.drawEllipse(t.map(QPointF(c[0], c[1])), 2.2, 2.2);
+    }
 
     // Pins first, so labels make room for them.
     for (const MapMarker& m : c_.markers) {
@@ -420,7 +441,9 @@ void WireView::setContent(const MapContent& c, bool reset, const QString& title)
         if (c_.map)
             for (const auto& b : heightBands(*c_.map))
                 if (b.second >= c_.zMin && b.first <= c_.zMax) bands.push_back(b);
-        floor_ = buildFloor(walls, bands, 16);
+        std::vector<std::array<float, 3>> crumbs;  // in the view's axes: y turned north
+        for (const auto& crumb : c_.crumbs) crumbs.push_back({crumb[0], -crumb[1], crumb[2]});
+        floor_ = buildFloor(walls, bands, 16, 3, crumbs);
     }
     fly_.active = false;
     if (reset) resetView();
@@ -889,6 +912,22 @@ void WireView::paintEvent(QPaintEvent*) {
     ip.end();
     frame_.setDevicePixelRatio(dpr);
     p.drawImage(QPointF(0, 0), frame_);
+
+    // Breadcrumbs: your /loc trail, just above the floor you stood on.
+    if (!c_.crumbs.empty()) {
+        QColor trail(255, 210, 90);
+        trail.setAlphaF(0.8);
+        p.setPen(QPen(trail, 1.6, Qt::SolidLine, Qt::RoundCap));
+        QLineF l;
+        for (size_t i = 1; i < c_.crumbs.size(); ++i) {
+            const auto& a = c_.crumbs[i - 1];
+            const auto& b = c_.crumbs[i];
+            if (b[3] - a[3] > kCrumbGap) continue;
+            const V3 ca = toCam(V3{a[0], -a[1], a[2] + 2}), cb = toCam(V3{b[0], -b[1], b[2] + 2});
+            if (std::min(ca.z, cb.z) > fog) continue;
+            if (clipLine(ca, cb, l)) p.drawLine(QLineF(l.p1() / dpr, l.p2() / dpr));
+        }
+    }
 
     // Pins: exits, you, named mobs, as labels hanging in space (widget coordinates). Nearest
     // first, exits and you before mobs; a label that would land on another keeps only its marker.

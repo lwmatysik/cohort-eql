@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <set>
 #include <vector>
 
 #include "core/Engine.h"
@@ -65,6 +66,8 @@ public:
     int placeIn(const kits::Kit& kit, const std::string& slot, std::string_view itemName) const;
     // The inventory dump in use ("" if none) and when it was written.
     const std::string& inventoryFile() const { return invPath_; }
+    // The spells you own, from "/outputfile spellbook" (empty without one).
+    const std::set<std::string>& spellbook() const { return spellbook_; }
     int64_t inventoryTime() const { return invTime_; }
 
     // Where an item ranks in your kits at the current tier: 1 = the pick, 2+ = runner-ups.
@@ -110,6 +113,7 @@ private:
     void reloadOwned();
     void reloadHunt();
     bool reloadInventory();  // true if it changed
+    void reloadSpellbook();
     Store& db_;
     std::string character_;
     int64_t logId_ = -1;
@@ -124,6 +128,9 @@ private:
     std::vector<Held> held_;                                     // the dump, row by row (no empties)
     std::unordered_map<std::string, size_t> heldByKey_, wornBySlot_;  // into held_
     std::string logPath_, invPath_;
+    std::set<std::string> spellbook_;
+    std::string bookPath_;
+    int64_t bookTime_ = 0;
     int64_t invTime_ = 0, invChecked_ = 0;
     std::vector<Store::HuntRow> hunt_;
     std::unordered_map<std::string, std::vector<Source>> huntSources_;  // by item name

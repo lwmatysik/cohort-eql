@@ -408,13 +408,32 @@ def parse_item(title, text):
 SLOT = re.compile(r"\{\{\s*SpellSlotRow\s*\|\s*\d+\s*\|(.*?)\}\}", re.S)
 
 
+# Many spell pages name their icon by a letter (spellicon = E: File:Spellicon_E.png) rather than a
+# number. Letters get ids from here up (A = 100000), clear of the numbered icons.
+LETTER_ICON_BASE = 100000
+
+
+def spell_icon_id(code):
+    code = code.strip()
+    if code.isdigit():
+        return int(code)
+    if re.fullmatch(r"[A-Z]", code):
+        return LETTER_ICON_BASE + ord(code) - ord("A")
+    return None
+
+
+def icon_code(icon_id):
+    """The wiki's name for an icon id: the number, or the letter."""
+    return chr(ord("A") + icon_id - LETTER_ICON_BASE) if icon_id >= LETTER_ICON_BASE else str(icon_id)
+
+
 def parse_spell(title, text):
     body = template_body(text, "Spellpagesmart") or template_body(text, "Spellpage")
     if body is None:
         return None
     p = split_params(body)
     name = plain(p.get("spellname", "")) or title
-    icon = p.get("spellicon", "").strip()
+    icon_id = spell_icon_id(p.get("spellicon", ""))
 
     def num(key):
         m = re.search(r"[\d.]+", p.get(key, ""))
@@ -424,7 +443,7 @@ def parse_spell(title, text):
     effects = "\n".join(plain(m.group(1)) for m in SLOT.finditer(p.get("slots", ""))) or None
     return {
         "name": name,
-        "icon_id": int(icon) if icon.isdigit() else None,
+        "icon_id": icon_id,
         "description": plain(p.get("description", "")) or None,
         "classes": classes,
         "mana": num("mana"),
@@ -465,15 +484,17 @@ def fetch_icons(f, icon_ids, prefix="Item_", label="icons"):
     stem = prefix.rstrip("_")
     for i in range(0, len(ids), BATCH):
         chunk = ids[i:i + BATCH]
-        doc = f.api(action="query", prop="imageinfo", iiprop="url", titles="|".join(f"File:{prefix}{n}.png" for n in chunk))
+        doc = f.api(action="query", prop="imageinfo", iiprop="url",
+                    titles="|".join(f"File:{prefix}{icon_code(n)}.png" for n in chunk))
         for page in doc["query"].get("pages", []):
             info = page.get("imageinfo")
-            m = re.search(stem + r"[ _](\d+)\.png", page.get("title", ""), re.I)
+            m = re.search(stem + r"[ _](\d+|[A-Z])\.png$", page.get("title", ""), re.I)
             if not info or not m:
                 continue
+            code = m.group(1)
             data = f.get(info[0]["url"], binary=True, delay=IMG_DELAY)
             if data and data[:8] == b"\x89PNG\r\n\x1a\n":  # only keep what really is a PNG
-                icons[int(m.group(1))] = optimise_png(data)
+                icons[int(code) if code.isdigit() else spell_icon_id(code.upper())] = optimise_png(data)
         print(f"  {label} {min(i + BATCH, len(ids))}/{len(ids)}", flush=True)
     return icons
 

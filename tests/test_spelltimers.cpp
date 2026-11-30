@@ -1,0 +1,306 @@
+// Spell and ability timers, with the cases real fights turned up.
+#include "check.h"
+#include "core/SpellTimers.h"
+
+using eqb::SpellTimers;
+
+namespace {
+
+// A little spell book in place of the knowledge database.
+SpellTimers::Facts spellBook(const std::string& spell) {
+    SpellTimers::Facts f;
+    if (spell == "Asystole") {  // its landing line is shared with another spell
+        f = {42, 3.0, "Asystole", "Someone clutches their chest.", "Your heartbeat resumes."};
+    } else if (spell == "Heart Seizure") {
+        f = {30, 2.0, "Heart Seizure", "Someone clutches their chest.", ""};
+    } else if (spell == "Vampiric Curse VI") {  // the knowledge only has the rankless name
+        f = {54, 2.5, "Vampiric Curse", "Someone pales.", ""};
+    } else if (spell == "Quickness") {
+        f = {660, 3.1, "Quickness", "Someone feels much faster.", "Your speed returns to normal."};
+    } else if (spell == "Lifetap") {
+        f = {0, 1.5, "Lifetap", "Someone staggers.", ""};  // instant
+    }
+    return f;
+}
+
+constexpr int64_t S = 1000;  // ms per second
+
+// Cast `spell` at `at`, let it go off; returns when it did.
+int64_t cast(SpellTimers& t, const std::string& spell, int64_t at) {
+    t.castBegin(spell, at);
+    const int64_t lands = at + static_cast<int64_t>(spellBook(spell).castSecs * 1000);
+    t.tick(lands);
+    return lands;
+}
+
+const SpellTimers::Timer* find(const SpellTimers& t, const std::string& spell, const std::string& target) {
+    for (const auto& x : t.timers())
+        if (x.spell == spell && x.target == target) return &x;
+    return nullptr;
+}
+
+}  // namespace
+
+TEST(spell_timer_starts_when_the_cast_goes_off) {
+    SpellTimers t(spellBook);
+    t.castBegin("Asystole", 0);
+    t.tick(2999);
+    CHECK(t.timers().empty());  // still casting
+    t.tick(3000);
+    CHECK_EQ(t.timers().size(), size_t(1));
+    CHECK_EQ(t.timers()[0].start, 3000);
+    CHECK_EQ(t.timers()[0].end, 3000 + 42 * S);
+    // An instant spell, a fizzle and an interruption leave nothing.
+    cast(t, "Lifetap", 10 * S);
+    t.castBegin("Quickness", 20 * S);
+    t.castFailed("Quickness");
+    t.tick(30 * S);
+    CHECK_EQ(t.timers().size(), size_t(1));
+}
+
+TEST(spell_timer_learns_its_target_from_a_shared_landing_line) {
+    SpellTimers t(spellBook);
+    const int64_t at = cast(t, "Asystole", 0);
+    // "clutches their chest" is two spells' line: the parser can't say which, the cast can.
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at + 100);
+    CHECK(find(t, "Asystole", "A Knight of Innoruuk"));
+    // A landing of some other spell doesn't claim it.
+    SpellTimers u(spellBook);
+    const int64_t at2 = cast(u, "Asystole", 0);
+    u.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk pales.", at2 + 100);
+    CHECK(find(u, "Asystole", ""));
+}
+
+TEST(spell_timer_matches_the_knowledge_name_without_the_rank) {
+    SpellTimers t(spellBook);
+    const int64_t at = cast(t, "Vampiric Curse VI", 0);
+    t.landedOn("A Knight of Innoruuk", "Vampiric Curse", "A Knight of Innoruuk pales.", at + 100);
+    CHECK(find(t, "Vampiric Curse VI", "A Knight of Innoruuk"));
+}
+
+TEST(spell_timers_on_two_mobs_and_a_refresh) {
+    SpellTimers t(spellBook);
+    int64_t at = cast(t, "Asystole", 0);
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
+    at = cast(t, "Asystole", 10 * S);
+    t.landedOn("A Shade of Hate", "", "A Shade of Hate clutches their chest.", at);
+    CHECK_EQ(t.timers().size(), size_t(2));  // one per mob, not a restart
+    at = cast(t, "Asystole", 20 * S);         // the knight again
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
+    CHECK_EQ(t.timers().size(), size_t(2));  // refreshed, not doubled
+    const auto* knight = find(t, "Asystole", "A Knight of Innoruuk");
+    CHECK(knight);
+    if (knight) CHECK_EQ(knight->start, 23 * S);
+}
+
+TEST(spell_timers_end_with_their_mob_but_not_your_pets_buff) {
+    SpellTimers t(spellBook);
+    int64_t at = cast(t, "Asystole", 0);
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
+    at = cast(t, "Vampiric Curse VI", 5 * S);
+    t.landedOn("A Knight of Innoruuk", "Vampiric Curse", "A Knight of Innoruuk pales.", at);
+    at = cast(t, "Asystole", 10 * S);
+    t.landedOn("A Shade of Hate", "", "A Shade of Hate clutches their chest.", at);
+    at = cast(t, "Quickness", 15 * S);
+    t.landedOn("Garanab", "Quickness", "Garanab feels much faster.", at);
+    CHECK_EQ(t.timers().size(), size_t(4));
+    t.died("a Knight of Innoruuk");  // "You have slain a Knight of Innoruuk!" - any case
+    CHECK_EQ(t.timers().size(), size_t(2));
+    CHECK(find(t, "Asystole", "A Shade of Hate"));
+    CHECK(find(t, "Quickness", "Garanab"));
+}
+
+TEST(spell_timer_counts_from_the_landing) {
+    // Ignite Bones, 29 Nov: the book's cast is 6.1 s, yours 5.18 - the landing line says when.
+    SpellTimers t(spellBook);
+    t.castBegin("Asystole", 0);  // the book: 3 s
+    t.landedOn("A forsaken revenant", "", "A forsaken revenant clutches their chest.", 2200);
+    t.tick(2200);
+    const auto* x = find(t, "Asystole", "A forsaken revenant");
+    CHECK(x);
+    if (x) {
+        CHECK_EQ(x->start, 2200);
+        CHECK_EQ(x->end, 2200 + 42 * S);
+    }
+    // Landing after the timer started (the line read a little late): moved to the landing.
+    SpellTimers u(spellBook);
+    const int64_t went = cast(u, "Asystole", 0);  // 3000
+    u.landedOn("A forsaken revenant", "", "A forsaken revenant clutches their chest.", went + 1500);
+    const auto* y = find(u, "Asystole", "A forsaken revenant");
+    CHECK(y);
+    if (y) CHECK_EQ(y->end, went + 1500 + 42 * S);
+}
+
+TEST(dot_length_learned_from_its_ticks) {
+    // Odium VII: the book says 30 s, your focus makes it 42 - seven ticks.
+    SpellTimers t(spellBook);
+    auto run = [&](int64_t from, const std::string& mob, int ticks) {
+        const int64_t at = cast(t, "Asystole", from);
+        t.landedOn(mob, "", mob + " clutches their chest.", at);
+        for (int k = 1; k <= ticks; ++k) t.hit("Asystole", at + k * 6 * S, mob);
+        t.tick(at + 200 * S);  // long over
+        return at;
+    };
+    run(0, "A gnoll", 8);
+    CHECK(!t.learnedTicks("Asystole"));  // once isn't enough
+    run(1000 * S, "A gnoll pup", 3);     // died early: shorter
+    run(2000 * S, "A gnoll scout", 8);
+    CHECK(t.learnedTicks("Asystole") == std::optional<int64_t>(8));
+    // The next cast counts down the real 48 s, not the book's 42.
+    const int64_t at = cast(t, "Asystole", 3000 * S);
+    t.landedOn("A gnoll guard", "", "A gnoll guard clutches their chest.", at);
+    const auto* x = find(t, "Asystole", "A gnoll guard");
+    CHECK(x);
+    if (x) CHECK_EQ(x->end, at + 48 * S);
+    // A tick after the timer ran out keeps it going a tick longer instead of vanishing.
+    t.hit("Asystole", at + 54 * S, "A gnoll guard");
+    if (const auto* y = find(t, "Asystole", "A gnoll guard")) CHECK_EQ(y->end, at + 60 * S);
+    // A death isn't a run (cut short for another reason).
+    t.died("A gnoll guard");
+    CHECK_EQ(t.tickRuns().at("Asystole").size(), size_t(2));
+}
+
+TEST(dot_length_from_ticks_whatever_the_phase) {
+    // Chilling Embrace, 28 Nov (36 s): landed 19:55:08, ticked at :09 :15 :21 :28 :34 :40 :46 -
+    // seven ticks; another time it landed 5 s before a tick and ticked six. Both are 36 s.
+    SpellTimers t(spellBook);
+    auto run = [&](int64_t from, int first, int ticks) {
+        const int64_t at = cast(t, "Asystole", from);
+        t.landedOn("A rock golem", "", "A rock golem clutches their chest.", at);
+        for (int k = 0; k < ticks; ++k) t.hit("Asystole", at + (first + 6 * k) * S, "A rock golem");
+        t.tick(at + 300 * S);
+    };
+    run(0, 1, 7);         // 1, 7, ... 37
+    run(1000 * S, 5, 6);  // 5, 11, ... 35
+    run(2000 * S, 1, 7);
+    run(3000 * S, 5, 6);
+    CHECK(t.learnedTicks("Asystole") == std::optional<int64_t>(6));  // 36 s, not 42
+}
+
+TEST(spell_landing_before_its_timer_starts) {
+    SpellTimers t(spellBook);
+    t.castBegin("Asystole", 0);
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", 2900);  // log order
+    t.tick(3000);
+    CHECK(find(t, "Asystole", "A Knight of Innoruuk"));
+    // ...and the mob dying before then means no timer at all.
+    SpellTimers u(spellBook);
+    u.castBegin("Asystole", 0);
+    u.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", 2900);
+    u.died("A Knight of Innoruuk");
+    u.tick(3000);
+    CHECK(u.timers().empty());
+}
+
+TEST(spell_timers_zoning_resists_fades_and_running_out) {
+    SpellTimers t(spellBook);
+    int64_t at = cast(t, "Asystole", 0);
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
+    cast(t, "Quickness", 5 * S);  // landed somewhere the log didn't say
+    t.zoned();
+    CHECK_EQ(t.timers().size(), size_t(1));  // the mob's went; the untargeted one stays
+    t.line("Your speed returns to normal.");  // its wear-off line
+    CHECK(t.timers().empty());
+    at = cast(t, "Asystole", 20 * S);
+    t.resisted("Asystole", at + 500);
+    CHECK(t.timers().empty());
+    at = cast(t, "Asystole", 30 * S);
+    const int64_t end = at + 42 * S;
+    t.tick(end + 5000);
+    CHECK_EQ(t.timers().size(), size_t(1));  // "up!" for a few seconds
+    t.tick(end + 5001);
+    CHECK(t.timers().empty());
+}
+
+TEST(lifetap_tick_echo_isnt_a_curse_on_you) {
+    // 18:05:39 "Cleric of Innoruuk has taken 28 damage from your Vampiric Curse VI."
+    //          "You feel your blood being drained away."  <- the same tick, said to you
+    SpellTimers t(spellBook);
+    const int64_t tick = 1000 * S;
+    t.hit("Vampiric Curse VI", tick);
+    CHECK(t.hitRecently("Vampiric Curse", tick));          // the parser's name, without the rank
+    CHECK(t.hitRecently("Vampiric Curse VI", tick + 900));
+    CHECK(!t.hitRecently("Vampiric Curse", tick + 60 * S));  // a mob's curse later is a curse
+    CHECK(!t.hitRecently("Asystole", tick));
+}
+
+TEST(lifetap_echo_of_another_spell) {
+    // 18:45:01 "Inquisitor of Ulkorruuk has taken 424 damage from your Harm Touch X."
+    //          "Your life force drains away."  <- also an NPC's 3-hour curse's line
+    SpellTimers t(spellBook);
+    const int64_t tick = 1000 * S;
+    t.hit("Harm Touch X", tick, "Inquisitor of Ulkorruuk", true);
+    CHECK(t.spellHitWithin(tick + 500, 1500));
+    CHECK(!t.spellHitWithin(tick + 10 * S, 1500));  // a curse landing later is a curse
+    SpellTimers u(spellBook);
+    u.hit("slash", tick, "A gnoll");                // melee doesn't count
+    CHECK(!u.spellHitWithin(tick, 1500));
+}
+
+TEST(dot_target_from_its_ticks_when_no_landing_line) {
+    // 29 Nov 20:23:54 "You begin casting Cascading Darkness." - no "...is engulfed in darkness." -
+    // then "A passage of flame has taken 224 damage from your Cascading Darkness." every 6 s, and
+    // at 20:24:22 "You have slain a passage of flame!"
+    SpellTimers t(spellBook);
+    const int64_t at = cast(t, "Asystole", 0);
+    CHECK(find(t, "Asystole", ""));
+    t.hit("Asystole", at + 1000, "A passage of flame", true);
+    CHECK(find(t, "Asystole", "A passage of flame"));  // the tick named it
+    t.died("a passage of flame");
+    CHECK(t.timers().empty());
+}
+
+TEST(spell_base_names) {
+    CHECK_EQ(SpellTimers::baseName("Harm Touch X"), "Harm Touch");
+    CHECK_EQ(SpellTimers::baseName("Drain Soul IV"), "Drain Soul");
+    CHECK_EQ(SpellTimers::baseName("Harm Touch"), "Harm Touch");
+    CHECK_EQ(SpellTimers::baseName("Vex"), "Vex");
+    CHECK_EQ(SpellTimers::baseName("Feign Death"), "Feign Death");
+}
+
+// Harm Touch, as the log of 29 Nov showed it: cast at 17:24:54, pressed again at once - "You can use
+// the ability Harm Touch again in 20 minute(s) 0 seconds." - then at 17:26:19 "...14 minute(s) 35
+// seconds" (something had shortened it), and back in use at 17:37.
+TEST(ability_timer_follows_the_game) {
+    SpellTimers t(spellBook);
+    const int64_t use = 1000 * S;
+    t.hit("Harm Touch X", use, "A Knight of Innoruuk", true);  // not known as an ability yet
+    CHECK(t.timers().empty());
+    t.cooldownMessage("Harm Touch", 20 * 60, use + 1 * S);
+    CHECK(t.learnedReuse("Harm Touch") == std::optional<int64_t>(20 * 60 + 1));  // from the use
+    CHECK_EQ(t.timers().size(), size_t(1));
+    CHECK(t.timers()[0].ability);
+    CHECK_EQ(t.timers()[0].end, use + (1 + 20 * 60) * S);
+    // Its DoT ticking (every six seconds) isn't another use.
+    for (int k = 1; k <= 5; ++k) t.hit("Harm Touch X", use + k * 6 * S, "A Knight of Innoruuk", true);
+    CHECK_EQ(t.timers()[0].end, use + (1 + 20 * 60) * S);
+    // Shortened part way: the game's later word moves it, and the learned reuse stays.
+    t.cooldownMessage("Harm Touch", 14 * 60 + 35, use + 85 * S);
+    CHECK_EQ(t.timers()[0].end, use + (85 + 14 * 60 + 35) * S);
+    CHECK(t.learnedReuse("Harm Touch") == std::optional<int64_t>(20 * 60 + 1));
+    // Used again 12 minutes on (it came back early): the timer counts the reuse from there, until
+    // the game says otherwise - and a short gap doesn't teach it a short reuse.
+    const int64_t again = use + 12 * 60 * S;
+    t.hit("Harm Touch X", again, "A froglok", true);
+    CHECK_EQ(t.timers().size(), size_t(1));
+    CHECK_EQ(t.timers()[0].end, again + (20 * 60 + 1) * S);
+    CHECK(t.learnedReuse("Harm Touch") == std::optional<int64_t>(20 * 60 + 1));
+}
+
+TEST(ability_reuse_override) {
+    SpellTimers t(spellBook);
+    t.cooldownMessage("Harm Touch", 600, 0);  // heard of, never seen used: no reuse from that
+    CHECK(!t.learnedReuse("Harm Touch"));
+    t.hit("Harm Touch X", 3 * 3600 * S, "A gnoll", true);
+    CHECK(t.timers().empty());  // no reuse time known yet, no timer
+    t.setReuseOverride("Harm Touch", 700);  // you know better
+    CHECK(t.reuse("Harm Touch") == std::optional<int64_t>(700));
+    const int64_t use = 10 * 3600 * S;
+    t.hit("Harm Touch X", use, "A gnoll", true);
+    CHECK_EQ(t.timers().size(), size_t(1));
+    CHECK_EQ(t.timers()[0].end, use + 700 * S);
+    t.setReuseOverride("Harm Touch", std::nullopt);
+    CHECK(!t.reuse("Harm Touch"));
+    t.setLearnedReuse("Harm Touch", 1200);  // from an earlier run
+    CHECK(t.reuse("Harm Touch") == std::optional<int64_t>(1200));
+}

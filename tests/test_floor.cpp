@@ -1,5 +1,7 @@
 #include <random>
 
+#include <cstdio>
+
 #include "check.h"
 #include "core/Delaunay.h"
 
@@ -67,11 +69,30 @@ TEST(floor_fills_rooms_not_the_space_around_them) {
     square(w, 400, 0, 100, 0);          // a room off to the side: the gap between is rock
     square(w, 0, 0, 200, 100);          // a room stacked over the first
     const auto m = buildFloor(w, {{-10, 50}, {50, 150}});
-    CHECK(std::abs(area(m, -10, 50) - (200.0 * 200 + 100.0 * 100)) < 200);  // both ground rooms, nothing between
-    CHECK(std::abs(area(m, 50, 150) - 200.0 * 200) < 200);                   // the upper room, on its own floor
+    // Floors reach into the walls' thickening (which seals doorways) by a few units, as before:
+    // a room of 200 comes out a little bigger, a narrow corridor keeps its floor.
+    const double ground = area(m, -10, 50), upper = area(m, 50, 150);
+    CHECK(std::abs(ground - (200.0 * 200 + 100.0 * 100)) < 0.12 * 50000);  // both ground rooms, nothing between
+    CHECK(std::abs(upper - 200.0 * 200) < 0.12 * 40000);                     // the upper room, on its own floor
     float z = 0;
     CHECK(m.heightAt(100, 100, 2, 14, 8, &z) && std::abs(z) < 0.5f);          // walking the ground floor
     CHECK(m.heightAt(100, 100, 98, 14, 8, &z) && std::abs(z - 100) < 0.5f);   // and the upper one
     CHECK(!m.heightAt(300, 100, 0, 14, 8, &z));                               // no floor in the rock
     CHECK(!m.grid.empty());
+}
+
+TEST(floor_where_you_stood) {
+    // A room on its own, and a spot out in the open no wall encloses: no floor there, from the walls.
+    std::vector<WallLine> w;
+    square(w, 0, 0, 200, 0);
+    float z = 0;
+    const auto plain = buildFloor(w, {});
+    CHECK(!plain.heightAt(400, 100, 30, 14, 8, &z));
+    // You stood there (a /loc at height 30): floor there now, at that height.
+    const auto withCrumbs = buildFloor(w, {}, 24, 3, {{400, 100, 30}});
+    CHECK(withCrumbs.heightAt(400, 100, 30, 14, 8, &z) && std::abs(z - 30) < 0.5f);
+    CHECK(withCrumbs.heightAt(100, 100, 2, 14, 8, &z) && std::abs(z) < 0.5f);  // the room's floor unchanged
+    // A crumb on another band's floor doesn't land on this one.
+    const auto banded = buildFloor(w, {{-10, 20}}, 24, 3, {{400, 100, 80}});
+    CHECK(!banded.heightAt(400, 100, 80, 14, 8, &z));
 }

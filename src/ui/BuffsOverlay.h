@@ -26,6 +26,8 @@ private:
         qint64 end = 0;  // ms; 0 = until it fades
         int kind = 0;    // 0 beneficial, 1 detrimental, 2 cooldown
         QStringList candidates;  // a shared landing message: which spell it was isn't known
+        int sharedBy = 0;        // a likely guess among this many that share its landing message
+        qint64 start = 0;        // a cooldown: when it began (for the sweep)
     };
     std::vector<Tile> tiles() const;
 

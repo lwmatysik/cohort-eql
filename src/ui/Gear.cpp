@@ -1,5 +1,7 @@
 #include "ui/Gear.h"
 
+#include "core/SpellChoice.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -53,12 +55,36 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
     }
 }
 
+// "/outputfile spellbook" writes <Character>_<server>-Spellbook.txt beside the inventory file.
+void Gear::reloadSpellbook() {
+    const QDir game = QFileInfo(U(logPath_)).absoluteDir().filePath("..");
+    QFileInfo best;
+    for (const QFileInfo& f : game.entryInfoList({U(character_) + "_*-Spellbook.txt", U(character_) + "-Spellbook.txt"}, QDir::Files))
+        if (!best.exists() || f.lastModified() > best.lastModified()) best = f;
+    if (!best.exists()) {
+        spellbook_.clear();
+        bookPath_.clear();
+        return;
+    }
+    const int64_t t = best.lastModified().toSecsSinceEpoch();
+    if (S(best.absoluteFilePath()) == bookPath_ && t == bookTime_) return;
+    QFile file(best.absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly)) return;
+    const QByteArray bytes = file.readAll();
+    spellbook_.clear();
+    for (auto& [level, name] : parseSpellbook(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size()))))
+        spellbook_.insert(std::move(name));
+    bookPath_ = S(best.absoluteFilePath());
+    bookTime_ = t;
+}
+
 // "/outputfile inventory" writes <Character>_<server>-Inventory.txt into the game folder (the
 // Logs folder's parent): tab-separated Location, Name, ID, Count, Slots. Looked for every 10 s.
 bool Gear::reloadInventory() {
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     if (logPath_.empty() || character_.empty() || now - invChecked_ < 10) return false;
     invChecked_ = now;
+    reloadSpellbook();
     const QDir game = QFileInfo(U(logPath_)).absoluteDir().filePath("..");
     QFileInfo best;
     for (const QFileInfo& f : game.entryInfoList({U(character_) + "_*-Inventory.txt", U(character_) + "-Inventory.txt"}, QDir::Files))

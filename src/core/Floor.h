@@ -6,10 +6,11 @@
 
 namespace eqb {
 
-// Floors for a zone map, which only has walls: triangulate the wall ends (Delaunay, per height
-// band), keep the triangles that are inside the walls (rays cast four ways, counting the walls at
-// that height they cross; odd = inside, majority wins so a doorway gap can't fool it), drop the
-// ones spanning floors. Each corner keeps its wall's height, so ramps and stairs come out sloped.
+// Floors for a zone map, which only has walls. Per height band: what the walls enclose (a flood
+// from the map's edge, with doorway-sized gaps sealed), on a grid of about 320 cells across; each
+// floor cell takes the height of its nearest wall; runs of cells at one height become flat
+// panels (two triangles each). A grid rather than triangles between wall corners: those spanned
+// open floor between walls at different heights and had to be dropped, leaving black wedges.
 struct FloorMesh {
     struct Tri {
         std::array<float, 3> x, y, z;
@@ -32,8 +33,11 @@ struct WallLine {
 };
 
 // `bands`: height ranges triangulated separately (stacked floors); empty = one band.
-// `minVotes`: how many of the four rays must agree a triangle is inside.
+// `minVotes`: of four points around a cell's centre (and the centre), how many past this must be
+// enclosed for the cell to be floor.
+// `crumbs`: places you've stood (x, y, z: your /loc trail, in the walls' coordinates). The floor is
+// a guess from the walls; where you stood, there's floor at that height whatever the guess says.
 FloorMesh buildFloor(const std::vector<WallLine>& walls, const std::vector<std::pair<float, float>>& bands, float gridStep = 24,
-                     int minVotes = 3);
+                     int minVotes = 3, const std::vector<std::array<float, 3>>& crumbs = {});
 
 }  // namespace eqb

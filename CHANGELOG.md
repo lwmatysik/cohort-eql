@@ -6,9 +6,52 @@ All notable changes to EQ Legends Buddy. Versions follow [Semantic Versioning](h
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.1.1 - 2026-11-29
+
+The first published release: everything 0.1.0 had (see the changelog under Help > Changelog),
+and these fixes and additions from playing it.
+
+- Spell timers on a mob (damage over time, snares, debuffs) end when that mob dies or you leave
+  the zone, instead of counting down on a corpse.
+- Spell timers show which mob they're on, and the same spell on two mobs is two timers (recasting
+  on the same mob refreshes its timer). Mobs with the same name can't be told apart in the log.
+- Ability timers start when you use the ability and follow what the game says ("You can use the
+  ability ... again in ..."), including when something shortens a cooldown part way; you can set
+  a reuse time of your own on the Timers tab (Ability reuse).
+- On the buffs overlay, ability cooldowns look like cooldowns - greyed, with a sweep for the time
+  still to go - not like buffs.
+- Buffs that share a landing message ("You feel stronger.") with no cast to go by - Quick Buff
+  casts your whole set without a word - show the likeliest spell and its time instead of "?": one
+  your classes cast at your level, preferring spells you've cast or memorized, then ones in your
+  spellbook. Type `/outputfile spellbook` in game and the app reads the file by itself.
+- Your buffs show your real duration, not the wiki's: focus effects and AAs stretch them (54
+  minutes can be 81), so the app learns each buff's length from how long it lasts before it
+  fades, and applies it to your own buffs (other players' keep the wiki's time). Buff timers
+  stop while you zone, as in game.
+- Starting the app brings back what's running: your buffs (with time left, logouts not counting,
+  as in game), ability cooldowns and spell timers, worked out from the log's last week - which
+  also teaches the app your buff extension and reuse times straight away.
+- Spell timers count from the moment the spell landed (the log's own time), not from when the
+  app read the line or from the book's cast time - no more seconds left on a spell that's gone.
+- DoT timers last as long as your DoTs really do: focus effects stretch some (Odium VII's 30 s is
+  42 for you), so each spell's length is learned from how long after landing it keeps ticking.
+- Your own lifetap DoT's ticks ("You feel your blood being drained away.") no longer show as a
+  curse on you.
+- Breadcrumbs (Maps > Display, off by default): your /loc trail on the 2D and 3D maps, and the
+  3D floor takes the places you stood as floor where its guess from the walls had none. Bind
+  /loc to a key you press often.
+- The Maps list shows each zone once (the Plane of Hate was listed twice).
+- 3D map floors are built a new way, as a height grid: no more black wedges across open floor
+  (Neriak, the Plane of Hate's streets), floors where the old way left holes (Lavastorm, Qeynos
+  Hills), and none in the open air (the Plane of Sky between islands, outside a city's walls);
+  floors stop at the walls instead of poking out past them.
+- Short spell landing lines are recognised too ("A Knight of Innoruuk pales." is Vampiric Curse).
+- Spell icons for the spells the wiki marks by letter (Asystole, Ignite Bones, Chilling Embrace,
+  Vampiric Curse and about 1,100 more) instead of their initials.
+
 ## 0.1.0 - 2026-11-29
 
-The first release.
+Tagged but never published; 0.1.1 is the first release.
 
 ### Combat and your log
 - Reads your EverQuest Legends log as it's written - on a worker thread, from a stored checkpoint,

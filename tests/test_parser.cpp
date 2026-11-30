@@ -283,6 +283,22 @@ TEST(system_status_and_ability_cooldowns) {
     CHECK_EQ(P("You are hungry.").extra, "hungry");
 }
 
+TEST(ability_damage_names_the_ability) {
+    Parser p(check::me());
+    Event e;
+    p.classify("A Knight of Innoruuk has taken 1224 damage from your Harm Touch X. (Critical)", e);
+    CHECK(e.kind == Kind::Damage);
+    CHECK_EQ(e.actor, "You");
+    CHECK_EQ(e.target, "A Knight of Innoruuk");
+    CHECK_EQ(e.skill, "Harm Touch X");
+    CHECK_EQ(e.amount, 1224);
+    p.classify("You can use the ability Harm Touch again in 14 minute(s) 35 seconds.", e);
+    CHECK(e.kind == Kind::System);
+    CHECK_EQ(e.extra, "cooldown");
+    CHECK_EQ(e.skill, "Harm Touch");
+    CHECK_EQ(e.amount, 14 * 60 + 35);
+}
+
 TEST(spell_landing_and_fade_messages) {
     Parser p(check::me());
     p.setSpellMessages(Parser::SpellMessages::build({
@@ -310,6 +326,23 @@ TEST(spell_landing_and_fade_messages) {
     CHECK(e.kind == Kind::BuffFade);
     CHECK_EQ(e.skill, "Dooming Darkness");
     CHECK_EQ(e.actor, "You");
+    // Short landing lines name their spell too ("pales." is Vampiric Curse's).
+    p.setSpellMessages(Parser::SpellMessages::build({{"Your blood runs cold.", "Someone pales.", "", "Vampiric Curse"},
+                                                     {"", "Someone dies.", "", "Feign Death"}}));
+    p.classify("A Knight of Innoruuk pales.", e);
+    CHECK(e.kind == Kind::SpellEmote);
+    CHECK_EQ(e.skill, "Vampiric Curse");
+    CHECK_EQ(e.target, "A Knight of Innoruuk");
+    p.classify("A Knight of Innoruuk dies.", e);  // too common to be Feign Death's
+    CHECK(e.kind != Kind::SpellEmote);
+    p.setSpellMessages(Parser::SpellMessages::build({
+        {"You feel your life force drain away.", "Someone staggers.", "", "Spirit Tap"},
+        {"You feel your life force drain away.", "Someone staggers.", "", "Siphon Life"},
+    }));
+    // A Knight of Innoruuk (with a space in the name) - the line from 29 Nov.
+    p.classify("A Knight of Innoruuk staggers.", e);
+    CHECK(e.kind == Kind::SpellEmote);
+    CHECK_EQ(e.target, "A Knight of Innoruuk");
     p.classify("Tandril's voice booms.", e);
     CHECK(e.kind == Kind::SpellEmote);
     p.classify("Darl rages.", e);
