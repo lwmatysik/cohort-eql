@@ -35,6 +35,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   as one, and the wiki's drops it's never given you ("under 16%" after 14 kills). The Loot tab's
   rates count kills the same way, with the range on hover.
 
+- An item's page goes back to where you opened it from: its arrow says "← Maps", "← Treasure Hunt"
+  (or whichever tab it was), and takes you there.
+
 ## 0.5.0 - 2026-11-30
 
 - An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each

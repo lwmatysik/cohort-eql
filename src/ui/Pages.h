@@ -33,7 +33,9 @@ class LootPage : public Page {
 public:
     LootPage(Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
-    void showItem(const std::string& lootedName);  // open an item's page
+    // Open an item's page. `back` takes you to where you came from (`backTo` names it on the arrow);
+    // without one, back is this tab's list.
+    void showItem(const std::string& lootedName, std::function<void()> back = {}, const QString& backTo = {});
     void showList();
 
 private:
@@ -42,6 +44,7 @@ private:
     int64_t logId_ = 0;
     QStackedWidget* stack_ = nullptr;
     ItemView* itemView_ = nullptr;
+    std::function<void()> back_;  // where the item page's arrow goes, if not the list
     QLineEdit* search_ = nullptr;
     FnModel* model_ = nullptr;
     std::vector<Store::LootRow> rows_;

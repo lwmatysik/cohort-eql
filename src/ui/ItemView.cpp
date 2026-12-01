@@ -52,10 +52,10 @@ ItemView::ItemView(Store& db, QWidget* parent) : QWidget(parent), db_(db) {
     v->setSpacing(10);
 
     // Header: back, icon, name, wiki link.
-    auto* back = new QToolButton(content);
-    back->setText(tr("← Loot"));
-    back->setAutoRaise(true);
-    connect(back, &QToolButton::clicked, this, [this] {
+    back_ = new QToolButton(content);
+    back_->setText(tr("← Loot"));
+    back_->setAutoRaise(true);
+    connect(back_, &QToolButton::clicked, this, [this] {
         if (onBack) onBack();
     });
     icon_ = new QLabel(content);
@@ -70,7 +70,7 @@ ItemView::ItemView(Store& db, QWidget* parent) : QWidget(parent), db_(db) {
     wikiLink_ = new QLabel(content);
     wikiLink_->setOpenExternalLinks(true);
     auto* head = new QHBoxLayout;
-    head->addWidget(back);
+    head->addWidget(back_);
     head->addSpacing(6);
     head->addWidget(icon_);
     head->addWidget(title_);
@@ -177,6 +177,8 @@ ItemView::ItemView(Store& db, QWidget* parent) : QWidget(parent), db_(db) {
     outer->setContentsMargins(0, 0, 0, 0);
     outer->addWidget(scroll);
 }
+
+void ItemView::setBackText(const QString& where) { back_->setText(tr("← %1").arg(where)); }
 
 QString itemCardHtml(const Knowledge::Item& info, bool full) {
     QString html = "<div style='line-height:135%'>";

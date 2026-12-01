@@ -10,6 +10,7 @@
 #include "core/Store.h"
 
 class QLabel;
+class QToolButton;
 class QString;
 
 namespace eqb::ui {
@@ -33,12 +34,14 @@ public:
     const std::string& item() const { return item_; }
 
     std::function<void()> onBack;
+    void setBackText(const QString& where);  // "← Maps": where the back arrow goes
 
 private:
     Store& db_;
     std::string item_;
 
     QLabel *icon_, *title_, *wikiLink_;
+    QToolButton* back_ = nullptr;
     Card* card_ = nullptr;
     QLabel* facts_ = nullptr;
     std::array<StatTile*, 4> tiles_{};

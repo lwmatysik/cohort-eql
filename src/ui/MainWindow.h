@@ -42,6 +42,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* e) override;
+    void openItem(const QString& name);  // its page; back returns to the tab you were on
     void changeEvent(QEvent* e) override;
 
 private:

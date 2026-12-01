@@ -81,10 +81,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     tabs_->addTab(meter_, tr("Combat"));
     lootPage_ = new LootPage(db_);
     addPage(lootPage_, tr("Loot"));
-    connect(overview, &OverviewPage::openItem, this, [this](const QString& name) {
-        tabs_->setCurrentWidget(lootPage_);
-        lootPage_->showItem(S(name));
-    });
+    connect(overview, &OverviewPage::openItem, this, &MainWindow::openItem);
     auto* killsPage = new KillsPage(db_);
     addPage(killsPage, tr("Kills"));
     addPage(new HistoryPage(db_), tr("History"));
@@ -123,10 +120,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     exportReminder_ = new ExportReminder(db_, *gear_);
     auto* kits = new KitsPage(*gear_);
     auto* hunt = new HuntPage(*gear_, db_);
-    auto openItem = [this](const QString& name) {
-        tabs_->setCurrentWidget(lootPage_);
-        lootPage_->showItem(S(name));
-    };
+    auto openItem = [this](const QString& name) { MainWindow::openItem(name); };
     connect(kits, &KitsPage::openItem, this, openItem);
     connect(maps_, &MapsPage::openItem, this, openItem);  // the Loot tab beside the map
     killsPage->onOpenItem = openItem;                     // a mob's loot
@@ -551,6 +545,17 @@ void MainWindow::setOverlayVisible(bool show) {
         overlay_->saveGeometry();
         overlay_->hide();
     }
+}
+
+// An item's page, in the Loot tab: its back arrow returns to the tab you were on.
+void MainWindow::openItem(const QString& name) {
+    const int from = tabs_->currentIndex();
+    if (tabs_->widget(from) == lootPage_) {
+        lootPage_->showItem(S(name));
+        return;
+    }
+    tabs_->setCurrentWidget(lootPage_);
+    lootPage_->showItem(S(name), [this, from] { tabs_->setCurrentIndex(from); }, tabs_->tabText(from).remove('&'));
 }
 
 void MainWindow::onTimer() {

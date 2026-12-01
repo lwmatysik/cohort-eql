@@ -15,6 +15,7 @@
 #include <QSplitter>
 
 #include <algorithm>
+#include <utility>
 #include <ctime>
 
 #include "core/Text.h"
@@ -73,7 +74,11 @@ LootPage::LootPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     });
 
     itemView_ = new ItemView(db_, this);
-    itemView_->onBack = [this] { showList(); };
+    itemView_->onBack = [this] {
+        auto back = std::exchange(back_, {});
+        showList();  // this tab is its list again, whichever way you go
+        if (back) back();
+    };
     stack_ = new QStackedWidget(this);
     stack_->addWidget(list);
     stack_->addWidget(itemView_);
@@ -82,7 +87,11 @@ LootPage::LootPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     connect(search_, &QLineEdit::textChanged, this, [this] { reload(); });
 }
 
-void LootPage::showItem(const std::string& lootedName) {
+void LootPage::showItem(const std::string& lootedName, std::function<void()> back, const QString& backTo) {
+    // Opened from another tab: back goes there. From this one (an item page's own links, the
+    // list), keep where the first one came from.
+    if (back) back_ = std::move(back), itemView_->setBackText(backTo);
+    else if (stack_->currentWidget() != itemView_) back_ = {}, itemView_->setBackText(tr("Loot"));
     itemView_->showItem(logId_, lootedName);
     stack_->setCurrentWidget(itemView_);
 }
