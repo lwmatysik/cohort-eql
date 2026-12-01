@@ -186,6 +186,37 @@ TEST(dot_length_learned_from_its_ticks) {
     CHECK_EQ(t.tickRuns().at("Asystole").size(), size_t(2));
 }
 
+TEST(focus_stretch_carries_to_your_other_dots) {
+    // Nov 30: Odium learned 5 -> 7 ticks, Ignite Blood 7 -> 9 (your focus, about a third more);
+    // Bond of Death VI's runs were all from before the gear (nine ticks, the book). The game says
+    // 1:12 for it now: twelve.
+    auto book = [](const std::string& spell) {
+        SpellTimers::Facts f;
+        if (spell == "Odium VII") f = {30, 2.0, "Odium", "Someone staggers under a dark curse.", "", true};
+        if (spell == "Ignite Blood VI") f = {42, 3.0, "Ignite Blood", "Someone's blood ignites.", "", true};
+        if (spell == "Bond of Death VI") f = {54, 7.0, "Bond of Death", "Someone staggers.", "", true};
+        if (spell == "Quickness") f = {660, 3.1, "Quickness", "Someone feels much faster.", "", false};
+        return f;
+    };
+    SpellTimers t(book);
+    CHECK(!t.stretch());
+    t.setTickRuns("Odium VII", {{7, 400}, {8, 300}});
+    CHECK(!t.stretch());  // one isn't enough to call it your gear
+    t.setTickRuns("Ignite Blood VI", {{5, 12}, {9, 2}});
+    t.setTickRuns("Bond of Death VI", {{9, 17}});
+    const auto s = t.stretch();
+    CHECK(s && *s > 1.3 && *s < 1.35);
+    const int64_t at = cast(t, "Bond of Death VI", 0);
+    t.landedOn("a cellar rat", "", "A cellar rat staggers.", at);
+    if (const auto* x = find(t, "Bond of Death VI", "a cellar rat")) CHECK_EQ(x->end, at + 72 * S);
+    // A buff isn't stretched by a DoT focus.
+    const int64_t buff = cast(t, "Quickness", 1000 * S);
+    if (const auto* q = find(t, "Quickness", "")) CHECK_EQ(q->end, buff + 660 * S);
+    // Its own longer runs win.
+    t.setTickRuns("Bond of Death VI", {{9, 17}, {13, 2}});
+    CHECK(t.learnedTicks("Bond of Death VI") == std::optional<int64_t>(13));
+}
+
 TEST(dot_length_from_ticks_whatever_the_phase) {
     // Chilling Embrace, 28 Nov (36 s): landed 19:55:08, ticked at :09 :15 :21 :28 :34 :40 :46 -
     // seven ticks; another time it landed 5 s before a tick and ticked six. Both are 36 s.

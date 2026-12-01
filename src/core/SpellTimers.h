@@ -76,6 +76,12 @@ public:
     // longest seen at least twice, in at least 5% of the runs (a run cut short by a death or a recast
     // is only ever shorter; the share keeps out a same-named mob's ticks taken for this one's).
     std::optional<int64_t> learnedTicks(const std::string& spell) const;
+    // How much your focus stretches your DoTs: the median, over the DoTs whose learned length is
+    // over the book's, of learned / book (Odium 5 ticks -> 7, Ignite Blood 7 -> 9: about 1.33).
+    // Applied to your other harmful spells whose own runs haven't shown it yet (all from before the
+    // gear, or cut short): Bond of Death VI's 9 ticks -> 12, as the game says. nullopt with fewer
+    // than two to go on.
+    std::optional<double> stretch() const;
     const std::map<std::string, std::map<int, int>>& tickRuns() const { return runs_; }  // spell -> ticks -> how often
     void setTickRuns(const std::string& spell, std::map<int, int> runs);  // remembered from an earlier run
     // The reuse time to count from a use, until the game says otherwise: yours if you set one, else

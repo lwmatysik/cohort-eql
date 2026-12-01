@@ -1,6 +1,7 @@
 #include "core/SpellTimers.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "core/SpellChoice.h"
 #include "core/Text.h"
@@ -55,8 +56,29 @@ const SpellTimers::Facts& SpellTimers::facts(const std::string& spell) const {
 }
 
 int64_t SpellTimers::durationMs(const std::string& spell) {
-    if (const auto n = learnedTicks(spell)) return *n * kTick;
-    return facts(spell).secs * 1000;
+    const Facts& f = facts(spell);
+    const auto learned = learnedTicks(spell);
+    const int64_t book = (f.secs + 3) / 6;  // in ticks
+    // Not shown stretched by its own runs yet: your focus's stretch, seen on your other DoTs.
+    if (f.detrimental && book > 0 && (!learned || *learned <= book))
+        if (const auto s = stretch()) return std::max<int64_t>(learned.value_or(0), std::llround(static_cast<double>(book) * *s)) * kTick;
+    if (learned) return *learned * kTick;
+    return f.secs * 1000;
+}
+
+std::optional<double> SpellTimers::stretch() const {
+    std::vector<double> ratios;
+    for (const auto& [spell, runs] : runs_) {
+        const Facts& f = facts(spell);
+        const int64_t book = (f.secs + 3) / 6;
+        if (!f.detrimental || book <= 0) continue;
+        if (const auto n = learnedTicks(spell); n && *n > book && *n <= 3 * book)
+            ratios.push_back(static_cast<double>(*n) / static_cast<double>(book));
+    }
+    if (ratios.size() < 2) return std::nullopt;
+    std::sort(ratios.begin(), ratios.end());
+    const size_t n = ratios.size();
+    return n % 2 ? ratios[n / 2] : (ratios[n / 2 - 1] + ratios[n / 2]) / 2;
 }
 
 std::optional<int64_t> SpellTimers::learnedTicks(const std::string& spell) const {

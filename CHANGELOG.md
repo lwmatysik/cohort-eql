@@ -30,6 +30,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - DoT countdowns learn their real length right: the longest run that repeats, not the most common
   one - kills and recasts cut most runs short, so Ignite Blood VI had learned 30 s where your focus
   makes it 54 (and Dooming Darkness 18 s of its 90). Never under the book's length.
+- Your focus's stretch on DoTs is learned from the ones it shows on (about a third longer) and
+  carried to your other harmful spells whose own runs haven't shown it yet: Bond of Death VI
+  counts 1:12, as the game says, not the book's 0:54.
 - Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
 
 ## 0.4.0 - 2026-11-30
