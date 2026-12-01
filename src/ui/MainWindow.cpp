@@ -15,6 +15,9 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QLabel>
+#include <QStyle>
+#include <QIcon>
+#include <QHBoxLayout>
 #include <QPushButton>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -303,17 +306,24 @@ void MainWindow::buildMenus() {
             searchBox_->selectAll();
             return;
         }
-        // A native menu bar (macOS) has no room for it: the Search page's own box.
+        // Hidden (the window too narrow for it): the Search page's own box.
         tabs_->setTabVisible(tabs_->indexOf(searchPage_), true);
         tabs_->setCurrentWidget(searchPage_);
         searchPage_->focusBox();
     });
-    searchBox_ = new QLineEdit(menuBar());
+    // At the end of the tab row, where a browser keeps its search (the menu bar's corner sits far
+    // off on a wide window, and clips it).
+    auto* corner = new QWidget(tabs_);
+    auto* cl = new QHBoxLayout(corner);
+    cl->setContentsMargins(12, 2, 6, 2);
+    searchBox_ = new QLineEdit(corner);
     searchBox_->setPlaceholderText(tr("Search everything  (Ctrl+Shift+F)"));
     searchBox_->setClearButtonEnabled(true);
-    searchBox_->setFixedWidth(320);
+    searchBox_->setMinimumWidth(280);
     searchBox_->setToolTip(tr("Items, mobs, zones, quests, exaltations, spells and AAs - results on the Search page"));
-    menuBar()->setCornerWidget(searchBox_, Qt::TopRightCorner);
+    searchBox_->addAction(QIcon::fromTheme("edit-find", style()->standardIcon(QStyle::SP_FileDialogContentsView)), QLineEdit::LeadingPosition);
+    cl->addWidget(searchBox_);
+    tabs_->setCornerWidget(corner, Qt::TopRightCorner);
     connect(searchBox_, &QLineEdit::returnPressed, this, [this] { runSearch(searchBox_->text()); });
 
     QMenu* set = menuBar()->addMenu(tr("&Settings"));
