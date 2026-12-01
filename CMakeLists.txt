@@ -219,6 +219,16 @@ if(EQB_BUILD_GUI)
       if(LayerShellQt_FOUND AND WAYLAND_CLIENT_FOUND)
         target_link_libraries(cohort-eql PRIVATE LayerShellQt::Interface PkgConfig::WAYLAND_CLIENT)
         target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_LAYER_SHELL)
+        # Window::setActivateOnShow came in a later LayerShellQt than some builds have (the AppImage's).
+        include(CheckCXXSourceCompiles)
+        set(CMAKE_REQUIRED_LIBRARIES LayerShellQt::Interface)
+        check_cxx_source_compiles("#include <LayerShellQt/Window>
+          int main() { LayerShellQt::Window* w = nullptr; if (w) w->setActivateOnShow(false); return 0; }"
+          EQB_LAYER_SHELL_ACTIVATE_ON_SHOW)
+        unset(CMAKE_REQUIRED_LIBRARIES)
+        if(EQB_LAYER_SHELL_ACTIVATE_ON_SHOW)
+          target_compile_definitions(cohort-eql PRIVATE EQB_LAYER_SHELL_ACTIVATE_ON_SHOW)
+        endif()
         message(STATUS "LayerShellQt ${LayerShellQt_VERSION}: native Wayland overlay enabled")
       elseif(EQB_REQUIRE_LAYER_SHELL)
         message(FATAL_ERROR "LayerShellQt (and wayland-client) not found, and EQB_REQUIRE_LAYER_SHELL is on: without "

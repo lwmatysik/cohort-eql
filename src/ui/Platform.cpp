@@ -87,7 +87,9 @@ bool makeOverlayLayer([[maybe_unused]] QWidget* w, [[maybe_unused]] const QPoint
     lw->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft));
     lw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);  // never take focus
     lw->setExclusiveZone(0);  // don't push other windows aside
-    lw->setActivateOnShow(false);
+#ifdef EQB_LAYER_SHELL_ACTIVATE_ON_SHOW
+    lw->setActivateOnShow(false);  // (newer LayerShellQt; keyboard interactivity None keeps focus away anyway)
+#endif
     setLayerMargin(w, margin);
     return true;
 #else
