@@ -112,10 +112,12 @@ int main(int argc, char** argv) {
 
     int rc;
     {
+        // An AppImage's first run: add it to the applications menu? Asked before the window shows:
+        // on Wayland a window's icon comes from its entry, looked up when the window first appears.
+        ui::desktop::offerOnce(nullptr);
         ui::MainWindow w(engine, uiDb);
         w.show();
         w.chooseInitialLog();
-        ui::desktop::offerOnce(&w);  // an AppImage's first run: add it to the applications menu?
         rc = app.exec();
     }
     engine.stop();  // flushes the in-progress fight and the checkpoint

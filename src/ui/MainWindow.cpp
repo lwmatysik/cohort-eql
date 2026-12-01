@@ -289,6 +289,9 @@ void MainWindow::buildMenus() {
             QString err;
             if (!on) desktop::remove();
             else if (!desktop::install(&err)) QMessageBox::warning(this, tr("Applications menu"), err);
+            else if (platform::sessionName().contains("Wayland", Qt::CaseInsensitive))
+                QMessageBox::information(this, tr("Applications menu"),
+                                         tr("Cohort is in your applications menu. Its windows get their icon from the next start."));
         });
     }
     stats_->addToMenu(set->addMenu(tr("Status &Bar")));

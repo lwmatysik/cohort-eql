@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -52,6 +53,19 @@ bool ours() {
     return f.open(QIODevice::ReadOnly) && f.readAll().contains(kMark);
 }
 
+// KDE keeps a cache of the desktop entries (ksycoca) and finds a window's icon through it: brought
+// up to date now, a window shown next has its icon at once. Elsewhere there's nothing to do.
+void tellDesktop() {
+    const QString tool = QStandardPaths::findExecutable("kbuildsycoca6");
+    if (tool.isEmpty()) return;
+    QProcess p;
+    p.setProgram(tool);
+    p.setStandardOutputFile(QProcess::nullDevice());
+    p.setStandardErrorFile(QProcess::nullDevice());
+    p.start();
+    if (!p.waitForFinished(8000)) p.kill();
+}
+
 bool write(const QString& path, const QByteArray& bytes, QString* err) {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile f(path);
@@ -91,13 +105,16 @@ bool install(QString* err) {
     }
     QFile icon(":/icons/cohort-eql.png");
     if (!icon.open(QIODevice::ReadOnly) || !write(iconPath(), icon.readAll(), err)) return false;
-    return write(entryPath(), entryText(app).toUtf8(), err);
+    if (!write(entryPath(), entryText(app).toUtf8(), err)) return false;
+    tellDesktop();
+    return true;
 }
 
 void remove() {
     if (!ours()) return;
     QFile::remove(entryPath());
     QFile::remove(iconPath());
+    tellDesktop();
 }
 
 void refresh() {
@@ -106,7 +123,7 @@ void refresh() {
     QFile f(entryPath());
     if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()) == entryText(app)) return;
     f.close();
-    write(entryPath(), entryText(app).toUtf8(), nullptr);
+    if (write(entryPath(), entryText(app).toUtf8(), nullptr)) tellDesktop();
 }
 
 void offerOnce(QWidget* parent) {
