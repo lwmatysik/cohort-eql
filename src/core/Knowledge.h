@@ -115,6 +115,17 @@ public:
     const std::vector<EffectItem>& exaltables() const;  // every item's, for searching
     // Item names matching a search (full-text, prefix match on each word).
     std::vector<std::string> search(std::string_view text, int limit) const;
+    // Name searches (every word somewhere in the name), for the app-wide search.
+    struct NamedHit {
+        std::string name, zoneKey, level, respawn;
+        bool rare = false;
+    };
+    std::vector<NamedHit> searchNamed(std::string_view text, int limit) const;
+    struct QuestHit {
+        std::string name, era, text;
+    };
+    std::vector<QuestHit> searchQuests(std::string_view text, int limit) const;
+    std::vector<Spell> searchSpells(std::string_view text, int limit) const;
 
     // AAs: one by the name the log printed ("You have improved Soul Abrasion 2"), or all of them.
     std::optional<AA> aa(std::string_view name) const;

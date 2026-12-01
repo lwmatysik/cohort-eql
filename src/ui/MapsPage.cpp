@@ -942,6 +942,7 @@ void MapsPage::showMob(const QString& zone, const QString& mob) {
     const int z = world_.find(S(zone));
     if (z < 0) return;
     showZone(z);
+    if (mob.isEmpty()) return;  // just the zone
     const std::string key = crawl::nameKey(S(mob));
     for (const auto& m : zoneMobs_) {
         if (crawl::nameKey(m.name) != key) continue;

@@ -27,6 +27,7 @@ class QuestsPage : public Page {
 public:
     QuestsPage(Gear& gear, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
+    void find(const QString& text);  // the list filtered to it
 
 signals:
     void openItem(const QString& name);

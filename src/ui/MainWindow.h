@@ -9,6 +9,7 @@
 
 class QAction;
 class QLabel;
+class QLineEdit;
 class QTabWidget;
 
 namespace eqb::ui {
@@ -26,6 +27,7 @@ class CustomOverlays;
 class CrawlTracker;
 class MapsPage;
 class LootPage;
+class SearchPage;
 class OverlayWindow;
 class Page;
 class ExportReminder;
@@ -67,6 +69,9 @@ private:
     QTabWidget* tabs_ = nullptr;
     CombatPanel* meter_ = nullptr;
     LootPage* lootPage_ = nullptr;
+    SearchPage* searchPage_ = nullptr;
+    QLineEdit* searchBox_ = nullptr;  // the menu bar's
+    void runSearch(const QString& text);
     std::vector<Page*> pages_;  // by tab index; nullptr for the meter tab
     OverlayWindow* overlay_ = nullptr;
     QAction* overlayAction_ = nullptr;

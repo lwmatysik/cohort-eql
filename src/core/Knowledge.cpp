@@ -274,6 +274,72 @@ std::vector<std::string> Knowledge::dropsOf(std::string_view mob) const {
     return out;
 }
 
+namespace {
+std::vector<std::string> words(std::string_view text) {
+    std::vector<std::string> out;
+    std::string w;
+    for (char c : text) {
+        if (c == ' ' || c == '\t') {
+            if (!w.empty()) out.push_back(std::move(w));
+            w.clear();
+        } else if (c != '%' && c != '_') {
+            w.push_back(c);
+        }
+    }
+    if (!w.empty()) out.push_back(std::move(w));
+    return out;
+}
+// "col LIKE ? AND col LIKE ? ..." for each word.
+std::string likeAll(const char* col, size_t n) {
+    std::string s;
+    for (size_t i = 0; i < n; ++i) s += (i ? " AND " : "") + std::string(col) + " LIKE ?";
+    return s;
+}
+}  // namespace
+
+std::vector<Knowledge::NamedHit> Knowledge::searchNamed(std::string_view text, int limit) const {
+    std::vector<NamedHit> out;
+    const auto ws = words(text);
+    if (!db_ || ws.empty()) return out;
+    Q q(db_, ("SELECT name, IFNULL(zone_key, ''), IFNULL(level, ''), IFNULL(respawn, ''), IFNULL(rare, 0) FROM named WHERE " +
+              likeAll("name", ws.size()) + " ORDER BY length(name), name LIMIT ?")
+                 .c_str());
+    int i = 1;
+    for (const auto& w : ws) q.b(i++, "%" + w + "%");
+    q.b(i, static_cast<int64_t>(limit));
+    while (q.step()) out.push_back({q.str(0), q.str(1), q.str(2), q.str(3), q.i64(4) != 0});
+    return out;
+}
+
+std::vector<Knowledge::QuestHit> Knowledge::searchQuests(std::string_view text, int limit) const {
+    std::vector<QuestHit> out;
+    const auto ws = words(text);
+    if (!db_ || ws.empty()) return out;
+    Q q(db_, ("SELECT name, IFNULL(era, ''), substr(IFNULL(text, ''), 1, 400) FROM quests WHERE " + likeAll("name", ws.size()) +
+              " ORDER BY length(name), name LIMIT ?")
+                 .c_str());
+    int i = 1;
+    for (const auto& w : ws) q.b(i++, "%" + w + "%");
+    q.b(i, static_cast<int64_t>(limit));
+    while (q.step()) out.push_back({q.str(0), q.str(1), q.str(2)});
+    return out;
+}
+
+std::vector<Knowledge::Spell> Knowledge::searchSpells(std::string_view text, int limit) const {
+    std::vector<Spell> out;
+    const auto ws = words(text);
+    if (!db_ || ws.empty()) return out;
+    Q q(db_, ("SELECT name FROM spells WHERE " + likeAll("name", ws.size()) + " ORDER BY length(name), name LIMIT ?").c_str());
+    int i = 1;
+    for (const auto& w : ws) q.b(i++, "%" + w + "%");
+    q.b(i, static_cast<int64_t>(limit));
+    std::vector<std::string> names;
+    while (q.step()) names.push_back(q.str(0));
+    for (const auto& n : names)
+        if (auto s = spell(n)) out.push_back(std::move(*s));
+    return out;
+}
+
 std::vector<std::string> Knowledge::search(std::string_view text, int limit) const {
     std::vector<std::string> out;
     if (!db_) return out;

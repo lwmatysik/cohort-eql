@@ -76,15 +76,7 @@ HuntPage::HuntPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_
     connect(addBtn, &QPushButton::clicked, this, &HuntPage::addTyped);
     auto* exalts = new QPushButton(tr("Find Exaltations..."), this);
     exalts->setToolTip(tr("Search the focus, click, worn and proc effects items can give up as exaltations, and hunt the items"));
-    connect(exalts, &QPushButton::clicked, this, [this] {
-        if (!finder_) {
-            finder_ = new ExaltFinder(gear_, this);
-            connect(finder_, &ExaltFinder::openItem, this, &HuntPage::openItem);
-        }
-        finder_->show();
-        finder_->raise();
-        finder_->activateWindow();
-    });
+    connect(exalts, &QPushButton::clicked, this, [this] { openFinder(); });
     summary_ = new QLabel(this);
     auto* top = new QHBoxLayout;
     top->addWidget(add_, 1);
@@ -208,6 +200,17 @@ HuntPage::HuntPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_
 }
 
 void HuntPage::updatePage(const Snapshot&, bool) {}
+
+void HuntPage::openFinder(const QString& search) {
+    if (!finder_) {
+        finder_ = new ExaltFinder(gear_, this);
+        connect(finder_, &ExaltFinder::openItem, this, &HuntPage::openItem);
+    }
+    if (!search.isEmpty()) finder_->setSearch(search);
+    finder_->show();
+    finder_->raise();
+    finder_->activateWindow();
+}
 
 void HuntPage::grabFinderForTest(const QString& file, const QString& search) {
     auto* f = new ExaltFinder(gear_, this);

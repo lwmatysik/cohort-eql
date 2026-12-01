@@ -22,6 +22,7 @@ class AAPage : public Page {
 public:
     AAPage(Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
+    void find(const QString& text);  // the list filtered to it
 
 private:
     struct Row {

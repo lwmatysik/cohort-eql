@@ -224,4 +224,6 @@ void AAPage::updatePage(const Snapshot& s, bool dbChanged) {
     }
 }
 
+void AAPage::find(const QString& text) { search_->setText(text); }
+
 }  // namespace eqb::ui

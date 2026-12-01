@@ -174,7 +174,9 @@ void ExaltFinder::filter() {
                                   : tr("%1 effects on %2 items · from the EverQuest Legends wiki (CC BY-SA 4.0)").arg(effects.size()).arg(rows_.size()));
 }
 
-void ExaltFinder::setSearchForTest(const QString& text) {
+void ExaltFinder::setSearchForTest(const QString& text) { setSearch(text); }
+
+void ExaltFinder::setSearch(const QString& text) {
     wanted_->setChecked(false);
     search_->setText(text);
 }

@@ -59,6 +59,7 @@ public:
     KillsPage(Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
     std::function<void(const QString& item)> onOpenItem;  // an item double-clicked in a mob's loot
+    void findMob(const QString& mob);  // the list filtered to it, and its loot shown
     void setGear(const Gear* gear) { gear_ = gear; }
 
 private:

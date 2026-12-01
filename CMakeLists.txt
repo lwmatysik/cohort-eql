@@ -157,6 +157,7 @@ if(EQB_BUILD_GUI)
     src/ui/ExportReminder.cpp
     src/ui/Exalts.cpp
     src/ui/ExaltFinder.cpp
+    src/ui/SearchPage.cpp
     src/ui/ZoneLootPanel.cpp
   )
   target_link_libraries(cohort-eql PRIVATE eqb_core Qt6::Widgets Qt6::Network)

@@ -25,6 +25,7 @@ class ExaltFinder : public QDialog {
 public:
     ExaltFinder(Gear& gear, QWidget* parent = nullptr);
     void setSearchForTest(const QString& text);
+    void setSearch(const QString& text);  // everything matching it, not only what's new to you
 
 signals:
     void openItem(const QString& name);

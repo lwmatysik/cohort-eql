@@ -23,6 +23,7 @@ public:
     HuntPage(Gear& gear, Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
     void grabFinderForTest(const QString& file, const QString& search);  // screenshot runs
+    void openFinder(const QString& search = {});  // Find Exaltations, searching that
 
 signals:
     void openItem(const QString& name);

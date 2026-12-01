@@ -370,4 +370,6 @@ void QuestsPage::showDetail() {
     detail_->setHtml(h);
 }
 
+void QuestsPage::find(const QString& text) { search_->setText(text); }
+
 }  // namespace eqb::ui

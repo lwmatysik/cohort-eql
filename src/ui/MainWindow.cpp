@@ -46,6 +46,7 @@
 #include "ui/FactionsPage.h"
 #include "ui/Gear.h"
 #include "ui/HuntPage.h"
+#include "ui/SearchPage.h"
 #include "ui/QuestsPage.h"
 #include "ui/KitsPage.h"
 #include "ui/TimersPage.h"
@@ -106,7 +107,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(crawlOverlay_, &CrawlOverlay::hidden, this, [this] { setCrawlOverlayVisible(false); });
     connect(crawlPage_->overlayButton(), &QPushButton::toggled, this, [this](bool on) { setCrawlOverlayVisible(on); });
     addPage(new LevelingPage(db_), tr("Leveling"));
-    addPage(new AAPage(db_), tr("AAs"));
+    auto* aaPage = new AAPage(db_);
+    addPage(aaPage, tr("AAs"));
 
     // Gear (kits, what you've looted, the treasure hunt) and alerts follow the log whichever tab is up.
     gear_ = new Gear(db_, this);
@@ -161,6 +163,26 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
         triggersPage_->newFromLine(shape);
     };
     addPage(unparsed, tr("Unparsed"));
+    // Search everything: a results page, its tab shown once you've searched.
+    searchPage_ = new SearchPage(db_, *gear_);
+    addPage(searchPage_, tr("Search"));
+    tabs_->setTabVisible(tabs_->indexOf(searchPage_), false);
+    connect(searchPage_, &SearchPage::openItem, this, openItem);
+    connect(searchPage_, &SearchPage::openMob, this, [this, killsPage](const QString& mob) {
+        tabs_->setCurrentWidget(killsPage);
+        killsPage->updatePage(engine_.snapshot(), true);
+        killsPage->findMob(mob);
+    });
+    connect(searchPage_, &SearchPage::showOnMap, this, showOnMap);
+    connect(searchPage_, &SearchPage::openQuest, this, [this, quests](const QString& name) {
+        tabs_->setCurrentWidget(quests);
+        quests->find(name);
+    });
+    connect(searchPage_, &SearchPage::openAA, this, [this, aaPage](const QString& name) {
+        tabs_->setCurrentWidget(aaPage);
+        aaPage->find(name);
+    });
+    connect(searchPage_, &SearchPage::openExalt, this, [hunt](const QString& effect) { hunt->openFinder(effect); });
     setCentralWidget(tabs_);
 
     statusMain_ = new QLabel(this);
@@ -182,7 +204,10 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     QSettings& cfg = settings();
     if (!restoreGeometry(cfg.value("Window/Geometry").toByteArray())) resize(1400, 900);
     meter_->setMergePets(cfg.value("Meter/MergePets", true).toBool());
-    tabs_->setCurrentIndex(std::clamp(cfg.value("Window/Tab", 1).toInt(), 0, tabs_->count() - 1));
+    {
+        const int tab = std::clamp(cfg.value("Window/Tab", 1).toInt(), 0, tabs_->count() - 1);
+        tabs_->setCurrentIndex(tabs_->isTabVisible(tab) ? tab : 1);  // (not the search page, hidden till you search)
+    }
     if (cfg.value("Overlay/Show", false).toBool()) setOverlayVisible(true);
     if (cfg.value("CrawlOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setCrawlOverlayVisible(true);
     if (cfg.value("BuffsOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setBuffsOverlayVisible(true);
@@ -226,6 +251,14 @@ static QString knowledgeCredits() {
     return html;
 }
 
+void MainWindow::runSearch(const QString& text) {
+    if (text.trimmed().isEmpty()) return;
+    tabs_->setTabVisible(tabs_->indexOf(searchPage_), true);
+    searchPage_->updatePage(engine_.snapshot(), false);  // (the log it looks through)
+    searchPage_->search(text);
+    tabs_->setCurrentWidget(searchPage_);
+}
+
 void MainWindow::buildMenus() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
     file->addAction(tr("&Choose Character..."), QKeySequence(tr("Ctrl+K")), this, &MainWindow::onChooseCharacter);
@@ -262,6 +295,26 @@ void MainWindow::buildMenus() {
     connect(through, &QAction::triggered, this, [](bool on) { FloatingPanel::setClickThrough(on); });
     connect(customs, &QMenu::aboutToShow, this, [this, customs] { customs_->fillMenu(customs); });
     customs_->fillMenu(customs);  // (a menu with nothing in it doesn't open on some platforms)
+
+    view->addSeparator();
+    view->addAction(tr("&Search Everything..."), QKeySequence(tr("Ctrl+Shift+F")), this, [this] {
+        if (searchBox_->isVisible()) {
+            searchBox_->setFocus(Qt::ShortcutFocusReason);
+            searchBox_->selectAll();
+            return;
+        }
+        // A native menu bar (macOS) has no room for it: the Search page's own box.
+        tabs_->setTabVisible(tabs_->indexOf(searchPage_), true);
+        tabs_->setCurrentWidget(searchPage_);
+        searchPage_->focusBox();
+    });
+    searchBox_ = new QLineEdit(menuBar());
+    searchBox_->setPlaceholderText(tr("Search everything  (Ctrl+Shift+F)"));
+    searchBox_->setClearButtonEnabled(true);
+    searchBox_->setFixedWidth(320);
+    searchBox_->setToolTip(tr("Items, mobs, zones, quests, exaltations, spells and AAs - results on the Search page"));
+    menuBar()->setCornerWidget(searchBox_, Qt::TopRightCorner);
+    connect(searchBox_, &QLineEdit::returnPressed, this, [this] { runSearch(searchBox_->text()); });
 
     QMenu* set = menuBar()->addMenu(tr("&Settings"));
     QAction* follow = set->addAction(tr("&Follow Active Character"), this, [this](bool on) {
@@ -751,6 +804,14 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 exportReminder_->grab().save(prefix + "-export-reminder.png");
                 exportReminder_->hide();
                 if (auto* hunt = findChild<HuntPage*>()) hunt->grabFinderForTest(prefix + "-exalt-finder.png", "affliction");
+                {  // the search page, a couple of ways
+                    const int was = tabs_->currentIndex();
+                    for (const char* q : {"handmaiden", "fear"}) {
+                        runSearch(QString::fromLatin1(q));
+                        grab().save(prefix + "-search-" + q + ".png");
+                    }
+                    tabs_->setCurrentIndex(was);
+                }
                 {  // the custom overlays' starters, fed what the log has
                     int shot = 0;
                     QString second;

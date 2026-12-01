@@ -311,6 +311,11 @@ KillsPage::KillsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     connect(search_, &QLineEdit::textChanged, this, [this] { reload(); });
 }
 
+void KillsPage::findMob(const QString& mob) {
+    search_->setText(mob);  // reloads
+    if (!rows_.empty()) mobTable_->setCurrentIndex(model_->index(0, 0));
+}
+
 void KillsPage::showMobLoot() {
     const int row = mobTable_ ? mobTable_->currentIndex().row() : -1;
     drops_.clear();
