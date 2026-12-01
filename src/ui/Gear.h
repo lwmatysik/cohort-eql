@@ -145,7 +145,7 @@ private:
     bool reloadInventory();  // true if it changed
     void reloadSpellbook();
     Store& db_;
-    std::string character_;
+    std::string character_, server_;
     int64_t logId_ = -1;
     std::vector<std::string> trio_;
     bool guessed_ = false;

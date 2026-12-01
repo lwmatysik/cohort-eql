@@ -69,7 +69,7 @@ void ExportReminder::check(const Snapshot& s) {
     };
     // Inventory: none yet, or since the last one you've looted something that beats what you wear
     // (the log has every drop, but not what you put on).
-    const ExportFile inv = findExport(s.status.path, s.status.character, "Inventory");
+    const ExportFile inv = findExport(s.status.path, s.status.character, s.status.server, "Inventory");
     if (inv.path.isEmpty()) {
         add("inventory", "/outputfile inventory", tr("So Kits knows what you wear, and what every swap would trade."));
     } else {
@@ -87,7 +87,7 @@ void ExportReminder::check(const Snapshot& s) {
     else if (marks.levelTs > book)
         add("spellbook", "/outputfile spellbook", tr("You've reached level %1 since the last one: new spells to count.").arg(level));
     // Achievements: none yet, or you've earned one since.
-    const ExportFile ach = findExport(s.status.path, s.status.character, "Achievements");
+    const ExportFile ach = findExport(s.status.path, s.status.character, s.status.server, "Achievements");
     if (ach.path.isEmpty())
         add("achievements", "/outputfile achievements", tr("For the Achievements tab: what's done, and how far along the rest are."));
     else if (marks.achievementTs > ach.time)

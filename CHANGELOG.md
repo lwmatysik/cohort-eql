@@ -9,6 +9,13 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - The inventory reminder only asks when a drop beats what you wear in its slot: Cohort already
   knows everything you loot (from the log); the export only tells it what you've put on.
 
+- Lighter: starting up peaks around 95 MB instead of 150 (the last week of your log is replayed a
+  line at a time, not held whole), runs in about 95 MB instead of 110, and replays that week three
+  times as fast (spell lookups are remembered). The export files are found by name instead of
+  listing the game folder's thousands of files every few seconds; tabs don't redraw while the window
+  is minimized; the alerts overlay redraws twice a second for countdowns (ten only while an alert
+  fades), and not at all while it's put away.
+
 ## 0.5.0 - 2026-11-30
 
 - An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each

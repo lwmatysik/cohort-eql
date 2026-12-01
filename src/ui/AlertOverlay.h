@@ -14,6 +14,7 @@ public:
     explicit AlertOverlay(AlertCenter& alerts);
 
 protected:
+    void showEvent(QShowEvent* e) override;
     void paintEvent(QPaintEvent*) override;
     void addMenuItems(QMenu& menu, const QPoint& local) override;
     void menuDone() override;

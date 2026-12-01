@@ -42,6 +42,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* e) override;
+    void changeEvent(QEvent* e) override;
 
 private:
     void buildMenus();
@@ -91,6 +92,7 @@ private:
 
     uint64_t lastVersion_ = 0;
     uint64_t lastCommits_ = 0;
+    bool staleWhileMinimized_ = false;  // the visible tab skipped updates while minimized
     int64_t lastLogId_ = -1;
     int lastTab_ = -1;
 };

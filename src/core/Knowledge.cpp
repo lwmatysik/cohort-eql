@@ -44,6 +44,8 @@ Knowledge::~Knowledge() { close(); }
 void Knowledge::close() {
     if (db_) sqlite3_close(db_);
     db_ = nullptr;
+    std::lock_guard<std::mutex> lock(spellMemoLock_);
+    spellMemo_.clear();
 }
 
 bool Knowledge::open(const std::string& path, std::string* err) {
@@ -178,6 +180,19 @@ std::vector<unsigned char> Knowledge::iconPng(int iconId) const {
 
 std::optional<Knowledge::Spell> Knowledge::spell(std::string_view name) const {
     if (!db_) return std::nullopt;
+    const std::string asked(name);
+    {
+        std::lock_guard<std::mutex> lock(spellMemoLock_);
+        if (auto it = spellMemo_.find(asked); it != spellMemo_.end()) return it->second;
+    }
+    auto found = spellUncached(name);
+    std::lock_guard<std::mutex> lock(spellMemoLock_);
+    if (spellMemo_.size() > 4096) spellMemo_.clear();  // (a few hundred spells in practice)
+    spellMemo_.emplace(asked, found);
+    return found;
+}
+
+std::optional<Knowledge::Spell> Knowledge::spellUncached(std::string_view name) const {
     Q q(db_, "SELECT name, coalesce(icon_id,0), coalesce(description,''), coalesce(classes,''), coalesce(mana,0), "
              "coalesce(cast_time,0), coalesce(recast_time,0), coalesce(duration,''), coalesce(target_type,''), "
              "coalesce(spell_type,''), coalesce(resist,''), coalesce(skill,''), coalesce(range,0), coalesce(effects,''), "

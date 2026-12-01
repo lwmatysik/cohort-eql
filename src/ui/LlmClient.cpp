@@ -29,7 +29,14 @@ QString networkError(QNetworkReply* r) {
 }
 }  // namespace
 
-LlmClient::LlmClient(QObject* parent) : QObject(parent), net_(new QNetworkAccessManager(this)) {}
+LlmClient::LlmClient(QObject* parent) : QObject(parent) {}
+
+// Made on the first question: Qt's network stack (and its TLS library) loads with it, and most runs
+// never ask anything.
+QNetworkAccessManager* LlmClient::net() {
+    if (!net_) net_ = new QNetworkAccessManager(this);
+    return net_;
+}
 
 void LlmClient::send(const llm::Request& r) {
     cancel();
@@ -41,7 +48,7 @@ void LlmClient::send(const llm::Request& r) {
     usage_ = {};
     clock_.start();
     // A local model can think for minutes before its first word; the cloud ones answer quickly.
-    reply_ = net_->post(toRequest(c, llm::isLocal(r.base) ? 600000 : 180000), c.body);
+    reply_ = net()->post(toRequest(c, llm::isLocal(r.base) ? 600000 : 180000), c.body);
     connect(reply_, &QNetworkReply::readyRead, this, &LlmClient::onData);
     connect(reply_, &QNetworkReply::finished, this, &LlmClient::onDone);
 }
@@ -98,7 +105,7 @@ void LlmClient::onDone() {
 
 void LlmClient::listModels(llm::Wire wire, const QString& base, const QString& key) {
     const llm::HttpCall c = llm::modelsCall(wire, base, key);
-    QNetworkReply* r = net_->get(toRequest(c, 15000));
+    QNetworkReply* r = net()->get(toRequest(c, 15000));
     connect(r, &QNetworkReply::finished, this, [this, r, wire] {
         r->deleteLater();
         const QByteArray body = r->readAll();

@@ -15,6 +15,7 @@
 #include "core/Knowledge.h"
 #include "core/Respawn.h"
 #include "core/Text.h"
+#include "ui/Exports.h"
 #include "ui/Util.h"
 
 namespace eqb::ui {
@@ -41,6 +42,7 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
         character_ = s.status.character;
         learnedStale_ = true;
         logPath_ = s.status.path;
+        server_ = s.status.server;
         invPath_.clear();
         invTime_ = 0;
         inventory_.clear();
@@ -64,7 +66,18 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
 void Gear::reloadSpellbook() {
     const QDir game = QFileInfo(U(logPath_)).absoluteDir().filePath("..");
     std::map<std::string, std::pair<std::string, int64_t>> found;  // class code ("" if none) -> file, time
-    for (const QFileInfo& f : game.entryInfoList({U(character_) + "_*-Spellbook.txt", U(character_) + "-Spellbook.txt"}, QDir::Files)) {
+    // By name when the server's known (one per class; the game folder is too big to list often).
+    QFileInfoList files;
+    if (!server_.empty()) {
+        const QString base = U(character_) + "_" + U(server_);
+        QStringList names{base + "-Spellbook.txt", U(character_) + "-Spellbook.txt"};
+        for (const auto& c : kits::classes()) names << base + "-" + QString::fromLatin1(c.code) + "-Spellbook.txt";
+        for (const QString& n : names)
+            if (const QFileInfo f(game.filePath(n)); f.isFile()) files << f;
+    } else {
+        files = game.entryInfoList({U(character_) + "_*-Spellbook.txt", U(character_) + "-Spellbook.txt"}, QDir::Files);
+    }
+    for (const QFileInfo& f : files) {
         // The class code: what sits between the server and "-Spellbook" ("..._freeport-SHD-Spellbook.txt").
         QString base = f.fileName();
         base.chop(static_cast<int>(QStringLiteral("-Spellbook.txt").size()));
@@ -94,9 +107,8 @@ bool Gear::reloadInventory() {
     invChecked_ = now;
     reloadSpellbook();
     const QDir game = QFileInfo(U(logPath_)).absoluteDir().filePath("..");
-    QFileInfo best;
-    for (const QFileInfo& f : game.entryInfoList({U(character_) + "_*-Inventory.txt", U(character_) + "-Inventory.txt"}, QDir::Files))
-        if (!best.exists() || f.lastModified() > best.lastModified()) best = f;
+    const ExportFile found = findExport(logPath_, character_, server_, "Inventory");  // by name when it can
+    const QFileInfo best = found.path.isEmpty() ? QFileInfo() : QFileInfo(found.path);
     if (!best.exists()) {
         const bool had = !inventory_.empty();
         inventory_.clear();

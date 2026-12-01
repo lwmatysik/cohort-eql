@@ -4,6 +4,7 @@
 // lines about spells, abilities, deaths, logins, kills and zones since a time, oldest first, as
 // the live feed would have carried them.
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -20,6 +21,10 @@ struct ReplayOptions {
     uint64_t upTo = 0;   // bytes of the file to read (0: all of it)
 };
 
+// Each line, oldest first, handed over as it's read: a week of a busy log is a hundred thousand
+// of them, too many to hold at once for nothing. Returns how many.
+size_t replayLog(const std::string& path, const ReplayOptions& opt, const std::function<void(const FeedItem&)>& each);
+// The same, collected (small logs; tests).
 std::vector<FeedItem> replayLog(const std::string& path, const ReplayOptions& opt);
 
 // Where lines from `since` on begin in the file (a line start; 0 if the whole file is newer),

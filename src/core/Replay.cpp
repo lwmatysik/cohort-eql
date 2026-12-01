@@ -75,8 +75,14 @@ uint64_t replayOffset(const std::string& path, int64_t since, uint64_t upTo) {
 
 std::vector<FeedItem> replayLog(const std::string& path, const ReplayOptions& opt) {
     std::vector<FeedItem> out;
+    replayLog(path, opt, [&](const FeedItem& item) { out.push_back(item); });
+    return out;
+}
+
+size_t replayLog(const std::string& path, const ReplayOptions& opt, const std::function<void(const FeedItem&)>& each) {
+    size_t count = 0;
     std::ifstream f(path, std::ios::binary);
-    if (!f) return out;
+    if (!f) return count;
     f.seekg(0, std::ios::end);
     uint64_t end = static_cast<uint64_t>(f.tellg());
     if (opt.upTo && opt.upTo < end) end = opt.upTo;
@@ -84,12 +90,13 @@ std::vector<FeedItem> replayLog(const std::string& path, const ReplayOptions& op
     Parser parser(opt.character);
     if (opt.spellMessages) parser.setSpellMessages(opt.spellMessages);
     Event ev;
+    FeedItem item;  // one, reused: its strings keep their buffers from line to line
     int64_t lastTs = 0;  // the previous line's time, any line (a login says how long since)
     std::string chunk, carry;
     f.clear();
     f.seekg(static_cast<std::streamoff>(start));
     for (uint64_t pos = start; pos < end;) {
-        chunk.resize(static_cast<size_t>(std::min<uint64_t>(end - pos, 4 * kStep)));
+        chunk.resize(static_cast<size_t>(std::min<uint64_t>(end - pos, kStep)));  // a megabyte at a time: small, and as fast
         f.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
         const size_t got = static_cast<size_t>(f.gcount());
         if (got == 0) break;
@@ -103,13 +110,14 @@ std::vector<FeedItem> replayLog(const std::string& path, const ReplayOptions& op
             const int64_t prev = lastTs;
             lastTs = ev.ts;
             if (ev.ts < opt.since || !wanted(ev)) continue;
-            out.emplace_back();
-            fillFeedItem(ev, out.back());  // copies: `ev` points into `carry`
-            if (ev.kind == Kind::Login) out.back().value = prev > 0 && ev.ts > prev ? ev.ts - prev : 0;
+            fillFeedItem(ev, item);  // copies: `ev` points into `carry`
+            if (ev.kind == Kind::Login) item.value = prev > 0 && ev.ts > prev ? ev.ts - prev : 0;
+            each(item);
+            ++count;
         }
         carry.erase(0, at);
     }
-    return out;
+    return count;
 }
 
 }  // namespace eqb

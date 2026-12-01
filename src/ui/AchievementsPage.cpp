@@ -79,7 +79,8 @@ void AchievementsPage::updatePage(const Snapshot& s, bool) {
     checked_ = now;
     logPath_ = s.status.path;
     character_ = s.status.character;
-    const ExportFile f = findExport(logPath_, character_, "Achievements");
+    server_ = s.status.server;
+    const ExportFile f = findExport(logPath_, character_, server_, "Achievements");
     if (!moved && f.path == file_.path && f.time == file_.time) return;
     file_ = f;
     load();

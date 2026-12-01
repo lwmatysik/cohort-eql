@@ -3,6 +3,9 @@
 #include <optional>
 #include <string>
 #include <functional>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <string_view>
 #include <tuple>
 #include <vector>
@@ -168,8 +171,13 @@ public:
 
 private:
     std::optional<Quest> questExact(std::string_view name) const;
+    std::optional<Spell> spellUncached(std::string_view name) const;
     sqlite3* db_ = nullptr;
     std::string path_;
+    // spell(), remembered: the alerts ask about the same few spells for every cast and landing (a
+    // week's replay at startup is thousands of lookups). By the name asked with; cleared on open.
+    mutable std::mutex spellMemoLock_;
+    mutable std::unordered_map<std::string, std::optional<Spell>> spellMemo_;
 };
 
 // Where the shipped knowledge.sqlite lives: an explicit override, then next to the executable,

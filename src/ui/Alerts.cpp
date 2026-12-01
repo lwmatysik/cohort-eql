@@ -533,17 +533,16 @@ void AlertCenter::rebuildFromLog() {
     opt.since = QDateTime::currentSecsSinceEpoch() - 7 * 86400;
     QElapsedTimer took;
     took.start();
-    const std::vector<FeedItem> past = replayLog(logPath_, opt);
     buffs_.clear();
     timers_.clear();
     cc_.clear();
     recentCasts_.clear();
-    for (const FeedItem& f : past) {
+    const size_t replayed = replayLog(logPath_, opt, [this](const FeedItem& f) {  // one line at a time
         replayNow_ = f.ts * 1000LL;
         timers_.tick(replayNow_);  // casts go off as they did
         cc_.tick(replayNow_);
         applyState(f, U(f.text));
-    }
+    });
     replayNow_ = 0;
     recentCasts_.clear();
     const qint64 now = nowMs();  // what's run out since, quietly (it's old news)
@@ -556,7 +555,7 @@ void AlertCenter::rebuildFromLog() {
         if (c.timerId && c.end <= now) c.done = c.warned = true;
     emit buffsChanged();
     if (std::getenv("EQB_VERBOSE"))
-        std::fprintf(stderr, "alerts: replayed %zu lines of the last week in %lld ms: %zu buffs, %zu timers\n", past.size(),
+        std::fprintf(stderr, "alerts: replayed %zu lines of the last week in %lld ms: %zu buffs, %zu timers\n", replayed,
                      static_cast<long long>(took.elapsed()), buffs_.size(), timers_.timers().size());
     if (std::getenv("EQB_VERBOSE"))
         for (const auto& [spell, counts] : timers_.tickRuns())

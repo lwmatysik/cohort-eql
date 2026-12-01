@@ -38,7 +38,8 @@ private:
     void onData();
     void onDone();
 
-    QNetworkAccessManager* net_;
+    QNetworkAccessManager* net();
+    QNetworkAccessManager* net_ = nullptr;
     QPointer<QNetworkReply> reply_;
     std::unique_ptr<llm::StreamParser> parser_;
     QByteArray errorBody_;

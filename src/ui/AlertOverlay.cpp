@@ -27,13 +27,28 @@ AlertOverlay::AlertOverlay(AlertCenter& alerts)
     setHeader(tr("Alerts"), QString(), false);
     frame_.setInterval(100);
     connect(&frame_, &QTimer::timeout, this, [this] {
+        if (!isVisible()) {  // put away: nothing to draw (showing it starts the frames again)
+            frame_.stop();
+            return;
+        }
         update();
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const bool fading = !alerts_.recent().empty() && now - alerts_.recent().front().at < holdSecs_ * 1000LL;
         if (!fading && alerts_.countdowns().empty()) frame_.stop();
+        // A fade wants smooth frames; countdowns alone change a second at a time (an hour-long one
+        // running all session doesn't need ten frames a second).
+        else frame_.setInterval(fading ? 100 : 500);
     });
-    connect(&alerts_, &AlertCenter::fired, this, [this] { frame_.start(); });
+    connect(&alerts_, &AlertCenter::fired, this, [this] {
+        frame_.setInterval(100);  // a fade: smooth from the start
+        frame_.start();
+    });
     connect(&alerts_, &AlertCenter::countdownsChanged, this, [this] { frame_.start(); });
+}
+
+void AlertOverlay::showEvent(QShowEvent* e) {
+    FloatingPanel::showEvent(e);
+    frame_.start();  // (it stops while the overlay's put away)
 }
 
 void AlertOverlay::paintEvent(QPaintEvent* e) {

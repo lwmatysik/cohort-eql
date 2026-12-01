@@ -579,9 +579,12 @@ void MainWindow::onTimer() {
     gear_->update(s, dbChanged);
     alerts_->poll(s);
 
-    // Only the visible tab does work. The feed also keeps up while hidden, or its ring would lap it.
+    // Only the visible tab does work - and none while the window's minimized (the overlays over the
+    // game carry on; restoring it brings the tab up to date). The feed also keeps up while hidden,
+    // or its ring would lap it.
     Page* visible = (tab >= 0 && tab < static_cast<int>(pages_.size())) ? pages_[static_cast<size_t>(tab)] : nullptr;
-    if (visible) visible->updatePage(s, dbChanged || tabChanged);
+    if (isMinimized()) staleWhileMinimized_ = true;
+    else if (visible) visible->updatePage(s, dbChanged || tabChanged || std::exchange(staleWhileMinimized_, false));
     else if (tabs_->currentWidget() == meter_) meter_->updateFrom(s);
     for (Page* p : pages_)
         if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
@@ -591,6 +594,14 @@ void MainWindow::onTimer() {
     if (overlay_->isVisible()) {
         overlay_->setMergePets(meter_->mergePets());
         overlay_->updateFrom(s);
+    }
+}
+
+void MainWindow::changeEvent(QEvent* e) {
+    QMainWindow::changeEvent(e);
+    if (e->type() == QEvent::WindowStateChange && !isMinimized() && staleWhileMinimized_) {
+        lastVersion_ = 0;  // back up: the next tick brings the tab up to date
+        lastCommits_ = 0;
     }
 }
 

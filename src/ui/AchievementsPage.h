@@ -24,7 +24,7 @@ private:
     void load();
     void fill();
 
-    std::string logPath_, character_;
+    std::string logPath_, character_, server_;
     int64_t checked_ = 0;
     ExportFile file_;
     Achievements data_;
