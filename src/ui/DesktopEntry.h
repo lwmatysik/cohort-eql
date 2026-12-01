@@ -17,7 +17,9 @@ void remove();
 // Installed earlier and the AppImage has moved or been renamed (a new version): point it here.
 void refresh();
 
-// The first run from an AppImage: ask once whether to add it to the applications menu - before the
+// An AppImage's start: offer to move older Cohort AppImages to the trash (the one the menu entry
+// ran, and older ones beside this one), then, on the first run, ask once whether to add it to the
+// applications menu - before the
 // main window shows, so (on Wayland) it has its icon from the start. Later runs keep an entry you
 // said yes to pointing at this AppImage.
 void offerOnce(QWidget* parent);

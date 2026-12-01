@@ -257,6 +257,12 @@ Nothing leaves your computer unless you ask:
   **Open the Release Page** takes you there, and you check the file's SHA-256 before running it
   (`sha256sum` on Linux, `Get-FileHash` on Windows, `shasum -a 256` on macOS).
 
+One Cohort runs at a time - any version, however it's installed; starting a second says the first
+is already running (two would read your log into the same database twice). On Linux, a new
+AppImage offers to move older Cohort AppImages to the trash - the one your applications menu ran,
+and older ones in the same folder - and the menu entry stays with the newest. Your data and
+settings aren't in the AppImage, so they carry over.
+
 ## Troubleshooting
 
 - **Nothing updates** - make sure `/log on` is set in game, and that the status bar names the

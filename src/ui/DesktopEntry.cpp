@@ -3,13 +3,17 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QCoreApplication>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 
 #include <cstdlib>
 
+#include "ui/UpdateWire.h"
 #include "ui/Util.h"
 
 namespace eqb::ui::desktop {
@@ -44,8 +48,34 @@ QString entryText(const QString& appImagePath) {
                "Categories=Game;Utility;\n"
                "Keywords=EverQuest;Legends;EQ;EQL;log;parser;DPS;meter;overlay;leveling;\n"
                "StartupWMClass=cohort-eql\n"
+               "X-Cohort-Version=%4\n"
                "%3\n")
-        .arg('"' + appImagePath + '"', appImagePath, QString::fromLatin1(kMark));
+        .arg('"' + appImagePath + '"', appImagePath, QString::fromLatin1(kMark), QCoreApplication::applicationVersion());
+}
+
+// What our entry says now: the AppImage it runs (TryExec) and that AppImage's version.
+struct Current {
+    QString app;
+    std::optional<update::Version> version;
+};
+Current current() {
+    Current c;
+    QFile f(entryPath());
+    if (!f.open(QIODevice::ReadOnly)) return c;
+    for (const QString& line : QString::fromUtf8(f.readAll()).split('\n')) {
+        if (line.startsWith("TryExec=")) c.app = line.mid(8).trimmed();
+        else if (line.startsWith("X-Cohort-Version=")) c.version = update::parseVersion(line.mid(17).trimmed());
+    }
+    return c;
+}
+
+std::optional<update::Version> running() { return update::parseVersion(QCoreApplication::applicationVersion()); }
+
+// A Cohort AppImage's version from its download name ("Cohort-0.3.0-x86_64.AppImage").
+std::optional<update::Version> versionInName(const QString& fileName) {
+    static const QRegularExpression re(R"(^Cohort-(\d+\.\d+\.\d+)-[^/]*\.AppImage$)", QRegularExpression::CaseInsensitiveOption);
+    const auto m = re.match(fileName);
+    return m.hasMatch() ? update::parseVersion(m.captured(1)) : std::nullopt;
 }
 
 bool ours() {
@@ -120,14 +150,67 @@ void remove() {
 void refresh() {
     const QString app = appImage();
     if (app.isEmpty() || !ours() || !plainPath(app)) return;
+    // An older copy run by mistake doesn't take the entry from a newer one that's still there.
+    const Current was = current();
+    const auto now = running();
+    if (was.app != app && QFileInfo::exists(was.app) && was.version && now && *was.version > *now) return;
     QFile f(entryPath());
     if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()) == entryText(app)) return;
     f.close();
     if (write(entryPath(), entryText(app).toUtf8(), nullptr)) tellDesktop();
 }
 
+// Older Cohort AppImages that would only cause confusion now: the one the menu entry ran (if this
+// one is newer), and older ones beside this one (where a browser saves each download). Offered to
+// the trash, never deleted; a "no" isn't asked about again.
+void offerOldCopies(QWidget* parent) {
+    const QString app = appImage();
+    const auto now = running();
+    if (app.isEmpty() || !now) return;
+    QSettings& cfg = settings();
+    const QStringList kept = cfg.value("Desktop/KeptOld").toStringList();
+    QList<QPair<QString, QString>> old;  // path, version
+    auto consider = [&](const QString& path, std::optional<update::Version> v) {
+        const QFileInfo fi(path);
+        if (path.isEmpty() || !fi.isFile() || fi.absoluteFilePath() == app || kept.contains(fi.absoluteFilePath())) return;
+        if (!v || !(*v < *now)) return;  // only ones known to be older
+        for (const auto& o : old)
+            if (o.first == fi.absoluteFilePath()) return;
+        old.append({fi.absoluteFilePath(), update::versionText(*v)});
+    };
+    if (ours()) {
+        const Current was = current();
+        consider(was.app, was.version ? was.version : versionInName(QFileInfo(was.app).fileName()));
+    }
+    for (const QFileInfo& f : QFileInfo(app).absoluteDir().entryInfoList({"Cohort-*.AppImage", "cohort-*.AppImage"}, QDir::Files))
+        consider(f.absoluteFilePath(), versionInName(f.fileName()));
+    if (old.isEmpty()) return;
+    QString list;
+    for (const auto& [path, version] : old) list += QStringLiteral("<li>%1 <i>(%2)</i></li>").arg(path.toHtmlEscaped(), version);
+    QMessageBox box(QMessageBox::Question, QObject::tr("Older Cohort found"),
+                    QObject::tr("<p>This is Cohort %1. These older copies are still here:</p><ul>%2</ul>"
+                                "<p>Move them to the trash? Your data and settings aren't in them - they stay.</p>")
+                        .arg(QCoreApplication::applicationVersion(), list),
+                    QMessageBox::NoButton, parent);
+    QPushButton* trash = box.addButton(QObject::tr("Move to Trash"), QMessageBox::AcceptRole);
+    box.addButton(QObject::tr("Keep Them"), QMessageBox::RejectRole);
+    box.setDefaultButton(trash);
+    box.exec();
+    QStringList failed;
+    QStringList keep = kept;
+    for (const auto& [path, version] : old) {
+        if (box.clickedButton() != trash) keep << path;
+        else if (!QFile::moveToTrash(path)) failed << path;
+    }
+    cfg.setValue("Desktop/KeptOld", keep);
+    if (!failed.isEmpty())
+        QMessageBox::warning(parent, QObject::tr("Older Cohort found"),
+                             QObject::tr("Couldn't move these to the trash; they're as they were:\n%1").arg(failed.join('\n')));
+}
+
 void offerOnce(QWidget* parent) {
     if (appImage().isEmpty() || std::getenv("EQB_SCREENSHOT") || std::getenv("EQB_QUIET")) return;
+    offerOldCopies(parent);  // (before refresh: it reads where the entry pointed)
     if (installed()) {
         refresh();
         return;

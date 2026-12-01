@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QIcon>
+#include <QLockFile>
 #include <QMessageBox>
 #include <QStandardPaths>
 
@@ -77,6 +78,18 @@ int main(int argc, char** argv) {
     QDir().mkpath(dataDir);
     QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
     const std::string dbPath = ui::S(QDir(dataDir).filePath("cohort.sqlite"));
+
+    // One Cohort at a time - any version, however it was installed: two would read the same log
+    // into the same database, and both put their overlays over the game. (A lock left by a crash
+    // is noticed by its process being gone.)
+    QLockFile running(QDir(dataDir).filePath("cohort-eql.lock"));
+    running.setStaleLockTime(0);
+    if (!running.tryLock(500)) {
+        QMessageBox::information(nullptr, "Cohort",
+                                 QObject::tr("Cohort is already running - look for its window, or its overlays over the game.\n\n"
+                                             "Only one can run at a time: two would read your log into the same database twice."));
+        return 0;
+    }
 
     // Item knowledge: optional; without it items just have no wiki facts or icons.
 #ifdef EQB_DEV_DATA_DIR

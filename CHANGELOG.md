@@ -21,6 +21,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   until the next start).
 - Dying takes your pet's spell timers away too: the game doesn't say your pet died with you, so a
   countdown on it (Augment Death on the old pet) kept running after you'd summoned a new one.
+- One Cohort at a time: starting a second (any version) says the first is already running, instead
+  of both reading your log into the same database.
+- A new AppImage offers to move older Cohort AppImages to the trash (the one the applications menu
+  ran, and older ones beside it), and an older copy run by mistake no longer takes the menu entry.
 - Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
 
 ## 0.4.0 - 2026-11-30
