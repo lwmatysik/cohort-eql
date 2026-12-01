@@ -75,6 +75,7 @@ std::vector<BuffsOverlay::Tile> BuffsOverlay::tiles() const {
         t.end = b.end;
         t.kind = b.bad ? Bad : Good;
         t.bad = b.bad;
+        t.mine = b.mine;
         t.candidates = b.candidates;
         t.sharedBy = b.sharedBy;
         t.line = b.line;
@@ -144,7 +145,7 @@ void BuffsOverlay::paintTile(QPainter& p, const QRect& r, const Tile& t, qint64 
     p.fillRect(r, shade);
     p.restore();
     const QColor edge = t.kind == Bad || (t.kind == Done && t.bad) ? kBad : t.kind == Good ? kGood : kDown;
-    const bool soon = t.kind == Good && t.end > 0 && t.end - now < 30000;  // the last half minute: brighter
+    const bool soon = t.kind == Good && t.end > now && t.end - now < 30000;  // the last half minute: brighter
     QPen pen(soon ? edge.lighter(150) : edge, soon ? 2.2 : 1.4);
     if (t.kind == Down) pen.setStyle(Qt::DashLine);
     p.setPen(pen);
@@ -173,6 +174,7 @@ void BuffsOverlay::paintTile(QPainter& p, const QRect& r, const Tile& t, qint64 
     QColor tc = Qt::white;
     if (t.kind == Down) tl = tr("down"), tc = QColor(240, 130, 120);
     else if (t.kind == Done) tl = tr("done"), tc = QColor(190, 194, 202);
+    else if (t.mine && t.end > 0 && t.end < now) tl = QStringLiteral("?"), tc = kAmber;  // longer than learned: on till it fades
     else if (t.end > 0) tl = left(t.end - now), tc = t.kind == Good ? timeColour(t.end - now) : Qt::white;
     else tl = !t.candidates.isEmpty() ? QStringLiteral("?") : QString::fromUtf8("∞");
     if (t.kind == Down || t.kind == Done) {
@@ -236,6 +238,10 @@ void BuffsOverlay::paintEvent(QPaintEvent* e) {
         QString tip;
         if (t.kind == Down) tip = tr("%1 - you keep it up, and it's down. Right-click to stop keeping it up.").arg(t.name);
         else if (t.kind == Done) tip = tr("%1 - just ended").arg(t.name);
+        else if (t.mine && t.end > 0 && t.end < now)
+            tip = tr("%1 - lasting longer than Cohort has seen it last (an AA or a focus?): it shows until it fades, and its new "
+                     "length is learned then")
+                      .arg(t.name);
         else tip = t.end > 0 ? tr("%1 (%2) - %3 left").arg(t.name, kind, left(t.end - now)) : tr("%1 (%2) - until it fades").arg(t.name, kind);
         if (t.kind != Down && alerts_.keptUp(t.name)) tip += "\n" + tr("You keep this one up.");
         if (t.sharedBy > 1)

@@ -470,8 +470,9 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
                 const QRect row(r.left(), y, r.width(), line);
                 p.drawPixmap(QRect(row.left(), row.top() + 2, line - 6, line - 6), abilityIcon(b->candidates.isEmpty() ? b->spell : b->candidates.front()));
                 const int x = row.left() + line - 2;
-                const QString remain = b->end > 0 ? duration((b->end - nowMs + 999) / 1000) : QStringLiteral("?");
-                const bool soon = b->end > 0 && b->end - nowMs < 30000;
+                const bool over = AlertCenter::overdue(*b, nowMs);  // lasting longer than learned: on till it fades
+                const QString remain = b->end > 0 && !over ? duration((b->end - nowMs + 999) / 1000) : QStringLiteral("?");
+                const bool soon = b->end > 0 && !over && b->end - nowMs < 30000;
                 pair(p, QRect(x, row.top(), row.right() - x, row.height()), b->spell, remain, b->bad ? QColor(240, 140, 140) : kText,
                      soon ? QColor(255, 210, 120) : kDim);
                 y += line;

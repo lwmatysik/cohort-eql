@@ -16,7 +16,7 @@ namespace {
 
 // Bump when parsing or the derived tables change. Everything except `logs` (and hand-made pet
 // links) is derived from the log files, so an upgrade just rebuilds it by re-reading them.
-constexpr int kDataVersion = 14;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who; 13: sold coin; 14: pets from pet-only spells
+constexpr int kDataVersion = 15;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who; 13: sold coin; 14: pets from pet-only spells; 15: an AA bought isn't a point gained
 const char* kDerivedTables[] = {"encounters", "enc_actors", "enc_skills", "enc_targets", "kills", "loot", "coin",
                                 "exp",        "levels",     "deaths",     "zones",       "aa",    "logins",
                                 "enc_procs",  "states",     "locs",        "aa_spend",   "crawls",      "instances",

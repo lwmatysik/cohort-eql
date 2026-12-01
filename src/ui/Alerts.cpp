@@ -513,6 +513,9 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
         case Kind::Damage:  // your damage: an ability's use starts its reuse timer
             if (!f.subject.empty()) timers_.hit(f.subject, lineMs(f), f.target, f.value == 1);
             break;
+        case Kind::AASpend:
+            if (f.subject == "Spell Casting Reinforcement") onReinforcement(f.value);
+            break;
         case Kind::System:
             if (f.subject.empty()) break;
             if (f.value == -2) {  // "Your Frenzy spell did not take hold. (Blocked by Fury.)": it never landed
@@ -566,8 +569,7 @@ void AlertCenter::rebuildFromLog() {
     replayNow_ = 0;
     recentCasts_.clear();
     const qint64 now = nowMs();  // what's run out since, quietly (it's old news)
-    buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return b.end > 0 && now > b.end; }),
-                 buffs_.end());
+    buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return buffOver(b, now, 0); }), buffs_.end());
     timers_.tick(now);
     cc_.tick(now);
     syncTimers();
@@ -872,6 +874,42 @@ int64_t AlertCenter::buffDurationMs(const QString& spell, bool mine) {
     return static_cast<int64_t>(book * buffFactor_);
 }
 
+// Run out: past its end (and `grace`). Yours end with a fade message, though, so one of yours past
+// the time it was expected to last is still on until that says so - an AA or a focus made it
+// longer than Cohort has learned - up to three times the book's (a fade that never came).
+bool AlertCenter::buffOver(const Buff& b, qint64 now, qint64 grace) {
+    if (b.end <= 0 || now <= b.end + grace) return false;
+    if (!b.mine || !b.candidates.empty()) return true;
+    const qint64 book = spellInfo(b.spell).secs * 1000LL;
+    return now > std::max(b.end, b.start + 3 * book) + grace;
+}
+
+void AlertCenter::saveRuns(const std::string& spell) {
+    QStringList parts;
+    for (const auto& [ticks, n] : buffRuns_[spell]) parts << QString("%1:%2").arg(ticks).arg(n);
+    settings().setValue("BuffTicks3/" + character_ + "/" + U(spell), parts.join(','));
+}
+
+// Spell Casting Reinforcement bought (a rank up): your beneficial spells last longer by its share
+// (5/15/30/50%), so what's been learned of their lengths - all of it older than this - grows by
+// as much. Live only: the replay's purchases are already in what was learned since.
+void AlertCenter::onReinforcement(int rank) {
+    static constexpr double kShare[] = {0, 0.05, 0.15, 0.30, 0.50};
+    if (character_.isEmpty() || replayNow_ || rank < 1 || rank > 4) return;
+    const double k = (1 + kShare[rank]) / (1 + kShare[rank - 1]);
+    for (auto& [spell, runs] : buffRuns_) {
+        std::map<int, int> scaled;
+        for (const auto& [ticks, n] : runs) scaled[static_cast<int>(std::lround(ticks * k))] += n;
+        runs = std::move(scaled);
+        saveRuns(spell);
+    }
+    for (double& r : durationSamples_) r *= k;
+    buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
+    QVariantList all;
+    for (double r : durationSamples_) all << r;
+    settings().setValue("BuffDurations3/" + character_, all);
+}
+
 void AlertCenter::sampleDuration(const Buff& b, qint64 now) {
     const SpellInfo& info = spellInfo(b.spell);
     if (info.secs < 60 || character_.isEmpty()) return;  // short ones say too little
@@ -883,9 +921,7 @@ void AlertCenter::sampleDuration(const Buff& b, qint64 now) {
     // In ticks: the fade line comes 4-9 s after a buff ends (Endure Magic's 40:30 faded at 40:34
     // to 40:39), so take that off and round.
     ++runs[static_cast<int>(std::max<qint64>(0, now - b.start - kFadeLag + 3000) / 6000)];
-    QStringList parts;
-    for (const auto& [ticks, n] : runs) parts << QString("%1:%2").arg(ticks).arg(n);
-    settings().setValue("BuffTicks3/" + character_ + "/" + b.spell, parts.join(','));
+    saveRuns(S(b.spell));
     durationSamples_.push_back(static_cast<double>(now - b.start) / (info.secs * 1000.0));
     if (durationSamples_.size() > 20) durationSamples_.erase(durationSamples_.begin());
     buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
@@ -1297,8 +1333,7 @@ void AlertCenter::tickCountdowns() {
     const qint64 now = nowMs();
     if (!buffs_.empty()) {  // run out (a little grace: the fade message usually says so first)
         const auto before = buffs_.size();
-        buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return b.end > 0 && now > b.end + 3000; }),
-                     buffs_.end());
+        buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(), [&](const Buff& b) { return buffOver(b, now, 3000); }), buffs_.end());
         if (buffs_.size() != before) emit buffsChanged();
     }
     checkKeptBuffs(now);

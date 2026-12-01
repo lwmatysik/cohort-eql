@@ -146,6 +146,9 @@ public:
     std::vector<AllyBuff> allyBuffs() const;
     static QString baseName(const QString& spell);  // "Lich IV" -> "Lich"
 
+    // One of yours past the end Cohort expected (it lasts longer than learned): on until it fades.
+    static bool overdue(const Buff& b, qint64 now) { return b.mine && b.end > 0 && now > b.end; }
+
     // Running countdowns, soonest first (finished ones drop off a few seconds after they end).
     const std::vector<Countdown>& countdowns() const { return countdowns_; }
     void cancelCountdown(int index);
@@ -261,6 +264,9 @@ private:
     qint64 lastDeathMs_ = 0;
     QHash<QString, QString> resolved_; // shared landing message -> the spell you said it is (per character)
     void checkKeptBuffs(qint64 now);
+    bool buffOver(const Buff& b, qint64 now, qint64 grace);
+    void saveRuns(const std::string& spell);
+    void onReinforcement(int rank);
     void know(const std::string& spell);
     bool isMine(const QString& spell) const;  // cast, memorized or in your spellbook
     // How much longer your buffs last than the wiki says, learned from their fades (per character).

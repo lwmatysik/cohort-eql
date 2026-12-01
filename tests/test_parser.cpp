@@ -198,6 +198,17 @@ TEST(loot_and_coin) {
     CHECK_EQ(e.amount2, 3145);
     e = P("You looted a Rusty Dagger from a gnoll's corpse and sold it for 4 gold.");
     CHECK_EQ(e.amount2, 400);
+    e = P("You have gained the ability \"Spell Casting Reinforcement\" at a cost of 2 ability points.");
+    CHECK_EQ(e.kind, Kind::AASpend);
+    CHECK_EQ(e.skill, "Spell Casting Reinforcement");
+    CHECK_EQ(e.amount, 1);
+    CHECK_EQ(e.amount2, 2);
+    e = P("You have improved Spell Casting Reinforcement 3 at a cost of 6 ability points.");
+    CHECK_EQ(e.kind, Kind::AASpend);
+    CHECK_EQ(e.skill, "Spell Casting Reinforcement");
+    CHECK_EQ(e.amount, 3);
+    e = P("You have gained the ability to use Kick.");
+    CHECK(e.kind != Kind::AASpend);
     e = P("Your Frenzy spell did not take hold. (Blocked by Fury.)");
     CHECK_EQ(e.kind, Kind::System);
     CHECK_EQ(e.extra, "blocked");

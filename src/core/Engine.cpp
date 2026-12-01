@@ -152,7 +152,8 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
               : ev.kind == Kind::System && ev.extra == "blocked" ? -2
               : ev.kind == Kind::Chat && ev.skill == kPetLeaves ? 2
               : (ev.kind == Kind::CastBegin || ev.kind == Kind::CastInterrupt) && ev.actor != "You" ? 3
-              : ev.kind == Kind::Status && ev.extra == "awakened" ? 4 : 0;
+              : ev.kind == Kind::Status && ev.extra == "awakened" ? 4
+              : ev.kind == Kind::AASpend ? ev.amount : 0;
     f.ts = ev.ts;
     f.kind = ev.kind;
     f.text.assign(ev.text);
@@ -194,6 +195,9 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
         case Kind::System:  // an ability's cooldown: which, and how long; a spell memorized: which
             if (ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "blocked") f.subject.assign(ev.skill);
             else f.subject.clear();
+            break;
+        case Kind::AASpend:  // an AA bought: which (value: its rank now)
+            f.subject.assign(ev.skill);
             break;
         default: f.subject.clear();
     }

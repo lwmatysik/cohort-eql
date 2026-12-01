@@ -903,6 +903,19 @@ bool Parser::youLines(sv t, Event& ev) const {
         return true;
     }
     body = t;
+    if (eatPrefix(body, "You have gained the ability \"")) {
+        // "You have gained the ability "Spell Casting Reinforcement" at a cost of 2 ability points." -
+        // its first rank. ("You have gained the ability to use Kick." is a skill, not an AA.)
+        sv name, cost;
+        if (!splitFirst(body, "\" at a cost of ", name, cost)) return false;
+        ev.skill = name;
+        ev.amount = 1;
+        sv n, tail;
+        if (splitFirst(cost, " ", n, tail)) toInt(n, ev.amount2);
+        ev.kind = Kind::AASpend;
+        return true;
+    }
+    body = t;
     if (eatPrefix(body, "You have gained ") && contains(body, "ability point")) {
         // "You have gained an ability point!  You now have 5 ability points."
         // "You have gained 3 ability points!  You now have 9 ability points."

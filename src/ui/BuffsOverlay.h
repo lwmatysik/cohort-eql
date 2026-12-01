@@ -30,6 +30,7 @@ private:
         qint64 start = 0, end = 0;  // ms; end 0 = until it fades
         Kind kind = Good;
         bool bad = false;            // (a Done tile: what it was)
+        bool mine = false;           // one of your spells (ends with its fade message)
         QStringList candidates;      // a shared landing message: which spell it was isn't known
         int sharedBy = 0;            // a likely guess among this many that share its landing message
         QString line;                // that message
