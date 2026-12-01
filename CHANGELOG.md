@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.4.0 - 2026-11-30
+
 - Custom overlays (View > Custom Overlays): put together your own floating overlay from widgets -
   numbers (DPS, kills or experience an hour, time to level, coin and more), a damage meter, the
   experience bar, countdowns (all, or only spells, mezzes, abilities or respawns), buffs, the fight,
