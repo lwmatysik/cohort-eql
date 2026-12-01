@@ -27,6 +27,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   ran, and older ones beside it), and an older copy run by mistake no longer takes the menu entry.
 - A DoT or debuff cast that never lands (at a mob that just died, say) no longer leaves a countdown
   with nobody's name on it: with no landing and no tick on anyone, it goes after a few seconds.
+- DoT countdowns learn their real length right: the longest run that repeats, not the most common
+  one - kills and recasts cut most runs short, so Ignite Blood VI had learned 30 s where your focus
+  makes it 54 (and Dooming Darkness 18 s of its 90). Never under the book's length.
 - Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
 
 ## 0.4.0 - 2026-11-30

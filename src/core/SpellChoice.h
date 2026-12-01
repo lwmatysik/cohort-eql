@@ -37,6 +37,14 @@ std::optional<double> durationFactor(const std::vector<double>& ratios);
 // long one scatter; the real length repeats), the shorter on a tie. nullopt with nothing twice.
 std::optional<int> likelyTicks(const std::map<int, int>& runs);
 
+// A DoT's real length, in ticks, from how many each run counted (its landing to its last tick,
+// rounded) and the book's length (0 if unknown). Deaths and recasts only cut runs short, so the
+// length is at the long end; and where it lands in the game's six-second tick makes a whole run
+// count the length or one more (Asystole's 42 s: seven ticks 396 times, eight 172). So: the
+// longest count seen twice - one less when that one less repeats too. Never under the book (focus
+// only stretches a spell), and runs over three times it don't count (no focus goes that far).
+std::optional<int> dotTicks(const std::map<int, int>& runs, int bookTicks);
+
 // "/outputfile spellbook" (<Character>_<server>-Spellbook.txt): the spells you own. Tab-separated
 // lines with a level and a name in some order (a header line, if any, is skipped).
 std::vector<std::pair<int, std::string>> parseSpellbook(std::string_view text);

@@ -120,6 +120,23 @@ TEST(spell_length_from_its_runs) {
     CHECK(!likelyTicks({}));
 }
 
+TEST(dot_length_is_the_longest_that_repeats) {
+    // Ignite Blood VI, Nov 30 (54 s with your focus: nine ticks): mostly cut short by kills and
+    // recasts. The most frequent (five) said 30 s; the timer ran out 24 s early.
+    CHECK(dotTicks({{3, 3}, {5, 12}, {7, 4}, {9, 2}}, 7) == std::optional<int>(9));
+    // A whole run counts the length or one more (where it landed in the tick): the pair's lower.
+    CHECK(dotTicks({{7, 396}, {8, 172}}, 7) == std::optional<int>(7));         // Asystole, the book's 42 s
+    CHECK(dotTicks({{1, 18}, {7, 478}, {8, 459}}, 5) == std::optional<int>(7));  // Odium VII: 42 s with focus
+    CHECK(dotTicks({{9, 101}, {10, 42}}, 7) == std::optional<int>(9));          // Ignite Blood V: 54 s
+    // Dooming Darkness (90 s): mobs mostly die first; the two whole runs are its length.
+    CHECK(dotTicks({{3, 297}, {4, 9}, {5, 197}, {15, 2}, {17, 1}}, 15) == std::optional<int>(15));
+    // Never under the book: only cut-short runs so far.
+    CHECK(dotTicks({{5, 101}, {6, 14}, {7, 35}, {9, 9}, {16, 1}}, 16) == std::optional<int>(16));
+    CHECK(dotTicks({{40, 3}, {7, 5}}, 7) == std::optional<int>(7));  // over three times the book: not a run
+    CHECK(!dotTicks({{9, 1}}, 7));  // once isn't enough
+    CHECK(!dotTicks({}, 7));
+}
+
 TEST(shared_landing_line_not_yours) {
     // A druid's buff on you: none of your classes cast any of them.
     const std::vector<SpellCandidate> druid{{"Strength of Earth", "Druid - Level 7"}, {"Strength of Stone", "Druid - Level 34"}};

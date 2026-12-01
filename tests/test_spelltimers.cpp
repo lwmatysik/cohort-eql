@@ -17,6 +17,8 @@ SpellTimers::Facts spellBook(const std::string& spell) {
         f = {54, 2.5, "Vampiric Curse", "Someone pales.", "", true};
     } else if (spell == "Quickness") {
         f = {660, 3.1, "Quickness", "Someone feels much faster.", "Your speed returns to normal."};
+    } else if (spell == "Chilling Embrace") {
+        f = {36, 2.5, "Chilling Embrace", "Someone is wracked by an icy chill.", "", true};
     } else if (spell == "Lifetap") {
         f = {0, 1.5, "Lifetap", "Someone staggers.", ""};  // instant
     }
@@ -189,16 +191,16 @@ TEST(dot_length_from_ticks_whatever_the_phase) {
     // seven ticks; another time it landed 5 s before a tick and ticked six. Both are 36 s.
     SpellTimers t(spellBook);
     auto run = [&](int64_t from, int first, int ticks) {
-        const int64_t at = cast(t, "Asystole", from);
-        t.landedOn("A rock golem", "", "A rock golem clutches their chest.", at);
-        for (int k = 0; k < ticks; ++k) t.hit("Asystole", at + (first + 6 * k) * S, "A rock golem");
+        const int64_t at = cast(t, "Chilling Embrace", from);
+        t.landedOn("A rock golem", "", "A rock golem is wracked by an icy chill.", at);
+        for (int k = 0; k < ticks; ++k) t.hit("Chilling Embrace", at + (first + 6 * k) * S, "A rock golem");
         t.tick(at + 300 * S);
     };
     run(0, 1, 7);         // 1, 7, ... 37
     run(1000 * S, 5, 6);  // 5, 11, ... 35
     run(2000 * S, 1, 7);
     run(3000 * S, 5, 6);
-    CHECK(t.learnedTicks("Asystole") == std::optional<int64_t>(6));  // 36 s, not 42
+    CHECK(t.learnedTicks("Chilling Embrace") == std::optional<int64_t>(6));  // 36 s, not 42
 }
 
 TEST(spell_landing_before_its_timer_starts) {

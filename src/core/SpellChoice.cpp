@@ -60,6 +60,16 @@ std::optional<int> likelyTicks(const std::map<int, int>& runs) {
     return best;
 }
 
+std::optional<int> dotTicks(const std::map<int, int>& runs, int bookTicks) {
+    std::optional<int> longest;
+    for (const auto& [ticks, n] : runs)  // ascending: the last that qualifies is the longest
+        if (ticks > 0 && n >= 2 && (bookTicks <= 0 || ticks <= 3 * bookTicks)) longest = ticks;
+    if (!longest) return std::nullopt;
+    int len = *longest;
+    if (auto below = runs.find(len - 1); below != runs.end() && below->second >= 2) len -= 1;  // the pair: the lower
+    return std::max(len, bookTicks);
+}
+
 std::vector<std::pair<int, std::string>> parseSpellbook(std::string_view text) {
     std::vector<std::pair<int, std::string>> out;
     while (!text.empty()) {

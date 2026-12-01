@@ -73,7 +73,8 @@ public:
     // A DoT's real length, in ticks: your focus effects stretch some spells (Odium VII's 30 s is 42),
     // so it's learned from how long after landing it last ticked, in six-second ticks (it lands at
     // any point in the game's tick, so the count of ticks varies by one; the time doesn't) - the
-    // longest seen at least twice (a run cut short by a death or a recast is only ever shorter).
+    // longest seen at least twice, in at least 5% of the runs (a run cut short by a death or a recast
+    // is only ever shorter; the share keeps out a same-named mob's ticks taken for this one's).
     std::optional<int64_t> learnedTicks(const std::string& spell) const;
     const std::map<std::string, std::map<int, int>>& tickRuns() const { return runs_; }  // spell -> ticks -> how often
     void setTickRuns(const std::string& spell, std::map<int, int> runs);  // remembered from an earlier run
@@ -101,13 +102,13 @@ private:
     void start(Timer t);
     void drop(const std::function<bool(const Timer&)>& which);
     bool isMine(const std::string& cast, const std::string& spell, std::string_view line);
-    const Facts& facts(const std::string& spell);
+    const Facts& facts(const std::string& spell) const;  // (cached)
     int64_t durationMs(const std::string& spell);  // learned from ticks, else the book's
     void ranOut(const Timer& t);                    // a DoT's run is over: remember how long it ticked
     void know(const std::string& ability);
 
     Lookup lookup_;
-    std::map<std::string, Facts> facts_;
+    mutable std::map<std::string, Facts> facts_;
     std::vector<Timer> timers_;
     uint64_t nextId_ = 1, changes_ = 0;
 

@@ -37,7 +37,7 @@ std::string SpellTimers::baseName(std::string_view spell) {
     return std::string(s);
 }
 
-const SpellTimers::Facts& SpellTimers::facts(const std::string& spell) {
+const SpellTimers::Facts& SpellTimers::facts(const std::string& spell) const {
     auto it = facts_.find(spell);
     if (it != facts_.end()) return it->second;
     Facts f = lookup_ ? lookup_(spell) : Facts{};
@@ -62,7 +62,7 @@ int64_t SpellTimers::durationMs(const std::string& spell) {
 std::optional<int64_t> SpellTimers::learnedTicks(const std::string& spell) const {
     auto it = runs_.find(spell);
     if (it == runs_.end()) return std::nullopt;
-    if (const auto n = likelyTicks(it->second)) return *n;
+    if (const auto n = dotTicks(it->second, static_cast<int>((facts(spell).secs + 3) / 6))) return *n;
     return std::nullopt;
 }
 
