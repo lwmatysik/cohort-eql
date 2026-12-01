@@ -23,8 +23,9 @@ RUN pip3 install --no-cache-dir "cmake>=3.27,<4" "aqtinstall>=3.2,<4" \
 ARG ECM_VERSION=6.8.0
 ARG LAYERSHELL_VERSION=6.2.5
 RUN git clone --depth 1 --branch v${ECM_VERSION} https://invent.kde.org/frameworks/extra-cmake-modules.git /tmp/ecm \
-    && cmake -S /tmp/ecm -B /tmp/ecm/build -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local \
-    && cmake --install /tmp/ecm/build && rm -rf /tmp/ecm
+    && cmake -S /tmp/ecm -B /tmp/ecm/build -G Ninja -DBUILD_TESTING=OFF -DBUILD_HTML_DOCS=OFF -DBUILD_MAN_DOCS=OFF \
+         -DBUILD_QTHELP_DOCS=OFF -DCMAKE_INSTALL_PREFIX=/usr/local \
+    && cmake --build /tmp/ecm/build && cmake --install /tmp/ecm/build && rm -rf /tmp/ecm
 RUN git clone --depth 1 --branch v${LAYERSHELL_VERSION} https://invent.kde.org/plasma/layer-shell-qt.git /tmp/lsq \
     && CC=gcc-12 CXX=g++-12 cmake -S /tmp/lsq -B /tmp/lsq/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
          -DCMAKE_PREFIX_PATH=/opt/qt/${QT_VERSION}/gcc_64 -DCMAKE_INSTALL_PREFIX=/opt/qt/${QT_VERSION}/gcc_64 \
