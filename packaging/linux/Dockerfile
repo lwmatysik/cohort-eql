@@ -12,6 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libpulse0 libasound2 \
       libxrandr2 libspeechd2 pkg-config wayland-protocols libwayland-bin \
     && rm -rf /var/lib/apt/lists/*
+# The compilers by their versioned names (there's no plain cc/c++): for every build below.
+ENV CC=gcc-12 CXX=g++-12
 
 RUN pip3 install --no-cache-dir "cmake>=3.27,<4" "aqtinstall>=3.2,<4" \
     && aqt install-qt linux desktop ${QT_VERSION} linux_gcc_64 -m qtmultimedia qtspeech -O /opt/qt
@@ -27,7 +29,7 @@ RUN git clone --depth 1 --branch v${ECM_VERSION} https://invent.kde.org/framewor
          -DBUILD_QTHELP_DOCS=OFF -DCMAKE_INSTALL_PREFIX=/usr/local \
     && cmake --build /tmp/ecm/build && cmake --install /tmp/ecm/build && rm -rf /tmp/ecm
 RUN git clone --depth 1 --branch v${LAYERSHELL_VERSION} https://invent.kde.org/plasma/layer-shell-qt.git /tmp/lsq \
-    && CC=gcc-12 CXX=g++-12 cmake -S /tmp/lsq -B /tmp/lsq/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    && cmake -S /tmp/lsq -B /tmp/lsq/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
          -DCMAKE_PREFIX_PATH=/opt/qt/${QT_VERSION}/gcc_64 -DCMAKE_INSTALL_PREFIX=/opt/qt/${QT_VERSION}/gcc_64 \
          -DKDE_INSTALL_USE_QT_SYS_PATHS=ON -DBUILD_TESTING=OFF \
     && cmake --build /tmp/lsq/build && cmake --install /tmp/lsq/build && rm -rf /tmp/lsq \
@@ -40,4 +42,4 @@ RUN curl -fsSL -o /usr/local/bin/linuxdeploy \
       https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage \
     && chmod +x /usr/local/bin/linuxdeploy /usr/local/bin/linuxdeploy-plugin-qt
 
-ENV CC=gcc-12 CXX=g++-12 QT_ROOT_DIR=/opt/qt/${QT_VERSION}/gcc_64 APPIMAGE_EXTRACT_AND_RUN=1 HOME=/tmp
+ENV QT_ROOT_DIR=/opt/qt/${QT_VERSION}/gcc_64 APPIMAGE_EXTRACT_AND_RUN=1 HOME=/tmp
