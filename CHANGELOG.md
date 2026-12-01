@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.6.0 - 2026-12-01
+
 - The inventory reminder only asks when a drop beats what you wear in its slot: Cohort already
   knows everything you loot (from the log); the export only tells it what you've put on.
 
