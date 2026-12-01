@@ -160,6 +160,16 @@ public:
     struct TaskRow { std::string task; int64_t assigned = 0, updated = 0; int updates = 0; bool achievement = false; int64_t last = 0; };
     std::vector<TaskRow> tasks(int64_t logId);
 
+    // What the "/outputfile ..." files and /who go out of date after: your last own /who line (and
+    // the level it said), your last level up, and the last achievement the log saw you earn.
+    struct ExportMarks {
+        int64_t whoTs = 0, levelTs = 0, achievementTs = 0;
+        int whoLevel = 0, level = 0;
+    };
+    ExportMarks exportMarks(int64_t logId);
+    // Items you've looted and kept (not sold) since `since`, each once, newest first.
+    std::vector<std::string> keptSince(int64_t logId, int64_t since, int limit);
+
     // Your treasure hunt: items you want, per character (kept across re-imports).
     struct HuntRow { std::string item, slot, trio, note; int64_t added = 0; };
     std::vector<HuntRow> hunt(const std::string& character);

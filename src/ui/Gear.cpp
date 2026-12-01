@@ -58,27 +58,32 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
     }
 }
 
-// "/outputfile spellbook" writes <Character>_<server>-Spellbook.txt beside the inventory file.
+// "/outputfile spellbook" writes <Character>_<server>-<CLASS>-Spellbook.txt beside the inventory
+// file, one per class you've exported it as (older games: <Character>_<server>-Spellbook.txt). The
+// spells you own are all of them together.
 void Gear::reloadSpellbook() {
     const QDir game = QFileInfo(U(logPath_)).absoluteDir().filePath("..");
-    QFileInfo best;
-    for (const QFileInfo& f : game.entryInfoList({U(character_) + "_*-Spellbook.txt", U(character_) + "-Spellbook.txt"}, QDir::Files))
-        if (!best.exists() || f.lastModified() > best.lastModified()) best = f;
-    if (!best.exists()) {
-        spellbook_.clear();
-        bookPath_.clear();
-        return;
+    std::map<std::string, std::pair<std::string, int64_t>> found;  // class code ("" if none) -> file, time
+    for (const QFileInfo& f : game.entryInfoList({U(character_) + "_*-Spellbook.txt", U(character_) + "-Spellbook.txt"}, QDir::Files)) {
+        // The class code: what sits between the server and "-Spellbook" ("..._freeport-SHD-Spellbook.txt").
+        QString base = f.fileName();
+        base.chop(static_cast<int>(QStringLiteral("-Spellbook.txt").size()));
+        const qsizetype dash = base.lastIndexOf('-');
+        const std::string code = dash > 0 ? S(base.mid(dash + 1)) : std::string();
+        const int64_t t = f.lastModified().toSecsSinceEpoch();
+        auto& slot = found[code];
+        if (slot.first.empty() || t > slot.second) slot = {S(f.absoluteFilePath()), t};
     }
-    const int64_t t = best.lastModified().toSecsSinceEpoch();
-    if (S(best.absoluteFilePath()) == bookPath_ && t == bookTime_) return;
-    QFile file(best.absoluteFilePath());
-    if (!file.open(QIODevice::ReadOnly)) return;
-    const QByteArray bytes = file.readAll();
+    if (found == books_) return;
+    books_ = std::move(found);
     spellbook_.clear();
-    for (auto& [level, name] : parseSpellbook(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size()))))
-        spellbook_.insert(std::move(name));
-    bookPath_ = S(best.absoluteFilePath());
-    bookTime_ = t;
+    for (const auto& [code, file] : books_) {
+        QFile in(U(file.first));
+        if (!in.open(QIODevice::ReadOnly)) continue;
+        const QByteArray bytes = in.readAll();
+        for (auto& [level, name] : parseSpellbook(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size()))))
+            spellbook_.insert(std::move(name));
+    }
 }
 
 // "/outputfile inventory" writes <Character>_<server>-Inventory.txt into the game folder (the

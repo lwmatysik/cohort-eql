@@ -646,6 +646,34 @@ std::vector<Store::LootRow> Store::loot(int64_t logId, const std::string& filter
     return out;
 }
 
+Store::ExportMarks Store::exportMarks(int64_t logId) {
+    ExportMarks m;
+    {
+        Stmt q(prep("SELECT ts, level FROM who WHERE log_id = ? ORDER BY ts DESC LIMIT 1"));
+        q.b(1, logId);
+        if (q.step()) m.whoTs = q.i64(0), m.whoLevel = static_cast<int>(q.i64(1));
+    }
+    {
+        Stmt q(prep("SELECT ts, level FROM levels WHERE log_id = ? ORDER BY ts DESC LIMIT 1"));
+        q.b(1, logId);
+        if (q.step()) m.levelTs = q.i64(0), m.level = static_cast<int>(q.i64(1));
+    }
+    {
+        Stmt q(prep("SELECT MAX(ts) FROM tasks WHERE log_id = ? AND event = 'achievement'"));
+        q.b(1, logId);
+        if (q.step()) m.achievementTs = q.i64(0);
+    }
+    return m;
+}
+
+std::vector<std::string> Store::keptSince(int64_t logId, int64_t since, int limit) {
+    std::vector<std::string> out;
+    Stmt q(prep("SELECT item FROM loot WHERE log_id = ? AND ts > ? AND disposition <> 'sold' GROUP BY item ORDER BY MAX(ts) DESC LIMIT ?"));
+    q.b(1, logId).b(2, since).b(3, limit);
+    while (q.step()) out.push_back(q.str(0));
+    return out;
+}
+
 std::vector<std::pair<std::string, int64_t>> Store::coinBySource(int64_t logId, int64_t since) {
     std::vector<std::pair<std::string, int64_t>> out;
     Stmt q(prep("SELECT source, SUM(copper) FROM coin WHERE log_id = ? AND ts >= ? GROUP BY source ORDER BY 2 DESC"));

@@ -53,7 +53,9 @@
 #include "ui/AssistantPage.h"
 #include "ui/CrawlOverlay.h"
 #include "ui/CrawlPage.h"
+#include "ui/AchievementsPage.h"
 #include "ui/CustomOverlay.h"
+#include "ui/ExportReminder.h"
 #include "ui/OverlayEditor.h"
 #include "ui/CrawlTracker.h"
 #include "ui/MapsPage.h"
@@ -117,6 +119,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     levelingOverlay_ = new LevelingOverlay(db_);
     connect(levelingOverlay_, &LevelingOverlay::hidden, this, [this] { setLevelingOverlayVisible(false); });
     customs_ = new CustomOverlays(engine_, db_, *alerts_, this);
+    exportReminder_ = new ExportReminder(db_, *gear_);
     auto* kits = new KitsPage(*gear_);
     auto* hunt = new HuntPage(*gear_, db_);
     auto openItem = [this](const QString& name) {
@@ -132,6 +135,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     auto* quests = new QuestsPage(*gear_);
     connect(quests, &QuestsPage::openItem, this, openItem);
     addPage(quests, tr("Quests"));
+    addPage(new AchievementsPage, tr("Achievements"));
     addPage(new TimersPage(*alerts_, *gear_, db_), tr("Timers"));
     addPage(new FactionsPage(db_), tr("Factions"));
     triggersPage_ = new TriggersPage(*alerts_);
@@ -205,6 +209,7 @@ MainWindow::~MainWindow() {
     delete alertOverlay_;
     delete buffsOverlay_;
     delete levelingOverlay_;
+    delete exportReminder_;  // (it uses gear_, a child: gone after this)
     delete overlay_;
     delete crawlOverlay_;
 }
@@ -260,6 +265,12 @@ void MainWindow::buildMenus() {
     follow->setChecked(settings().value("AutoFollow", true).toBool());
     follow->setToolTip(tr("Switch automatically to whichever character log is being written"));
     set->addAction(tr("&Encounter Timeout..."), this, &MainWindow::onTimeout);
+    auto* remind = set->addAction(tr("Export &Reminders"));
+    remind->setCheckable(true);
+    remind->setToolTip(tr("A short list over the game of what to type (/outputfile inventory, spellbook, achievements, /who) "
+                          "when Cohort's copy is missing or out of date"));
+    connect(set, &QMenu::aboutToShow, remind, [remind] { remind->setChecked(ExportReminder::enabled()); });
+    connect(remind, &QAction::triggered, this, [](bool on) { ExportReminder::setEnabled(on); });
     QMenu* look = set->addMenu(tr("A&ppearance"));
     auto* looks = new QActionGroup(look);
     for (const auto& [mode, label] : {std::pair{Appearance::System, tr("Follow the &System")},
@@ -573,6 +584,7 @@ void MainWindow::onTimer() {
         if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
     if (levelingOverlay_->isVisible()) levelingOverlay_->updateFrom(s, dbChanged);
     customs_->update(s, dbChanged);
+    exportReminder_->update(s, dbChanged);
     if (overlay_->isVisible()) {
         overlay_->setMergePets(meter_->mergePets());
         overlay_->updateFrom(s);
@@ -592,6 +604,8 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     crawlOverlay_->saveGeometry();
     crawlOverlay_->hide();
     customs_->closeAll();
+    if (exportReminder_->isVisible()) exportReminder_->saveGeometry();
+    exportReminder_->hide();
     cfg.sync();
     e->accept();
 }
@@ -700,6 +714,9 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
                 levelingOverlay_->updateFrom(engine_.snapshot(), true);
                 levelingOverlay_->grab().save(prefix + "-leveling-overlay.png");
+                exportReminder_->showForTest(engine_.snapshot());
+                exportReminder_->grab().save(prefix + "-export-reminder.png");
+                exportReminder_->hide();
                 {  // the custom overlays' starters, fed what the log has
                     int shot = 0;
                     QString second;

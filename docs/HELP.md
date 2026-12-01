@@ -14,7 +14,15 @@ file the game writes and turns it into meters, checklists, alerts and answers. I
 4. Optional but worth it: type `/outputfile inventory` in game now and then. The app picks the
    file up by itself and the **Kits** tab then knows what you're wearing and what you own.
    `/outputfile spellbook` tells it which spells you have, so the buffs overlay can name the buffs
-   Quick Buff casts.
+   Quick Buff casts (it reads every class's you've exported). `/outputfile achievements` fills the
+   **Achievements** tab, and `/who` tells it your level, classes and race.
+
+   A short list over the game - **Bring Cohort up to date** - shows which of these are missing or
+   out of date: the inventory once you've looted gear one of your kits lists, the spellbook once
+   you've levelled, achievements once you've earned one, `/who` once you're past the level it last
+   said. Each line goes when Cohort sees it done, and the list when it's empty. Right-click > Hide
+   puts it away until your next login, the × on a line skips that one for good, and Never Show
+   This turns it off (**Settings > Export Reminders** brings it back, every line with it).
 
 The status bar shows the log being read, how many lines a minute are arriving, how long since the
 last one (it keeps climbing if `/log` is off), how much of the log the app understood, and the
@@ -90,6 +98,10 @@ dark look of Cohort's own.
   - **Track** the ones you're doing (they lead the list); **I turned it in** when you have - hand-ins
     aren't in the log. **Hunt what's missing** puts the rest on your treasure hunt.
   - Show **Plane of Sky** or **Epics** on their own.
+- **Achievements** - from `/outputfile achievements`: by category, how many are done, each one's
+  steps, and the counts ("2,167 / 10,000"). The race, class and deity unlocks are under *Untapped
+  Potential*. Show the open ones, all, or the done ones, and filter by name or step. Type the
+  command again in game and the tab brings itself up to date.
 - **Timers** - countdowns (your triggers, spell, mez and ability timers), named mobs you've seen die
   with when they're back, and your tasks (weekly ones marked with how far into the week they are).
   - A named's respawn is **your time** if you set one (**Set my respawn time...**), else what **your

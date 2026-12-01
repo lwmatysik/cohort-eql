@@ -28,6 +28,7 @@ class MapsPage;
 class LootPage;
 class OverlayWindow;
 class Page;
+class ExportReminder;
 class StatusStats;
 
 class MainWindow : public QMainWindow {
@@ -82,6 +83,7 @@ private:
     QAction* alertsAction_ = nullptr;
     BuffsOverlay* buffsOverlay_ = nullptr;
     LevelingOverlay* levelingOverlay_ = nullptr;
+    ExportReminder* exportReminder_ = nullptr;
     QAction* levelingAction_ = nullptr;
     QAction* buffsAction_ = nullptr;
     TriggersPage* triggersPage_ = nullptr;

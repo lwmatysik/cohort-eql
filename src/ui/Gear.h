@@ -71,6 +71,12 @@ public:
     const std::string& inventoryFile() const { return invPath_; }
     // The spells you own, from "/outputfile spellbook" (empty without one).
     const std::set<std::string>& spellbook() const { return spellbook_; }
+    // When each class's spellbook was exported: class code ("SHD"; "" for a file without one) -> time.
+    std::map<std::string, int64_t> spellbookTimes() const {
+        std::map<std::string, int64_t> out;
+        for (const auto& [code, file] : books_) out[code] = file.second;
+        return out;
+    }
     int64_t inventoryTime() const { return invTime_; }
 
     // Where an item ranks in your kits at the current tier: 1 = the pick, 2+ = runner-ups.
@@ -148,8 +154,7 @@ private:
     std::unordered_map<std::string, size_t> heldByKey_, wornBySlot_;  // into held_
     std::string logPath_, invPath_;
     std::set<std::string> spellbook_;
-    std::string bookPath_;
-    int64_t bookTime_ = 0;
+    std::map<std::string, std::pair<std::string, int64_t>> books_;  // class code -> spellbook file, its time
     int64_t invTime_ = 0, invChecked_ = 0;
     std::vector<Store::HuntRow> hunt_;
     std::unordered_map<std::string, std::vector<Source>> huntSources_;  // by item name

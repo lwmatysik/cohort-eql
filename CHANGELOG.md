@@ -6,6 +6,15 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each
+  category, every step, and how far along the counts are - race, class and deity unlocks included.
+- **Bring Cohort up to date**: a short list over the game of what to type - `/outputfile inventory`,
+  `spellbook` and `achievements`, and `/who` - only when Cohort's copy is missing or out of date
+  (kit gear looted since the inventory, a level since the spellbook or /who, an achievement since
+  the last export). Lines tick themselves off; hide it until next login, skip a line for good, or
+  turn it off (Settings > Export Reminders).
+- Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
+
 ## 0.4.0 - 2026-11-30
 
 - Custom overlays (View > Custom Overlays): put together your own floating overlay from widgets -

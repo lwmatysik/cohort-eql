@@ -172,6 +172,10 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
 - **Timers**: those countdowns, plus every named mob you've seen die with when the wiki says it's
   back up (generic names like "a skeleton" only match their own zone's entry), and the tasks the
   game assigned you, weekly ones with how far into the week they are.
+- **Achievements**: from `/outputfile achievements` - what's done and what's left in each category,
+  every step and how far along its count is (race, class and deity unlocks included). A short list
+  over the game reminds you to export your inventory, spellbook and achievements and type `/who`
+  when Cohort's copy is missing or out of date, and ticks each off as you do it.
 - **Factions**: every faction change the log reported, summed per faction for the session and
   all time, with each hit. The game prints changes, not standings, and the tab says so.
 - **Status bar**: log size, lines a minute, time since the last log line (it keeps climbing if
