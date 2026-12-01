@@ -10,11 +10,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libfreetype-dev \
       libdbus-1-dev libwayland-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
       libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libpulse0 libasound2 \
-      libxrandr2 libspeechd2 \
+      libxrandr2 libspeechd2 pkg-config wayland-protocols libwayland-bin \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip3 install --no-cache-dir "cmake>=3.27,<4" "aqtinstall>=3.2,<4" \
     && aqt install-qt linux desktop ${QT_VERSION} linux_gcc_64 -m qtmultimedia qtspeech -O /opt/qt
+
+# KDE's layer-shell-qt, built against this Qt: on Wayland the overlays are overlay-layer surfaces,
+# the only way a Wayland window stays above a game (a plain one can't keep itself on top). It needs
+# KDE's CMake modules (ECM) to build. Installed into Qt's own folders, so the app finds it and the
+# Wayland shell plugin sits with Qt's others for linuxdeploy to gather.
+ARG ECM_VERSION=6.8.0
+ARG LAYERSHELL_VERSION=6.2.5
+RUN git clone --depth 1 --branch v${ECM_VERSION} https://invent.kde.org/frameworks/extra-cmake-modules.git /tmp/ecm \
+    && cmake -S /tmp/ecm -B /tmp/ecm/build -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local \
+    && cmake --install /tmp/ecm/build && rm -rf /tmp/ecm
+RUN git clone --depth 1 --branch v${LAYERSHELL_VERSION} https://invent.kde.org/plasma/layer-shell-qt.git /tmp/lsq \
+    && CC=gcc-12 CXX=g++-12 cmake -S /tmp/lsq -B /tmp/lsq/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+         -DCMAKE_PREFIX_PATH=/opt/qt/${QT_VERSION}/gcc_64 -DCMAKE_INSTALL_PREFIX=/opt/qt/${QT_VERSION}/gcc_64 \
+         -DKDE_INSTALL_USE_QT_SYS_PATHS=ON -DBUILD_TESTING=OFF \
+    && cmake --build /tmp/lsq/build && cmake --install /tmp/lsq/build && rm -rf /tmp/lsq \
+    && test -f /opt/qt/${QT_VERSION}/gcc_64/plugins/wayland-shell-integration/liblayer-shell.so
 
 # linuxdeploy and its Qt plugin, which gather Qt and the libraries the app needs into the AppImage.
 RUN curl -fsSL -o /usr/local/bin/linuxdeploy \

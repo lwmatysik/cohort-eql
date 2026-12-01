@@ -13,6 +13,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   (kit gear looted since the inventory, a level since the spellbook or /who, an achievement since
   the last export). Click a command to copy it; lines tick themselves off; hide it until next login, skip a line for good, or
   turn it off (Settings > Export Reminders).
+- The AppImage's overlays stay above the game on Wayland again: it carries KDE's layer-shell
+  support now (the AppImage was built without it, so on Wayland its overlays were ordinary windows
+  the game covered).
 - The AppImage asks about the applications menu before its window opens, and tells KDE about the
   entry at once, so on Wayland the window has its icon from the first run (it used to stay generic
   until the next start).
