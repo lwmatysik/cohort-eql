@@ -11,6 +11,7 @@
 
 #include "core/Engine.h"
 #include "core/Kits.h"
+#include "core/Knowledge.h"
 #include "core/Respawn.h"
 #include "core/Store.h"
 
@@ -126,6 +127,17 @@ public:
     // Named mobs in a zone (as the log names it) with a respawn time: for starting a timer by hand.
     std::vector<std::string> namedIn(std::string_view zone) const;
 
+    // Exaltations: whether an item's effect is new to you, better than yours (a higher rank of one
+    // you have), or one you have - on anything you hold, socketed, or in exaltation storage. Unknown
+    // without an inventory dump.
+    enum class Have { Unknown, New, Better, Owned };
+    struct HaveEffect {
+        int rank = 0;
+        std::string effect, item;  // yours, and what it's on
+    };
+    Have exaltHave(const Knowledge::Effect& e, const HaveEffect** mine = nullptr) const;
+    bool holds() const { return !held_.empty(); }  // an inventory dump is read
+
     const std::vector<Store::HuntRow>& hunt() const { return hunt_; }
     const Store::HuntRow* huntEntry(std::string_view itemName) const;
     void addHunt(const std::string& item, const std::string& slot, const std::string& note = {});
@@ -162,6 +174,10 @@ private:
     std::map<std::string, std::pair<std::string, int64_t>> books_;  // class code -> spellbook file, its time
     int64_t invTime_ = 0, invChecked_ = 0;
     std::vector<Store::HuntRow> hunt_;
+    std::vector<std::string> exaltStore_;  // Inventory > Storage > Exaltation
+    mutable bool effectsStale_ = true;
+    mutable std::unordered_map<std::string, HaveEffect> haveEffects_;  // "kind|family" -> your best
+    void loadEffects() const;
     std::unordered_map<std::string, std::vector<Source>> huntSources_;  // by item name
     // By normalized name (lazy): (respawn text, zone key) for each zone the wiki lists it in.
     mutable std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> respawns_;

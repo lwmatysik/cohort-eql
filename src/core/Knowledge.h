@@ -103,6 +103,16 @@ public:
     std::vector<unsigned char> spellIconPng(int iconId) const;
     // What the wiki says a mob drops: item names.
     std::vector<std::string> dropsOf(std::string_view mob) const;
+    // Exaltations: the effects an item can give up (focus, click, worn, proc - see core/Exalt.h).
+    // "Bone-Clasped Girdle (Exaltation)" and "... +2" find the item's. Read once, then from memory.
+    struct Effect {
+        std::string kind, name;  // kind: focus | click | worn | proc
+    };
+    std::vector<Effect> effectsOf(std::string_view itemName) const;
+    struct EffectItem {
+        std::string item, classes, kind, effect;
+    };
+    const std::vector<EffectItem>& exaltables() const;  // every item's, for searching
     // Item names matching a search (full-text, prefix match on each word).
     std::vector<std::string> search(std::string_view text, int limit) const;
 
@@ -184,6 +194,11 @@ private:
     // spell(), remembered: the alerts ask about the same few spells for every cast and landing (a
     // week's replay at startup is thousands of lookups). By the name asked with; cleared on open.
     mutable std::mutex spellMemoLock_;
+    mutable std::mutex exaltLock_;
+    mutable bool exaltLoaded_ = false;
+    mutable std::vector<EffectItem> exalt_;
+    mutable std::unordered_map<std::string, std::vector<size_t>> exaltByItem_;  // keyOf(item) -> into exalt_
+    void loadExalts() const;
     mutable std::unordered_map<std::string, std::optional<Spell>> spellMemo_;
 };
 

@@ -23,7 +23,9 @@ class StatTile;
 
 // An item's card as the wiki has it - flags, stats at its upgrade tier, focus - as rich text: the
 // item page's (`full`), or a shorter one for a tooltip.
-QString itemCardHtml(const Knowledge::Item& info, bool full);
+class Gear;
+// With `gear`, its exaltations say how they stand against what you have.
+QString itemCardHtml(const Knowledge::Item& info, bool full, const Gear* gear = nullptr);
 
 // One item: what the wiki knows (stats, what drops it, what it's for) beside what your log
 // shows (how often, from whom, where, how fast, over time).
@@ -35,9 +37,11 @@ public:
 
     std::function<void()> onBack;
     void setBackText(const QString& where);  // "← Maps": where the back arrow goes
+    void setGear(const Gear* gear) { gear_ = gear; }
 
 private:
     Store& db_;
+    const Gear* gear_ = nullptr;
     std::string item_;
 
     QLabel *icon_, *title_, *wikiLink_;

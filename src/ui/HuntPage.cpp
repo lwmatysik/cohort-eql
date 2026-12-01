@@ -20,6 +20,8 @@
 #include "core/Respawn.h"
 #include "core/Tracker.h"
 #include "ui/Charts.h"
+#include "ui/ExaltFinder.h"
+#include "ui/Exalts.h"
 #include "ui/Gear.h"
 #include "ui/Util.h"
 
@@ -72,22 +74,35 @@ HuntPage::HuntPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_
     connect(add_, &QLineEdit::returnPressed, this, &HuntPage::addTyped);
     auto* addBtn = new QPushButton(tr("Add"), this);
     connect(addBtn, &QPushButton::clicked, this, &HuntPage::addTyped);
+    auto* exalts = new QPushButton(tr("Find Exaltations..."), this);
+    exalts->setToolTip(tr("Search the focus, click, worn and proc effects items can give up as exaltations, and hunt the items"));
+    connect(exalts, &QPushButton::clicked, this, [this] {
+        if (!finder_) {
+            finder_ = new ExaltFinder(gear_, this);
+            connect(finder_, &ExaltFinder::openItem, this, &HuntPage::openItem);
+        }
+        finder_->show();
+        finder_->raise();
+        finder_->activateWindow();
+    });
     summary_ = new QLabel(this);
     auto* top = new QHBoxLayout;
     top->addWidget(add_, 1);
     top->addWidget(addBtn);
+    top->addWidget(exalts);
     top->addSpacing(16);
     top->addWidget(summary_);
 
-    model_ = new FnModel({{tr("Item")}, {tr("For")}, {tr("Where")}, {tr("Status")}});
+    model_ = new FnModel({{tr("Item")}, {tr("For")}, {tr("Exaltation")}, {tr("Where")}, {tr("Status")}});
     model_->text = [this](int row, int col) -> QString {
         if (row < 0 || row >= static_cast<int>(rows_.size())) return {};
         const Row& r = rows_[static_cast<size_t>(row)];
         switch (col) {
             case 0: return U(r.hunt.item);
             case 1: return U(r.hunt.slot);
-            case 2: return r.where;
-            case 3:
+            case 2: return exaltShort(r.hunt.item, &gear_);
+            case 3: return r.where;
+            case 4:
                 if (!r.owned) return tr("Hunting");
                 return r.owned->tier > 0 ? tr("Found +%1 · %2").arg(r.owned->tier).arg(dateTime(r.owned->last))
                                          : tr("Found · %1").arg(dateTime(r.owned->last));
@@ -95,14 +110,16 @@ HuntPage::HuntPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_
         return {};
     };
     model_->colour = [this](int row, int col) -> QColor {
-        if (col != 3 || row < 0 || row >= static_cast<int>(rows_.size())) return {};
+        if (row < 0 || row >= static_cast<int>(rows_.size())) return {};
+        if (col == 2) return exaltWanted(rows_[static_cast<size_t>(row)].hunt.item, &gear_) ? exaltColour() : QColor();
+        if (col != 4) return {};
         return rows_[static_cast<size_t>(row)].owned ? kFound : QColor();
     };
     model_->icon = [this](int row, int col) -> QPixmap {
         if (col != 0 || row < 0 || row >= static_cast<int>(rows_.size())) return {};
         return itemIcon(rows_[static_cast<size_t>(row)].hunt.item);
     };
-    table_ = makeTable(model_, {260, 160, 260, 150}, this);
+    table_ = makeTable(model_, {240, 150, 200, 240, 140}, this);
     table_->setIconSize(QSize(20, 20));
     table_->verticalHeader()->setDefaultSectionSize(std::max(table_->verticalHeader()->defaultSectionSize(), 24));
     connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this] { showDetail(); });
@@ -192,6 +209,16 @@ HuntPage::HuntPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_
 
 void HuntPage::updatePage(const Snapshot&, bool) {}
 
+void HuntPage::grabFinderForTest(const QString& file, const QString& search) {
+    auto* f = new ExaltFinder(gear_, this);
+    f->setAttribute(Qt::WA_DontShowOnScreen);
+    f->setSearchForTest(search);
+    f->resize(1100, 520);
+    f->show();
+    f->grab().save(file);
+    f->deleteLater();
+}
+
 void HuntPage::addTyped() {
     const QString t = add_->text().trimmed();
     if (t.isEmpty()) return;
@@ -275,6 +302,7 @@ void HuntPage::showDetail() {
     if (!h->slot.empty()) html += "<p>" + tr("For: %1").arg(U(h->slot).toHtmlEscaped());
     if (!h->trio.empty()) html += " · " + U(kits::trioNames(h->trio)).toHtmlEscaped();
     html += "</p>";
+    if (const QString ex = exaltHtml(h->item, &gear_, true); !ex.isEmpty()) html += "<p>" + ex + "</p>";
     if (const auto* own = gear_.owned(h->item))
         html += QString("<p style='color:%1'><b>%2</b></p>")
                     .arg(kFound.name(), tr("Found: you looted it at +%1 (%2)").arg(own->tier).arg(dateTime(own->last)));

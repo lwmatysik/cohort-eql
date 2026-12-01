@@ -21,6 +21,7 @@
 #include "core/Knowledge.h"
 #include "ui/BarList.h"
 #include "ui/Charts.h"
+#include "ui/Exalts.h"
 #include "ui/Util.h"
 #include "core/Tiers.h"
 
@@ -180,7 +181,7 @@ ItemView::ItemView(Store& db, QWidget* parent) : QWidget(parent), db_(db) {
 
 void ItemView::setBackText(const QString& where) { back_->setText(tr("← %1").arg(where)); }
 
-QString itemCardHtml(const Knowledge::Item& info, bool full) {
+QString itemCardHtml(const Knowledge::Item& info, bool full, const Gear* gear) {
     QString html = "<div style='line-height:135%'>";
     if (!info.flags.empty()) html += "<b>" + U(info.flags).toHtmlEscaped().replace("\n", " &middot; ") + "</b><br>";
     QStringList lines = U(info.statsText).split('\n', Qt::SkipEmptyParts);
@@ -197,7 +198,9 @@ QString itemCardHtml(const Knowledge::Item& info, bool full) {
                              .arg(info.tier)
                              .arg(U(tiers::socketsOpen(info.tier)))
                        : QObject::tr("At +%1 (the wiki's base values in brackets)").arg(info.tier));
-    if (!info.focus.empty()) extra << QObject::tr("Focus: %1").arg(U(info.focus).toHtmlEscaped());
+    // What it can give up as an exaltation (its focus among them), else the wiki's focus line.
+    if (const QString ex = exaltHtml(info.name, gear, full); !ex.isEmpty()) extra << ex;
+    else if (!info.focus.empty()) extra << QObject::tr("Focus: %1").arg(U(info.focus).toHtmlEscaped());
     if (full && info.merchantCopper > 0) extra << QObject::tr("Merchant value: %1").arg(coin(info.merchantCopper));
     if (full && !info.era.empty()) extra << QObject::tr("Era: %1").arg(U(info.era).toHtmlEscaped());
     if (full && !info.notes.empty()) extra << "<i>" + U(info.notes).toHtmlEscaped().replace("\n", "<br>") + "</i>";
@@ -220,7 +223,7 @@ void ItemView::showItem(int64_t logId, const std::string& lootedName) {
         const QString page = U(info->page.empty() ? info->name : info->page);
         wikiLink_->setText(QString("<a href=\"https://eqlwiki.com/%1\">%2</a>")
                                .arg(QString(QUrl::toPercentEncoding(QString(page).replace(' ', '_'), "/:")), tr("Wiki page")));
-        facts_->setText(itemCardHtml(*info, true));
+        facts_->setText(itemCardHtml(*info, true, gear_));
         // A wrapped label doesn't pass its height up through the card: reserve it (at the card's
         // narrowest), or the lines after the stats get cut off.
         facts_->setMinimumHeight(facts_->heightForWidth(card_->minimumWidth() - 30));

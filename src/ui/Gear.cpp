@@ -12,6 +12,7 @@
 #include <ctime>
 #include <map>
 
+#include "core/Exalt.h"
 #include "core/Knowledge.h"
 #include "core/Respawn.h"
 #include "core/Text.h"
@@ -115,6 +116,8 @@ bool Gear::reloadInventory() {
         held_.clear();
         heldByKey_.clear();
         wornBySlot_.clear();
+        exaltStore_.clear();
+        effectsStale_ = true;
         invPath_.clear();
         return had;
     }
@@ -126,6 +129,8 @@ bool Gear::reloadInventory() {
     held_.clear();
     heldByKey_.clear();
     wornBySlot_.clear();
+    exaltStore_.clear();
+    effectsStale_ = true;
     // Worn slots in the dump's names, to the kit's; paired slots fill 1 then 2 in file order.
     static const std::unordered_map<std::string, std::vector<std::string>> kWorn = {
         {"Head", {"HEAD"}},   {"Face", {"FACE"}},       {"Ear", {"EAR1", "EAR2"}},   {"Neck", {"NECK"}},
@@ -154,6 +159,7 @@ bool Gear::reloadInventory() {
         if (keyRing) {
             // Storage > Equipment: gear you can take out (loadouts park it there too). Storage >
             // Exaltation ("Augmentation" here) holds exaltations, not gear to wear.
+            if (base == "Augmentation") exaltStore_.push_back(name);
             if (base != "Equipment") continue;
             h.where = "equipment storage";
         } else if (dash != std::string::npos && kWorn.count(base)) {
@@ -582,6 +588,36 @@ std::vector<std::pair<std::string, std::string>> Gear::huntIn(std::string_view z
             }
     }
     return out;
+}
+
+void Gear::loadEffects() const {
+    if (!effectsStale_) return;
+    effectsStale_ = false;
+    haveEffects_.clear();
+    // Everything you hold could give its effect up: worn, bags, bank, storage, what's socketed,
+    // and the exaltations kept in storage.
+    auto note = [&](const std::string& item) {
+        for (const auto& e : knowledge().effectsOf(item)) {
+            const auto f = exalt::family(e.name);
+            HaveEffect& h = haveEffects_[e.kind + '|' + f.base];
+            if (f.rank > h.rank) h = {f.rank, e.name, item};
+        }
+    };
+    for (const Held& h : held_) {
+        note(h.name);
+        for (const auto& x : h.exalts) note(x);
+    }
+    for (const auto& x : exaltStore_) note(x);
+}
+
+Gear::Have Gear::exaltHave(const Knowledge::Effect& e, const HaveEffect** mine) const {
+    if (held_.empty()) return Have::Unknown;  // no inventory dump: can't say
+    loadEffects();
+    const auto f = exalt::family(e.name);
+    auto it = haveEffects_.find(e.kind + '|' + f.base);
+    if (it == haveEffects_.end()) return Have::New;
+    if (mine) *mine = &it->second;
+    return f.rank > it->second.rank ? Have::Better : Have::Owned;
 }
 
 const Store::HuntRow* Gear::huntEntry(std::string_view itemName) const {

@@ -10,6 +10,7 @@ class QTextBrowser;
 
 namespace eqb::ui {
 
+class ExaltFinder;
 class FnModel;
 class Gear;
 
@@ -21,6 +22,7 @@ class HuntPage : public Page {
 public:
     HuntPage(Gear& gear, Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
+    void grabFinderForTest(const QString& file, const QString& search);  // screenshot runs
 
 signals:
     void openItem(const QString& name);
@@ -46,6 +48,7 @@ private:
     QPushButton* page_ = nullptr;
     QPushButton* map_ = nullptr;
     QPushButton* parts_ = nullptr;  // hunt a quest's parts
+    ExaltFinder* finder_ = nullptr;
     std::vector<std::pair<std::string, std::string>> missingParts_;  // (part, what it's for) for the current item
 
     struct Row {

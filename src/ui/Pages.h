@@ -28,6 +28,7 @@ public:
     virtual void updatePage(const Snapshot& s, bool dbChanged) = 0;
 };
 
+class Gear;
 class ItemView;
 
 class LootPage : public Page {
@@ -38,6 +39,7 @@ public:
     // without one, back is this tab's list.
     void showItem(const std::string& lootedName, std::function<void()> back = {}, const QString& backTo = {});
     void showList();
+    void setGear(const Gear* gear);
 
 private:
     void reload();
@@ -46,6 +48,7 @@ private:
     QStackedWidget* stack_ = nullptr;
     ItemView* itemView_ = nullptr;
     std::function<void()> back_;  // where the item page's arrow goes, if not the list
+    const Gear* gear_ = nullptr;
     QLineEdit* search_ = nullptr;
     FnModel* model_ = nullptr;
     std::vector<Store::LootRow> rows_;
@@ -56,12 +59,14 @@ public:
     KillsPage(Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
     std::function<void(const QString& item)> onOpenItem;  // an item double-clicked in a mob's loot
+    void setGear(const Gear* gear) { gear_ = gear; }
 
 private:
     void reload();
     void showDeath();
     void showMobLoot();  // what the selected mob has dropped for you, with its estimated rates
     Store& db_;
+    const Gear* gear_ = nullptr;
     int64_t logId_ = 0;
     QLineEdit* search_ = nullptr;
     FnModel* model_ = nullptr;

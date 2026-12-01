@@ -235,6 +235,36 @@ std::vector<unsigned char> Knowledge::spellIconPng(int iconId) const {
     return out;
 }
 
+void Knowledge::loadExalts() const {
+    std::lock_guard lk(exaltLock_);
+    if (exaltLoaded_) return;
+    exaltLoaded_ = true;
+    if (!db_) return;
+    Q q(db_,
+        "SELECT i.name, IFNULL(i.classes, ''), e.kind, e.name FROM item_effects e JOIN items i ON i.id = e.item_id "
+        "WHERE e.kind IN ('focus', 'click', 'worn', 'proc') ORDER BY e.name, i.name");
+    while (q.step()) {
+        exaltByItem_[keyOf(q.str(0))].push_back(exalt_.size());
+        exalt_.push_back({q.str(0), q.str(1), q.str(2), q.str(3)});
+    }
+}
+
+std::vector<Knowledge::Effect> Knowledge::effectsOf(std::string_view itemName) const {
+    loadExalts();
+    std::string k = keyOf(itemName);
+    static constexpr std::string_view kSuffix = " (exaltation)";
+    if (k.size() > kSuffix.size() && k.compare(k.size() - kSuffix.size(), kSuffix.size(), kSuffix) == 0) k.resize(k.size() - kSuffix.size());
+    std::vector<Effect> out;
+    if (auto it = exaltByItem_.find(k); it != exaltByItem_.end())
+        for (size_t i : it->second) out.push_back({exalt_[i].kind, exalt_[i].effect});
+    return out;
+}
+
+const std::vector<Knowledge::EffectItem>& Knowledge::exaltables() const {
+    loadExalts();
+    return exalt_;
+}
+
 std::vector<std::string> Knowledge::dropsOf(std::string_view mob) const {
     std::vector<std::string> out;
     if (!db_) return out;

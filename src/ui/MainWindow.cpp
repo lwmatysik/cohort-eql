@@ -125,6 +125,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(maps_, &MapsPage::openItem, this, openItem);  // the Loot tab beside the map
     killsPage->onOpenItem = openItem;                     // a mob's loot
     maps_->setGear(gear_);
+    lootPage_->setGear(gear_);
+    killsPage->setGear(gear_);
     connect(hunt, &HuntPage::openItem, this, openItem);
     connect(kits, &KitsPage::openHunt, this, [this, hunt] { tabs_->setCurrentWidget(hunt); });
     connect(hunt, &HuntPage::showOnMap, this, showOnMap);
@@ -748,6 +750,7 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 exportReminder_->showForTest(engine_.snapshot());
                 exportReminder_->grab().save(prefix + "-export-reminder.png");
                 exportReminder_->hide();
+                if (auto* hunt = findChild<HuntPage*>()) hunt->grabFinderForTest(prefix + "-exalt-finder.png", "affliction");
                 {  // the custom overlays' starters, fed what the log has
                     int shot = 0;
                     QString second;

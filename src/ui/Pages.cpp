@@ -19,6 +19,7 @@
 #include <ctime>
 
 #include "core/Text.h"
+#include "ui/Exalts.h"
 #include "ui/ItemView.h"
 #include "ui/Util.h"
 #include "core/DropRate.h"
@@ -38,19 +39,32 @@ QLineEdit* searchBox(const QString& placeholder, QWidget* parent) {
 
 LootPage::LootPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     search_ = searchBox(tr("Filter by item, mob or zone"), this);
-    model_ = new FnModel({{tr("When")}, {tr("Item")}, {tr("Qty"), true}, {tr("From")}, {tr("Zone")}, {tr("Note")}});
+    model_ = new FnModel({{tr("When")}, {tr("Item")}, {tr("Exaltation")}, {tr("Qty"), true}, {tr("From")}, {tr("Zone")}, {tr("Note")}});
     model_->text = [this](int row, int col) -> QString {
         if (row < 0 || row >= static_cast<int>(rows_.size())) return {};
         const auto& r = rows_[static_cast<size_t>(row)];
         switch (col) {
             case 0: return dateTime(r.ts);
             case 1: return U(r.item);
-            case 2: return QString::number(r.qty);
-            case 3: return U(r.source);
-            case 4: return U(r.zone);
-            case 5: return U(r.disposition);
+            case 2: return exaltShort(r.item, gear_);
+            case 3: return QString::number(r.qty);
+            case 4: return U(r.source);
+            case 5: return U(r.zone);
+            case 6: return U(r.disposition);
         }
         return {};
+    };
+    model_->colour = [this](int row, int col) -> QColor {
+        if (col != 2 || row < 0 || row >= static_cast<int>(rows_.size())) return {};
+        return exaltWanted(rows_[static_cast<size_t>(row)].item, gear_) ? exaltColour() : QColor();
+    };
+    model_->tooltip = [this](int row, int col) -> QString {
+        if (row < 0 || row >= static_cast<int>(rows_.size())) return {};
+        const auto& r = rows_[static_cast<size_t>(row)];
+        if (col == 2) return exaltHtml(r.item, gear_, true);
+        if (col == 1)
+            if (const auto info = knowledge().item(r.item)) return "<b>" + U(r.item).toHtmlEscaped() + "</b><br>" + itemCardHtml(*info, false, gear_);
+        return model_->text(row, col);
     };
     model_->icon = [this](int row, int col) -> QPixmap {
         if (col != 1 || row < 0 || row >= static_cast<int>(rows_.size())) return {};
@@ -65,7 +79,7 @@ LootPage::LootPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     bar->addWidget(search_, 1);
     bar->addWidget(hint);
     v->addLayout(bar);
-    QTableView* table = makeTable(model_, {110, 300, 45, 200, 240, 80}, list);
+    QTableView* table = makeTable(model_, {110, 280, 220, 45, 190, 220, 80}, list);
     table->setIconSize(QSize(20, 20));
     table->verticalHeader()->setDefaultSectionSize(std::max(table->verticalHeader()->defaultSectionSize(), 24));
     v->addWidget(table);
@@ -94,6 +108,11 @@ void LootPage::showItem(const std::string& lootedName, std::function<void()> bac
     else if (stack_->currentWidget() != itemView_) back_ = {}, itemView_->setBackText(tr("Loot"));
     itemView_->showItem(logId_, lootedName);
     stack_->setCurrentWidget(itemView_);
+}
+
+void LootPage::setGear(const Gear* gear) {
+    gear_ = gear;
+    itemView_->setGear(gear);
 }
 
 void LootPage::showList() { stack_->setCurrentIndex(0); }
@@ -174,7 +193,7 @@ KillsPage::KillsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
         if (row < 0 || row >= static_cast<int>(drops_.size())) return {};
         const Drop& d = drops_[static_cast<size_t>(row)];
         QString t = "<b>" + U(d.item).toHtmlEscaped() + "</b>";
-        if (const auto info = knowledge().item(d.item)) t += itemCardHtml(*info, false);
+        if (const auto info = knowledge().item(d.item)) t += itemCardHtml(*info, false, gear_);
         const DropRate r = dropRate(d.drops, lootKills_);
         QString about;
         if (d.wikiOnly)

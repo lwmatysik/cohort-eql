@@ -20,6 +20,7 @@
 #include "core/Kits.h"
 #include "ui/Gear.h"
 #include "ui/ItemView.h"
+#include "ui/Exalts.h"
 #include "ui/Util.h"
 
 namespace eqb::ui {
@@ -69,10 +70,11 @@ ZoneLootPanel::ZoneLootPanel(Store& db, QWidget* parent) : QWidget(parent), db_(
     show_->addItem(tr("On my hunt"), "hunt");
     show_->addItem(tr("Never looted"), "new");
     show_->addItem(tr("Looted here"), "mine");
+    show_->addItem(tr("Exaltations new to me"), "exalt");
     connect(search_, &QLineEdit::textChanged, this, &ZoneLootPanel::filter);
     connect(show_, &QComboBox::currentIndexChanged, this, &ZoneLootPanel::filter);
 
-    model_ = new FnModel({{tr("Item")}, {tr("Drops from")}, {tr("Looted"), true}, {tr("Kit")}});
+    model_ = new FnModel({{tr("Item")}, {tr("Drops from")}, {tr("Looted"), true}, {tr("Kit")}, {tr("Exaltation")}});
     model_->text = [this](int r, int c) -> QString {
         const Row* row = rowAt(r);
         if (!row) return {};
@@ -81,6 +83,7 @@ ZoneLootPanel::ZoneLootPanel(Store& db, QWidget* parent) : QWidget(parent), db_(
             case 1: return dropsText(*row, 2);
             case 2: return row->qty ? QString::number(row->qty) : QString();
             case 3: return kitText(*row);
+            case 4: return exaltShort(row->name, gear_);
         }
         return {};
     };
@@ -92,6 +95,7 @@ ZoneLootPanel::ZoneLootPanel(Store& db, QWidget* parent) : QWidget(parent), db_(
         const Row* row = rowAt(r);
         if (!row) return {};
         if (c < 3) return row->junk() && kitPlace(*row) == 0 ? readableDim(palette().color(QPalette::Text), palette().color(QPalette::Base)) : QColor();
+        if (c == 4) return exaltWanted(row->name, gear_) ? exaltColour() : QColor();
         if (c != 3) return {};
         const int place = kitPlace(*row);
         return place == 1 ? kPick : place > 1 ? kRunnerUp : QColor();
@@ -100,7 +104,7 @@ ZoneLootPanel::ZoneLootPanel(Store& db, QWidget* parent) : QWidget(parent), db_(
         const Row* row = rowAt(r);
         return row ? tooltip(*row) : QString();
     };
-    table_ = makeTable(model_, {200, 130, 52}, this);
+    table_ = makeTable(model_, {200, 130, 52, 90}, this);
     table_->setIconSize(QSize(20, 20));
     table_->verticalHeader()->setDefaultSectionSize(std::max(table_->verticalHeader()->defaultSectionSize(), 24));
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -214,6 +218,9 @@ void ZoneLootPanel::filter() {
         if (mode == "hunt" && !(gear_ && gear_->huntEntry(r.name))) continue;
         if (mode == "new" && (r.qty > 0 || (gear_ && gear_->owned(r.name)))) continue;
         if (mode == "mine" && r.qty == 0) continue;
+        // New or better than yours; with no inventory dump to judge by, any it can give.
+        if (mode == "exalt" && !(exaltWanted(r.name, gear_) || (gear_ && !gear_->holds() && !knowledge().effectsOf(r.name).empty())))
+            continue;
         if (!needle.isEmpty()) {
             bool hit = U(r.name).contains(needle, Qt::CaseInsensitive);
             for (const auto& m : r.wikiMobs) hit = hit || U(m).contains(needle, Qt::CaseInsensitive);
@@ -281,7 +288,7 @@ QString ZoneLootPanel::kitText(const Row& r) const {
 QString ZoneLootPanel::tooltip(const Row& r) const {
     const std::string asLooted = r.looted.empty() ? r.name : r.looted;
     QString t = "<b>" + U(asLooted).toHtmlEscaped() + "</b>";
-    if (const auto info = knowledge().item(asLooted)) t += itemCardHtml(*info, false);
+    if (const auto info = knowledge().item(asLooted)) t += itemCardHtml(*info, false, gear_);
     else t += "<br><i>" + tr("The wiki has no page for this item.") + "</i>";
     QStringList about;
     if (r.qty > 0) {
