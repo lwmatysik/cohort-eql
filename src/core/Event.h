@@ -9,7 +9,7 @@ enum class Kind : uint8_t {
     Damage,        // actor -> target, amount, skill, dtype, crit
     Miss,          // actor -> target, skill (verb), extra = miss|parry|dodge|riposte|block|absorb
     Heal,          // actor healed target, amount (amount2 = raw/overheal-inclusive), skill = spell
-    CastBegin,     // actor, skill = spell
+    CastBegin,     // actor, skill = spell; flag = yours, of a spell only for your pet
     CastFizzle,    // actor = You, skill
     CastInterrupt, // actor, skill
     BuffFade,      // actor = owner (You / pet), skill, target = who it faded from (optional)
@@ -43,7 +43,8 @@ enum class Kind : uint8_t {
     System,        // the game talking about itself: "You can't use that command right now...", "Insufficient Mana..."; extra = a short code
     Status,        // something done to you: stunned, rooted, diseased, summoned...; extra = what, flag = it started (false: it ended)
     Task,          // a task (quest) assigned or updated, or an achievement: skill = its name, extra = assigned|updated|achievement
-    SpellEmote,    // a spell's landing message ("A gnoll staggers."): target = who (You or a name), skill = the spell if only one says that
+    SpellEmote,    // a spell's landing message ("A gnoll staggers."): target = who (You or a name), skill = the spell if only one says that;
+                   // flag = only pet-only spells say it ("'s eyes gleam with madness.")
     Count_
 };
 

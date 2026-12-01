@@ -543,6 +543,15 @@ std::vector<std::tuple<std::string, std::string, std::string, std::string>> Know
     return out;
 }
 
+std::vector<std::string> Knowledge::petSpells() const {
+    std::vector<std::string> out;
+    if (!db_) return out;
+    Q q(db_, "SELECT name FROM spells WHERE trim(target_type) LIKE 'Pet%'");
+    if (!q.s) return out;
+    while (q.step()) out.push_back(q.str(0));
+    return out;
+}
+
 std::vector<std::string> Knowledge::spellsLandingWith(std::string_view message) const {
     std::vector<std::string> out;
     if (!db_) return out;

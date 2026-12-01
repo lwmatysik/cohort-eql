@@ -132,6 +132,8 @@ public:
     std::string trioSource(std::string_view itemName) const;
     // Every spell's messages: (lands on you, lands on someone else, wears off you, spell name), for the parser.
     std::vector<std::tuple<std::string, std::string, std::string, std::string>> spellMessages() const;
+    // Spells cast on your pet and nothing else (target type Pet): Augment Death, Mend Bones...
+    std::vector<std::string> petSpells() const;
     // The spells whose "lands on you" message is exactly this line.
     std::vector<std::string> spellsLandingWith(std::string_view message) const;
     // A quest's wiki text (markup mostly stripped), "" if unknown.

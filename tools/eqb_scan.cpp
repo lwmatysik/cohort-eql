@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
     Parser parser(info.character);
     {  // spell landing messages, when the knowledge file is there (as the app does)
         Knowledge k;
-        if (k.open(knowledgePath)) parser.setSpellMessages(Parser::SpellMessages::build(k.spellMessages()));
+        if (k.open(knowledgePath)) parser.setSpellMessages(Parser::SpellMessages::build(k.spellMessages(), k.petSpells()));
     }
     Tracker tracker;
     Tailer tailer;

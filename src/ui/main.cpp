@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
     QSettings& cfg = ui::settings();
     Engine::Options opt;
     // Spells' landing messages, so the parser can tell which spell just hit whom.
-    if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages());
+    if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages(), ui::knowledge().petSpells());
     opt.dbPath = dbPath;
     opt.encounterTimeout = cfg.value("EncounterTimeout", 15).toInt();
     opt.autoFollow = cfg.value("AutoFollow", true).toBool();

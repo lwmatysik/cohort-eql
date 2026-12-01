@@ -243,7 +243,9 @@ private:
     struct Hit { int64_t ts; std::string source, skill; int64_t amount; };
     std::deque<Hit> incoming_;  // damage taken by you, last kDeathWindow seconds
     uint64_t lineStart_ = 0, lineEnd_ = 0;
+    void learnPet(const std::string& pet, const std::string& owner, int64_t ts);
     StrMap<int64_t> lastCast_;  // canonical spell -> your latest cast of it
+    int64_t lastPetCast_ = 0;   // your latest cast of a pet-only spell (Augment Death)
 };
 
 // "A festering hag" and "a festering hag" are the same mob; EQ capitalises the article at the

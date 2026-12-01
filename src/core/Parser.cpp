@@ -457,15 +457,37 @@ bool Parser::emote(sv t, Event& ev) const {
             ev.kind = Kind::SpellEmote;
             ev.target = norm(t.substr(0, i));
             ev.skill = it->second;
+            ev.flag = m.petOther.count(key) > 0;  // only a pet-only spell says this
             return true;
         }
     }
     return false;
 }
 
+namespace {
+// "Augment Death VIII" -> "augment death": the name without its rank, lower case.
+std::string baseSpell(std::string_view spell) {
+    static constexpr std::string_view kRanks[] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
+                                                  "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"};
+    spell = trim(spell);
+    if (const size_t sp = spell.rfind(' '); sp != std::string_view::npos)
+        for (std::string_view r : kRanks)
+            if (spell.substr(sp + 1) == r) {
+                spell = spell.substr(0, sp);
+                break;
+            }
+    std::string out(spell);
+    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+}  // namespace
+
 std::shared_ptr<const Parser::SpellMessages> Parser::SpellMessages::build(
-    const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells) {
+    const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells,
+    const std::vector<std::string>& petSpells) {
     auto m = std::make_shared<SpellMessages>();
+    for (const std::string& s : petSpells) m->petSpells.emplace(baseSpell(s), 1);
+    StrMap<bool> allPet;  // an `other` line: is every spell that says it a pet-only one?
     auto put = [](StrMap<std::string>& map, std::string key, const std::string& spell) {
         // Too short or too common to name a spell by: " .", "N/A", and lines that mean something
         // else in the log ("Soandso dies." is Feign Death's, but deaths say it too). " pales." and
@@ -490,8 +512,12 @@ std::shared_ptr<const Parser::SpellMessages> Parser::SpellMessages::build(
         }
         if (o.rfind(" 's ", 0) == 0) o.erase(0, 1);              // " 's blood" -> "'s blood"
         if (o.rfind("'s ", 0) != 0 && (o.empty() || o[0] != ' ')) o.insert(0, " ");
+        const bool pet = m->petSpells.count(baseSpell(name)) > 0;
+        if (auto [it, fresh] = allPet.emplace(o, pet); !fresh) it->second = it->second && pet;
         put(m->other, std::move(o), name);
     }
+    for (const auto& [line, pet] : allPet)
+        if (pet && m->other.count(line)) m->petOther.emplace(line, 1);
     // Abilities the wiki's spell pages don't cover, seen on others: a war cry, a berserker's rage.
     for (const char* key : {"'s voice booms.", " rages."}) m->other.emplace(key, std::string());
     return m;
@@ -717,6 +743,7 @@ bool Parser::casts(sv t, Event& ev) const {
         ev.kind = Kind::CastBegin;
         ev.actor = kYou;
         ev.skill = body;
+        ev.flag = spellMsgs_ && spellMsgs_->petSpells.count(baseSpell(body)) > 0;  // a spell only for your pet
         return true;
     }
     sv who, spell;

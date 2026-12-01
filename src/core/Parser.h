@@ -38,9 +38,14 @@ public:
     // `fades`: what you see when one wears off you ("The darkness fades.").
     struct SpellMessages {
         StrMap<std::string> you, other, fades;
-        // Build from the wiki's (message on you, message on others, fade message, spell name).
+        // Pets: landing lines (keys of `other`) only pet-only spells say ("'s eyes gleam with
+        // madness." - Augment Death and its kin), and those spells' names, lower case, no rank.
+        StrMap<char> petOther, petSpells;
+        // Build from the wiki's (message on you, message on others, fade message, spell name), and
+        // the names of the spells cast only on a pet.
         static std::shared_ptr<const SpellMessages> build(
-            const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells);
+            const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells,
+            const std::vector<std::string>& petSpells = {});
     };
     void setSpellMessages(std::shared_ptr<const SpellMessages> m) { spellMsgs_ = std::move(m); }
 

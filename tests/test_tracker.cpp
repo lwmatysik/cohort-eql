@@ -193,3 +193,33 @@ TEST(stances_and_invocations_mark_fights) {
     }
     CHECK_EQ(f.tracker.pending().states.size(), size_t(3));
 }
+
+TEST(pet_learned_from_a_pet_only_spell) {
+    // Nov 30: a new pet, Jober, never said "My leader is" - its damage went missing from the meter.
+    // "You begin casting Augment Death VIII." then "Jober's eyes gleam with madness.": a line only
+    // pet-only spells say, just after you cast one - Jober is yours.
+    Feed f;
+    f.parser.setSpellMessages(Parser::SpellMessages::build(
+        {{"", "Someone 's eyes gleam with madness.", "", "Augment Death"},
+         {"", "Someone 's eyes gleam with madness.", "", "Intensify Death"},
+         {"", "Someone staggers.", "", "Bond of Death"}},
+        {"Augment Death", "Intensify Death"}));
+    // Someone else's necro buffing their pet: you cast nothing for a pet - not yours.
+    f("[Mon Nov 30 22:15:00 2026] Gonobab's eyes gleam with madness.");
+    CHECK(!f.tracker.pets().count("Gonobab"));
+    // Fighting before it's known: learned mid-fight, what it's done counts as yours too.
+    f("[Mon Nov 30 22:15:20 2026] You slash Alexa Everling for 100 points of damage.");
+    f("[Mon Nov 30 22:15:21 2026] Jober slashes Alexa Everling for 80 points of damage.");
+    f("[Mon Nov 30 22:15:30 2026] You begin casting Augment Death VIII.");
+    f("[Mon Nov 30 22:15:32 2026] Jober's eyes gleam with madness.");
+    CHECK(f.tracker.pets().count("Jober") && f.tracker.pets().at("Jober") == "You");
+    f("[Mon Nov 30 22:15:33 2026] Jober slashes Alexa Everling for 20 points of damage.");
+    if (const Encounter* e = f.tracker.active()) CHECK_EQ(e->dealtBy("You", true), 200);
+    else CHECK(false);
+    // Long after the cast, a landing doesn't count; nor does a line other spells say too.
+    f("[Mon Nov 30 22:30:00 2026] Kabeker's eyes gleam with madness.");
+    CHECK(!f.tracker.pets().count("Kabeker"));
+    f("[Mon Nov 30 22:31:00 2026] You begin casting Augment Death VIII.");
+    f("[Mon Nov 30 22:31:02 2026] A gnoll staggers.");
+    CHECK(!f.tracker.pets().count("A gnoll") && !f.tracker.pets().count("a gnoll"));
+}

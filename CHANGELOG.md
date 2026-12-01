@@ -20,6 +20,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   drag and draws the zone again when you stop, and dividers save their place once a drag ends
   instead of rewriting the settings file on every pixel of it.
 
+- Your pet's damage is on the meter even when it never says "My leader is ...": a pet-only spell of
+  yours landing on it (Augment Death: "Jober's eyes gleam with madness.") makes it yours, and what
+  it's done in the fight so far counts too. Logs are read again once to find the pets you've had.
+
 ## 0.5.0 - 2026-11-30
 
 - An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each

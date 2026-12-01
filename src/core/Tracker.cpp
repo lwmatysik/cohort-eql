@@ -468,6 +468,16 @@ const Tracker::Con* Tracker::considerOf(std::string_view mob) const {
 
 // --- fold -----------------------------------------------------------------------------------
 
+void Tracker::learnPet(const std::string& pet, const std::string& owner, int64_t ts) {
+    auto it = pets_.find(pet);
+    if (it != pets_.end() && it->second == owner) return;
+    pets_[pet] = owner;
+    pending_.pets.push_back({ts, pet, owner});
+    // Learned mid-fight: what it's done in this one is its owner's too.
+    if (active_)
+        if (auto d = active_->dealt.find(pet); d != active_->dealt.end() && d->second.owner.empty()) d->second.owner = owner;
+}
+
 void Tracker::apply(const Event& ev) {
     if (ev.ts == 0) return;
     if (active_ && ev.ts - lastActivity_ > cfg_.encounterTimeout) closeEncounter();
@@ -483,6 +493,14 @@ void Tracker::apply(const Event& ev) {
         case Kind::Invocation: onState(ev); break;
         case Kind::CastBegin:
             if (ev.actor == "You") lastCast_[spellKey(ev.skill)] = ev.ts;
+            if (ev.actor == "You" && ev.flag) lastPetCast_ = ev.ts;  // a spell only for your pet
+            break;
+        case Kind::SpellEmote:
+            // A pet-only spell's landing ("Jober's eyes gleam with madness.") just after you cast
+            // one: that's your pet - one that never said "My leader is" (nor "Attacking ... Master").
+            if (ev.flag && !ev.target.empty() && ev.target != "You" && lastPetCast_ > 0 && ev.ts >= lastPetCast_ &&
+                ev.ts - lastPetCast_ <= 10)
+                learnPet(std::string(ev.target), "You", ev.ts);
             break;
         case Kind::CastFizzle:
             if (ev.actor == "You") lastCast_.erase(spellKey(ev.skill));  // nothing will land from it
@@ -567,15 +585,7 @@ void Tracker::apply(const Event& ev) {
             session_.copper += ev.amount;
             pending_.coin.push_back({ev.ts, session_.zone, std::string(ev.extra), ev.amount});
             break;
-        case Kind::PetOwner: {
-            std::string pet(ev.actor), owner(ev.target);
-            auto it = pets_.find(pet);
-            if (it == pets_.end() || it->second != owner) {
-                pets_[pet] = owner;
-                pending_.pets.push_back({ev.ts, pet, owner});
-            }
-            break;
-        }
+        case Kind::PetOwner: learnPet(std::string(ev.actor), std::string(ev.target), ev.ts); break;
         case Kind::GroupJoin: group_.insert(std::string(ev.actor)); break;
         case Kind::GroupLeave:
             if (ev.actor == "You") group_.clear();
