@@ -15,8 +15,9 @@ cp /tmp/AppDir/usr/share/icons/hicolor/256x256/apps/cohort-eql.png /tmp/AppDir/c
 ln -sf cohort-eql.png /tmp/AppDir/.DirIcon
 cd /tmp
 export QMAKE="$QT_ROOT_DIR/bin/qmake"
-# linuxdeploy finds the app's libraries the way the loader would, and Qt isn't in a system folder.
-export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# linuxdeploy finds the app's libraries the way the loader would, and Qt isn't in a system folder
+# (layer-shell-qt, built into Qt's, put its library in the multiarch folder under it).
+export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib:$QT_ROOT_DIR/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # X11 is always deployed; add native Wayland. Sound, speech and TLS (HTTPS for hosted assistant
 # models) follow from the Qt modules the app links.
 export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so;libqwayland-egl.so"
