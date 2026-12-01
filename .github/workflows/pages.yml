@@ -16,15 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # Built and deployed in two jobs: deploying in the same job as the upload sometimes found no
+  # artifact yet ("No artifacts named github-pages were found"); a second job starts once it's in.
+  build:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -35,9 +32,20 @@ jobs:
           cp -r site/. _site/
           cp docs/HELP.md CHANGELOG.md _site/
           cp packaging/icons/cohort-eql.svg packaging/icons/cohort-eql.png _site/
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
