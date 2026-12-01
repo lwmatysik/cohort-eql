@@ -1211,7 +1211,8 @@ void MapsPage::captureExtras(const QString& prefix) {
     const Pose poses[] = {{"Lower Guk", 0, 0, false, "guk-2d"},     {"Lower Guk", 1, 0, false, "guk-3d"},
                           {"Lower Guk", 1, 0, true, "guk-walk"},    {"East Freeport", 1, 1, false, "efp-3d-amber"},
                           {"Butcherblock Mountains", 0, 0, false, "bb-2d"}, {"Butcherblock Mountains", 2, 0, false, "world"},
-                          {"The Ruins of Old Guk", 0, 0, false, "ruins-guk-2d"}};
+                          {"The Ruins of Old Guk", 0, 0, false, "ruins-guk-2d"}, {"Plane of Hate", 0, 0, false, "hate-2d"},
+                          {"Plane of Hate", 1, 0, false, "hate-3d"},          {"Plane of Hate", 1, 0, true, "hate-walk"}};
     for (const Pose& p : poses) {
         const int z = world_.find(p.zone);
         if (z < 0) continue;

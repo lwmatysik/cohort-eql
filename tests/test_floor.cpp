@@ -96,3 +96,22 @@ TEST(floor_where_you_stood) {
     const auto banded = buildFloor(w, {{-10, 20}}, 24, 3, {{400, 100, 80}});
     CHECK(!banded.heightAt(400, 100, 80, 14, 8, &z));
 }
+
+TEST(floor_no_lid_from_a_rim_drawn_high) {
+    // A city at 100: its wall, and streets 80 wide between long walls. Round it all, a rim drawn at
+    // 200 (the Plane of Hate's): walled both ways at 200 across the whole zone, but no floor - a
+    // floor over the streets needs walls of its own nearby.
+    std::vector<WallLine> w;
+    square(w, 0, 0, 1200, 100);
+    for (float x = 80; x < 1200; x += 80) w.push_back({x, 0, 100, x, 1200, 100});
+    square(w, -60, -60, 1320, 200);
+    const auto m = buildFloor(w, {{50, 150}, {150, 250}});
+    float z = 0;
+    CHECK(m.heightAt(620, 600, 98, 14, 8, &z) && std::abs(z - 100) < 0.5f);  // the street
+    int lid = 0;
+    for (float x = 40; x < 1200; x += 97)
+        for (float y = 40; y < 1200; y += 97) lid += m.heightAt(x, y, 198, 14, 8, &z);
+    CHECK_EQ(lid, 0);  // no lid anywhere over the city
+    // (The strip between the city's wall and the rim, over nothing, may keep its floor.)
+    CHECK(area(m, 150, 250) <= 1.1 * (1320.0 * 1320 - 1200.0 * 1200));
+}

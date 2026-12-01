@@ -20,6 +20,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   alone. Where the system's look can't be dark (Windows 10), Dark uses one of Cohort's own; and
   Windows 10 set to dark now gets it when following the system.
 - Map lines in strong colours (pure blue) are lifted on dark backgrounds, like the black ones.
+- 3D maps: no more floor laid over a zone at the height of its rim. The Plane of Hate's rim, drawn
+  at 200, roofed the whole city over and hid it; its streets, lower level and buildings show now.
+  Other zones lose the stray sheets that hung over their ground too (Greater Faydark, Oasis...).
 - Trigger share codes start `COH1:` now; `EQB1:` codes from before still paste in.
 
 ## 0.3.0 - 2026-11-30

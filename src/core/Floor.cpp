@@ -25,6 +25,11 @@ constexpr float kMaxStep = 30;        // walls either side of a floor differ at 
 constexpr float kSlope = 0.6f;        // plus a slope's worth over the distance between them (hills)
 constexpr float kReach = 1e9f;        // no limit on how far a floor cell is from a wall (open land
                                       // has few map lines); open air is told apart by height below
+constexpr float kOverReach = 300;     // ...but over a lower floor with walls this near on both sides
+                                      // (a street, a room: not open land, where both are guesses), a
+                                      // floor needs its own this near too. A zone's rim drawn high
+                                      // (the Plane of Hate's, at 200) walls the whole city in; it
+                                      // isn't a lid over it
 
 int64_t snapKey(float x, float y) {
     return (static_cast<int64_t>(std::lround(x * 2)) << 32) ^ static_cast<int64_t>(static_cast<uint32_t>(std::lround(y * 2)));
@@ -164,6 +169,8 @@ FloorMesh buildFloor(const std::vector<WallLine>& input, const std::vector<std::
     }
     auto bands = bandsIn;
     if (bands.empty()) bands.push_back({-1e30f, 1e30f});
+    std::sort(bands.begin(), bands.end());  // lowest first: each floor knows what's under it
+    std::vector<uint8_t> under;              // a lower band's floor with walls close by, by grid cell
 
     for (const auto& [lo, hi] : bands) {
         std::vector<uint32_t> use;
@@ -182,6 +189,8 @@ FloorMesh buildFloor(const std::vector<WallLine>& input, const std::vector<std::
         const int cols = static_cast<int>((maxX - minX) / cell) + 2, rows = static_cast<int>((maxY - minY) / cell) + 2;
         auto at = [&](int c, int r) { return static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c); };
         std::vector<uint8_t> floor(static_cast<size_t>(cols) * static_cast<size_t>(rows), 0);
+        under.resize(floor.size(), 0);
+        std::vector<uint8_t> close(floor.size(), 0);  // walls within kOverReach on both sides: bit per axis
         for (int r = 0; r < rows; ++r)
             for (int c = 0; c < cols; ++c) {
                 const float x = minX + (static_cast<float>(c) + 0.5f) * cell, y = minY + (static_cast<float>(r) + 0.5f) * cell;
@@ -197,6 +206,7 @@ FloorMesh buildFloor(const std::vector<WallLine>& input, const std::vector<std::
         std::vector<float> z(floor.size(), kNoHeight);
         std::vector<int> dist(floor.size(), 0);  // how far from a wall, in cells
         const int maxSteps = static_cast<int>(std::min(30000.0f, std::max(1.0f, kReach / cell)));
+        const int overSteps = std::max(1, static_cast<int>(kOverReach / cell));
         std::vector<int> queue;
         for (uint32_t i : use) {
             const WallLine& w = walls[i];
@@ -273,10 +283,13 @@ FloorMesh buildFloor(const std::vector<WallLine>& input, const std::vector<std::
                         const float diff = std::abs(beforeZ[q] - afterZ[q]);
                         if (diff < pairDiff[q]) pairDiff[q] = diff, pairZ[q] = (beforeZ[q] + afterZ[q]) / 2;
                     }
-                for (size_t q = 0; q < floor.size(); ++q)
-                    if (before[q] <= maxSteps && after[q] <= maxSteps &&
+                for (size_t q = 0; q < floor.size(); ++q) {
+                    if (before[q] <= overSteps && after[q] <= overSteps) close[q] |= static_cast<uint8_t>(1 << axis);
+                    const int reach = under[q] ? overSteps : maxSteps;
+                    if (before[q] <= reach && after[q] <= reach &&
                         std::abs(beforeZ[q] - afterZ[q]) <= kMaxStep + kSlope * static_cast<float>(before[q] + after[q]) * cell)
                         floor[q] |= static_cast<uint8_t>(2 << axis);  // walled both ways along this axis, at one height
+                }
             }
             // Both axes: a strip under a rim is walled at one height lengthwise, not across.
             enclosedCell.assign(floor.size(), 0);
@@ -425,7 +438,10 @@ FloorMesh buildFloor(const std::vector<WallLine>& input, const std::vector<std::
                     if (grow) ++r1;
                 }
                 for (int rr = r; rr <= r1; ++rr)
-                    for (int k = c; k <= c1; ++k) used[at(k, rr)] = 1;
+                    for (int k = c; k <= c1; ++k) {
+                        used[at(k, rr)] = 1;
+                        if (close[at(k, rr)]) under[at(k, rr)] = 1;
+                    }
                 const float x0 = minX + static_cast<float>(c) * cell, x1 = minX + static_cast<float>(c1 + 1) * cell;
                 const float y0 = minY + static_cast<float>(r) * cell, y1 = minY + static_cast<float>(r1 + 1) * cell;
                 const float h = lv * kLevel;
