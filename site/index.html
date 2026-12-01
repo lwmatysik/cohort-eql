@@ -71,24 +71,44 @@
   <section id="screenshots">
     <div class="wrap">
       <h2>Screenshots</h2>
-      <p class="sub">Click any to see it full size.</p>
+      <p class="sub">In your system's light or dark look - Cohort follows it, or pick one in Settings &gt; Appearance.
+        Click any to see it full size.</p>
+      <div class="theme-pick" role="group" aria-label="Screenshots in">
+        <button type="button" data-shots="light">Light</button><button type="button" data-shots="dark">Dark</button>
+      </div>
       <div class="shots">
-        <figure><a href="img/kits.webp"><img src="img/kits.webp" alt="The Kits tab" loading="lazy"></a>
+        <figure><a href="img/kits.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/kits-dark.webp">
+          <img src="img/kits.webp" alt="The Kits tab" loading="lazy"></picture></a>
           <figcaption><b>Kits</b> - the pick and runner-ups for every slot, next to what you're wearing.</figcaption></figure>
-        <figure><a href="img/maps-3d.webp"><img src="img/maps-3d.webp" alt="A zone map in 3D" loading="lazy"></a>
+        <figure><a href="img/leveling.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/leveling-dark.webp">
+          <img src="img/leveling.webp" alt="The Leveling tab" loading="lazy"></picture></a>
+          <figcaption><b>Leveling</b> - every run's climb, your pace, and the best zones for it.</figcaption></figure>
+        <figure><a href="img/maps-3d.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/maps-3d-dark.webp">
+          <img src="img/maps-3d.webp" alt="A zone map in 3D" loading="lazy"></picture></a>
           <figcaption><b>Maps</b> - Lower Guk in 3D, with its named mobs and connections.</figcaption></figure>
-        <figure><a href="img/treasure-hunt.webp"><img src="img/treasure-hunt.webp" alt="The Treasure Hunt tab" loading="lazy"></a>
+        <figure><a href="img/treasure-hunt.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/treasure-hunt-dark.webp">
+          <img src="img/treasure-hunt.webp" alt="The Treasure Hunt tab" loading="lazy"></picture></a>
           <figcaption><b>Treasure Hunt</b> - what you're after, where it drops, and what to hand in.</figcaption></figure>
-        <figure><a href="img/item.webp"><img src="img/item.webp" alt="An item page" loading="lazy"></a>
+        <figure><a href="img/item.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/item-dark.webp">
+          <img src="img/item.webp" alt="An item page" loading="lazy"></picture></a>
           <figcaption><b>Item pages</b> - stats at the item's upgrade tier, and where it drops fastest for you.</figcaption></figure>
-        <figure><a href="img/timers.webp"><img src="img/timers.webp" alt="The Timers tab" loading="lazy"></a>
-          <figcaption><b>Timers</b> - named respawns and your tasks.</figcaption></figure>
-        <figure><a href="img/triggers.webp"><img src="img/triggers.webp" alt="The Triggers tab" loading="lazy"></a>
+        <figure><a href="img/timers.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/timers-dark.webp">
+          <img src="img/timers.webp" alt="The Timers tab" loading="lazy"></picture></a>
+          <figcaption><b>Timers</b> - countdowns, abilities, named respawns and your tasks.</figcaption></figure>
+        <figure><a href="img/triggers.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/triggers-dark.webp">
+          <img src="img/triggers.webp" alt="The Triggers tab" loading="lazy"></picture></a>
           <figcaption><b>Triggers</b> - starter triggers, sound packs, and your own.</figcaption></figure>
+        <figure><a href="img/overlay-editor.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/overlay-editor-dark.webp">
+          <img src="img/overlay-editor.webp" alt="The custom overlay editor" loading="lazy"></picture></a>
+          <figcaption><b>Custom overlays</b> - put your own together from widgets, and share it as a line of text.</figcaption></figure>
+        <figure class="small"><a href="img/currency-overlay.webp"><img src="img/currency-overlay.webp" alt="The Currency custom overlay" loading="lazy"></a>
+          <figcaption><b>Currency overlay</b> - plat made and Motes of Potential looted, with recent loot.</figcaption></figure>
+        <figure class="small"><a href="img/grinding-overlay.webp"><img src="img/grinding-overlay.webp" alt="The Grinding custom overlay" loading="lazy"></a>
+          <figcaption><b>Grinding overlay</b> - kills and experience an hour, and the time to level.</figcaption></figure>
         <figure class="small"><a href="img/buffs-overlay.webp"><img src="img/buffs-overlay.webp" alt="The buffs overlay" loading="lazy"></a>
           <figcaption><b>Buffs overlay</b> - spells on you, with the time they have left.</figcaption></figure>
         <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" alt="The alerts overlay" loading="lazy"></a>
-          <figcaption><b>Alerts overlay</b> - tells, deaths and countdowns, over the game.</figcaption></figure>
+          <figcaption><b>Alerts overlay</b> - spell timers, deaths and countdowns, over the game.</figcaption></figure>
       </div>
     </div>
   </section>
@@ -168,6 +188,21 @@ for (const a of document.querySelectorAll("[data-repo-link]")) {
 }
 // The download buttons: straight to the latest release's files, else to the releases page.
 for (const a of document.querySelectorAll("[data-download]")) a.href = github ? github + "/releases/latest" : "#";
+// Screenshots: light or dark like the page, unless one is picked.
+let picked = null;  // "light", "dark", or null: like the page
+function showShots(mode) {
+  picked = mode;
+  for (const src of document.querySelectorAll("#screenshots source"))
+    src.media = mode === "dark" ? "all" : mode === "light" ? "not all" : "(prefers-color-scheme: dark)";
+  const dark = mode ? mode === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  for (const b of document.querySelectorAll("[data-shots]")) b.setAttribute("aria-pressed", String((b.dataset.shots === "dark") === dark));
+}
+for (const b of document.querySelectorAll("[data-shots]")) b.addEventListener("click", () => showShots(b.dataset.shots));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => showShots(picked));
+showShots(null);
+// Full size: the one being shown.
+for (const a of document.querySelectorAll("#screenshots figure a"))
+  a.addEventListener("click", () => { const img = a.querySelector("img"); if (img.currentSrc) a.href = img.currentSrc; });
 if (repo) {
   fetch("https://api.github.com/repos/" + repo + "/releases/latest")
     .then(r => (r.ok ? r.json() : Promise.reject(r.status)))

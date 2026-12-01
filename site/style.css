@@ -77,6 +77,11 @@ figure a { display: block; }
 figure img { width: 100%; aspect-ratio: 16 / 9.4; object-fit: cover; object-position: top left; }
 figure.small img { aspect-ratio: auto; object-fit: contain; background: #20232b; padding: 18px; }
 figcaption { padding: 10px 14px 12px; color: var(--dim); font-size: 14px; }
+.theme-pick { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: -12px 0 20px; }
+.theme-pick button { font: inherit; font-size: 14px; padding: 6px 16px; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
+.theme-pick button + button { border-left: 1px solid var(--line); }
+.theme-pick button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 600; }
+.theme-pick button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 figcaption b { color: var(--text); }
 
 .facts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
