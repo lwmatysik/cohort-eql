@@ -1,9 +1,12 @@
 #include "ui/ExportReminder.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QTimer>
 
 #include <ctime>
 
@@ -105,6 +108,15 @@ int ExportReminder::rowTop(int row) const { return headerHeight() + 6 + row * kR
 
 QRect ExportReminder::skipRect(int row) const { return QRect(width() - kPad - 18, rowTop(row) + 2, 18, 18); }
 
+QRect ExportReminder::commandRect(int row) const {
+    QFont bold = font();
+    bold.setBold(true);
+    const QFontMetrics fm(bold);
+    const QString hint = row == copied_ ? tr("copied - paste it in game") : tr("click to copy");
+    const int w = fm.horizontalAdvance(items_[static_cast<size_t>(row)].command) + 10 + QFontMetrics(font()).horizontalAdvance(hint);
+    return QRect(kPad - 3, rowTop(row) - 1, w + 6, fm.height() + 4);
+}
+
 void ExportReminder::fit() {
     const int h = rowTop(static_cast<int>(items_.size())) + QFontMetrics(font()).height() + 12;
     if (height() != h) resize(width(), h);
@@ -120,10 +132,20 @@ void ExportReminder::paintEvent(QPaintEvent* e) {
     for (int i = 0; i < static_cast<int>(items_.size()); ++i) {
         const Item& it = items_[static_cast<size_t>(i)];
         const int y = rowTop(i), w = width() - 2 * kPad - 26;
+        // The command, to click and copy, with a word on that (or that it's copied).
+        if (hoverCmd_ == i) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(255, 255, 255, 22));
+            p.drawRoundedRect(commandRect(i), 4, 4);
+        }
         p.setFont(bold);
         p.setPen(kCommand);
         p.drawText(QRect(kPad, y, w, fm.height() + 2), Qt::AlignLeft | Qt::AlignVCenter, it.command);
+        const int cw = QFontMetrics(bold).horizontalAdvance(it.command);
         p.setFont(font());
+        p.setPen(i == copied_ ? QColor(46, 158, 106) : QColor(120, 126, 138));
+        p.drawText(QRect(kPad + cw + 10, y, w - cw - 10, fm.height() + 2), Qt::AlignLeft | Qt::AlignVCenter,
+                   i == copied_ ? tr("copied - paste it in game") : tr("click to copy"));
         p.setPen(kDim);
         p.drawText(QRect(kPad, y + fm.height() + 2, w, fm.height() + 2), Qt::AlignLeft | Qt::AlignVCenter,
                    fm.elidedText(it.why, Qt::ElideRight, w));
@@ -135,10 +157,21 @@ void ExportReminder::paintEvent(QPaintEvent* e) {
     p.setPen(kDim);
     p.setFont(font());
     p.drawText(QRect(kPad, rowTop(static_cast<int>(items_.size())), width() - 2 * kPad, fm.height() + 4), Qt::AlignLeft | Qt::AlignVCenter,
-               fm.elidedText(tr("Type them in game; each goes once it's done. × skips one for good."), Qt::ElideRight, width() - 2 * kPad));
+               fm.elidedText(tr("Each goes once it's done. × skips one for good."), Qt::ElideRight, width() - 2 * kPad));
 }
 
 void ExportReminder::mousePressEvent(QMouseEvent* e) {
+    if (e->button() == Qt::LeftButton)
+        for (int i = 0; i < static_cast<int>(items_.size()); ++i)
+            if (commandRect(i).contains(e->position().toPoint())) {
+                QApplication::clipboard()->setText(items_[static_cast<size_t>(i)].command);
+                copied_ = i;
+                QWidget::update();
+                QTimer::singleShot(2500, this, [this, i] {
+                    if (copied_ == i) copied_ = -1, QWidget::update();
+                });
+                return;
+            }
     if (e->button() == Qt::LeftButton)
         for (int i = 0; i < static_cast<int>(items_.size()); ++i)
             if (skipRect(i).adjusted(-4, -4, 4, 4).contains(e->position().toPoint())) {
@@ -146,7 +179,7 @@ void ExportReminder::mousePressEvent(QMouseEvent* e) {
                 skip << items_[static_cast<size_t>(i)].id;
                 settings().setValue("ExportReminder/Skip", skip);
                 items_.erase(items_.begin() + i);
-                hover_ = -1;
+                hover_ = hoverCmd_ = copied_ = -1;
                 if (items_.empty()) {
                     saveGeometry();
                     hide();
@@ -160,19 +193,24 @@ void ExportReminder::mousePressEvent(QMouseEvent* e) {
 }
 
 void ExportReminder::mouseMoveEvent(QMouseEvent* e) {
-    int over = -1;
-    for (int i = 0; i < static_cast<int>(items_.size()); ++i)
+    int over = -1, cmd = -1;
+    for (int i = 0; i < static_cast<int>(items_.size()); ++i) {
         if (skipRect(i).adjusted(-4, -4, 4, 4).contains(e->position().toPoint())) over = i;
-    if (over != hover_) {
+        if (commandRect(i).contains(e->position().toPoint())) cmd = i;
+    }
+    if (over != hover_ || cmd != hoverCmd_) {
         hover_ = over;
-        setToolTip(over >= 0 ? tr("Don't remind me about this") : QString());
+        hoverCmd_ = cmd;
+        setToolTip(over >= 0 ? tr("Don't remind me about this") : cmd >= 0 ? tr("Copy it, then paste it into the game's chat") : QString());
+        if (cmd >= 0) setCursor(Qt::PointingHandCursor);
+        else unsetCursor();
         QWidget::update();
     }
     FloatingPanel::mouseMoveEvent(e);
 }
 
 void ExportReminder::leaveEvent(QEvent*) {
-    if (hover_ >= 0) hover_ = -1, QWidget::update();
+    if (hover_ >= 0 || hoverCmd_ >= 0) hover_ = hoverCmd_ = -1, unsetCursor(), QWidget::update();
 }
 
 void ExportReminder::addMenuItems(QMenu& menu, const QPoint&) {

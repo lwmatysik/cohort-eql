@@ -11,7 +11,7 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - **Bring Cohort up to date**: a short list over the game of what to type - `/outputfile inventory`,
   `spellbook` and `achievements`, and `/who` - only when Cohort's copy is missing or out of date
   (kit gear looted since the inventory, a level since the spellbook or /who, an achievement since
-  the last export). Lines tick themselves off; hide it until next login, skip a line for good, or
+  the last export). Click a command to copy it; lines tick themselves off; hide it until next login, skip a line for good, or
   turn it off (Settings > Export Reminders).
 - Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
 

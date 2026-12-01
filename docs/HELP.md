@@ -20,7 +20,8 @@ file the game writes and turns it into meters, checklists, alerts and answers. I
    A short list over the game - **Bring Cohort up to date** - shows which of these are missing or
    out of date: the inventory once you've looted gear one of your kits lists, the spellbook once
    you've levelled, achievements once you've earned one, `/who` once you're past the level it last
-   said. Each line goes when Cohort sees it done, and the list when it's empty. Right-click > Hide
+   said. Click a command to copy it, then paste it into the game's chat. Each line goes when Cohort
+   sees it done, and the list when it's empty. Right-click > Hide
    puts it away until your next login, the × on a line skips that one for good, and Never Show
    This turns it off (**Settings > Export Reminders** brings it back, every line with it).
 

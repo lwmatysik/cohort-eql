@@ -12,7 +12,8 @@ namespace eqb::ui {
 class Gear;
 
 // A short list over the game of what to type so Cohort is up to date: /outputfile inventory,
-// spellbook and achievements, and /who - only the ones missing or out of date. Each line goes
+// spellbook and achievements, and /who - only the ones missing or out of date; click one to copy
+// it, to paste into the game's chat. Each line goes
 // when Cohort sees it done (the file written, your /who line in the log); the panel goes when the
 // list is empty. Hide it (right-click) until your next login, put one line away for good with its
 // ×, or turn it all off (right-click > Never Show This; back on from Settings > Export Reminders).
@@ -44,6 +45,7 @@ private:
     void check(const Snapshot& s);
     void fit();
     QRect skipRect(int row) const;
+    QRect commandRect(int row) const;  // the command and its "click to copy"
     int rowTop(int row) const;
 
     Store& db_;
@@ -51,7 +53,7 @@ private:
     std::vector<Item> items_;
     int64_t checked_ = 0, session_ = 0;
     bool dismissed_ = false;  // closed: back at the next login
-    int hover_ = -1;
+    int hover_ = -1, hoverCmd_ = -1, copied_ = -1;  // rows: over its ×, over its command, just copied
 };
 
 }  // namespace eqb::ui

@@ -769,6 +769,8 @@ void CustomOverlays::fit(const QString& id) {
 }
 
 void CustomOverlays::save() {
+    // Screenshot runs show the starters: not kept (run after run, they'd fill the list up to the limit).
+    if (std::getenv("EQB_SCREENSHOT")) return;
     QSettings& cfg = settings();
     cfg.setValue("CustomOverlays/List", widgets::saveAll(all()));
     QStringList on;
