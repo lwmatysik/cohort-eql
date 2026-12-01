@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.5.0 - 2026-11-30
+
 - An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each
   category, every step, and how far along the counts are - race, class and deity unlocks included.
 - **Bring Cohort up to date**: a short list over the game of what to type - `/outputfile inventory`,
