@@ -25,6 +25,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   of both reading your log into the same database.
 - A new AppImage offers to move older Cohort AppImages to the trash (the one the applications menu
   ran, and older ones beside it), and an older copy run by mistake no longer takes the menu entry.
+- A DoT or debuff cast that never lands (at a mob that just died, say) no longer leaves a countdown
+  with nobody's name on it: with no landing and no tick on anyone, it goes after a few seconds.
 - Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
 
 ## 0.4.0 - 2026-11-30

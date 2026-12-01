@@ -22,6 +22,7 @@ public:
         std::string name;        // the knowledge's name for it
         std::string other;       // what it says landing on someone, after their name ("pales.")
         std::string fades;       // its wear-off line ("The darkness fades."), if known
+        bool detrimental = false;  // on a mob (a DoT, a debuff), not a buff
     };
     using Lookup = std::function<Facts(const std::string& spell)>;
 

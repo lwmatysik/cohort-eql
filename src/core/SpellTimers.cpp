@@ -15,6 +15,10 @@ constexpr int64_t kLinger = 5000;          // run-out timers stay this long ("up
 constexpr int64_t kSameUse = 45000;        // an ability's hits this close together are one use (DoT ticks)
 constexpr int64_t kFreshMessage = 60000;   // a cooldown message this soon after a use gives the reuse time
 constexpr int64_t kTick = 6000;            // a DoT ticks every six seconds
+// A detrimental spell that says how it lands, gone this long since its cast with no landing seen and
+// no tick on anyone: it never took hold (cast at a corpse, out of range...), so there's nothing to
+// count. (A buff can land where the log doesn't say: those stay.)
+constexpr int64_t kNeverLanded = kLandWindow + kTick + 1000;
 
 bool isRoman(sv w) {
     if (w.empty()) return false;
@@ -211,6 +215,11 @@ bool SpellTimers::tick(int64_t now) {
         const bool over = now - t.end > kLinger;
         if (over) ranOut(t);
         return over;
+    });
+    drop([&](const Timer& t) {
+        if (t.ability || !t.target.empty() || now - t.start <= kNeverLanded) return false;
+        const Facts& f = facts(t.spell);
+        return f.detrimental && !f.other.empty();
     });
     return changes_ != before;
 }

@@ -10,11 +10,11 @@ namespace {
 SpellTimers::Facts spellBook(const std::string& spell) {
     SpellTimers::Facts f;
     if (spell == "Asystole") {  // its landing line is shared with another spell
-        f = {42, 3.0, "Asystole", "Someone clutches their chest.", "Your heartbeat resumes."};
+        f = {42, 3.0, "Asystole", "Someone clutches their chest.", "Your heartbeat resumes.", true};
     } else if (spell == "Heart Seizure") {
-        f = {30, 2.0, "Heart Seizure", "Someone clutches their chest.", ""};
+        f = {30, 2.0, "Heart Seizure", "Someone clutches their chest.", "", true};
     } else if (spell == "Vampiric Curse VI") {  // the knowledge only has the rankless name
-        f = {54, 2.5, "Vampiric Curse", "Someone pales.", ""};
+        f = {54, 2.5, "Vampiric Curse", "Someone pales.", "", true};
     } else if (spell == "Quickness") {
         f = {660, 3.1, "Quickness", "Someone feels much faster.", "Your speed returns to normal."};
     } else if (spell == "Lifetap") {
@@ -54,8 +54,32 @@ TEST(spell_timer_starts_when_the_cast_goes_off) {
     cast(t, "Lifetap", 10 * S);
     t.castBegin("Quickness", 20 * S);
     t.castFailed("Quickness");
-    t.tick(30 * S);
+    t.tick(15 * S);
     CHECK_EQ(t.timers().size(), size_t(1));
+}
+
+TEST(spell_timer_that_never_lands_goes) {
+    // Cast just after the mob died: no "clutches their chest", no tick on anyone - it never took hold.
+    SpellTimers t(spellBook);
+    const int64_t at = cast(t, "Asystole", 0);
+    t.tick(at + 10 * S);
+    CHECK_EQ(t.timers().size(), size_t(1));  // still waiting to hear where it landed
+    t.tick(at + 14 * S);
+    CHECK(t.timers().empty());
+    // One that lands keeps its timer...
+    const int64_t at2 = cast(t, "Asystole", 100 * S);
+    t.landedOn("a gnoll", "", "A gnoll clutches their chest.", at2 + 500);
+    t.tick(at2 + 30 * S);
+    CHECK(find(t, "Asystole", "a gnoll") != nullptr);
+    // ...and so does one whose landing line was missed but whose tick says who it's on.
+    const int64_t at3 = cast(t, "Vampiric Curse VI", 200 * S);
+    t.hit("Vampiric Curse VI", at3 + 6 * S, "an orc", true);
+    t.tick(at3 + 30 * S);
+    CHECK(find(t, "Vampiric Curse VI", "an orc") != nullptr);
+    // A buff can land where the log doesn't say: it stays.
+    cast(t, "Quickness", 300 * S);
+    t.tick(330 * S);
+    CHECK(find(t, "Quickness", "") != nullptr);
 }
 
 TEST(spell_timer_learns_its_target_from_a_shared_landing_line) {
@@ -205,6 +229,7 @@ TEST(spell_timers_zoning_resists_fades_and_running_out) {
     t.resisted("Asystole", at + 500);
     CHECK(t.timers().empty());
     at = cast(t, "Asystole", 30 * S);
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
     const int64_t end = at + 42 * S;
     t.tick(end + 5000);
     CHECK_EQ(t.timers().size(), size_t(1));  // "up!" for a few seconds

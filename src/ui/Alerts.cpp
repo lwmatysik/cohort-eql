@@ -195,6 +195,10 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
               f.name = sp->name;
               f.other = sp->msgOther;
               f.fades = sp->msgFades;
+              // On a mob: the wiki's types for that (not Remove Curse or Damage Shield, which aren't).
+              static const std::set<std::string> kOnMobs = {"Detrimental", "Utility Detrimental", "Curse", "Damage Over Time",
+                                                            "Direct Damage", "DD", "Stun", "Slow", "Root", "Statistic Debuff"};
+              f.detrimental = kOnMobs.count(sp->spellType) > 0;
           }
           return f;
       }),
