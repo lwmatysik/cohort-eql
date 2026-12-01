@@ -21,6 +21,8 @@ namespace eqb {
 class Knowledge;
 }
 
+class QSplitter;
+
 namespace eqb::ui {
 
 // Item knowledge (wiki facts and icons) for the UI thread; isOpen() is false when the knowledge
@@ -67,6 +69,10 @@ bool readableOn(const QColor& c, const QColor& background);
 
 // ~/.config/cohort-eql/settings.ini (platform equivalent elsewhere).
 QSettings& settings();
+// A splitter's divider positions kept in the settings under `key`: restored now, saved a moment after
+// a drag stops - not on every pixel of it (each save rewrites the settings file, and a drag is
+// hundreds of moves).
+void keepSplitter(QSplitter* splitter, const QString& key);
 
 // A table model whose cells come from a callback. Lists here are rebuilt from snapshots or SQL
 // results, so the model only needs to know how many rows there are and how to draw one.

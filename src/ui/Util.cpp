@@ -10,10 +10,12 @@
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QPalette>
+#include <QSplitter>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTableView>
+#include <QTimer>
 
 #include <cmath>
 #include <memory>
@@ -264,6 +266,15 @@ QSettings& settings() {
         return std::make_unique<QSettings>(dir + "/settings.ini", QSettings::IniFormat);
     }();
     return *s;
+}
+
+void keepSplitter(QSplitter* splitter, const QString& key) {
+    if (settings().contains(key)) splitter->restoreState(settings().value(key).toByteArray());
+    auto* save = new QTimer(splitter);
+    save->setSingleShot(true);
+    save->setInterval(400);
+    QObject::connect(save, &QTimer::timeout, splitter, [splitter, key] { settings().setValue(key, splitter->saveState()); });
+    QObject::connect(splitter, &QSplitter::splitterMoved, save, qOverload<>(&QTimer::start));
 }
 
 QTableView* makeTable(FnModel* model, const std::vector<int>& widths, QWidget* parent) {

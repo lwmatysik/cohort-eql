@@ -16,6 +16,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   is minimized; the alerts overlay redraws twice a second for countdowns (ten only while an alert
   fades), and not at all while it's put away.
 
+- Dragging the divider beside the 3D map is smooth: the view stretches its last picture while you
+  drag and draws the zone again when you stop, and dividers save their place once a drag ends
+  instead of rewriting the settings file on every pixel of it.
+
 ## 0.5.0 - 2026-11-30
 
 - An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each

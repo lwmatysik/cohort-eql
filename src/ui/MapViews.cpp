@@ -403,13 +403,31 @@ WireView::WireView(QWidget* parent) : QWidget(parent) {
     setMinimumSize(200, 200);
     timer_.setInterval(16);
     connect(&timer_, &QTimer::timeout, this, &WireView::tick);
+    settle_.setSingleShot(true);
+    settle_.setInterval(150);
+    connect(&settle_, &QTimer::timeout, this, [this] {
+        resizing_ = false;
+        update();  // the real picture, at the new size
+    });
+}
+
+// Dragging a divider resizes the view on every mouse move: drawing the whole zone each time can't
+// keep up (and a new frame buffer each time). So while it's being resized the last picture is
+// stretched to fit, and the real one is drawn once it stops.
+void WireView::resizeEvent(QResizeEvent* e) {
+    // Only a view already up, being resized, whose last picture is still of what it shows.
+    if (!frame_.isNull() && isVisible() && e->oldSize().isValid() && frameLook_ == look_) {
+        resizing_ = true;
+        settle_.start();
+    }
+    QWidget::resizeEvent(e);
 }
 
 QColor WireView::ink() const { return phosphorInk(phosphor_); }
 
 void WireView::setSmooth(bool on) { smooth_ = on, update(); }
 void WireView::setScanlines(bool on) { scan_ = on, update(); }
-void WireView::setPhosphor(Phosphor p) { phosphor_ = p, update(); }
+void WireView::setPhosphor(Phosphor p) { phosphor_ = p, ++look_, update(); }
 void WireView::setSolid(bool on) { solid_ = on, update(); }
 void WireView::setCollide(bool on) { collide_ = on; }
 void WireView::setMinimap(bool on) { minimap_ = on, update(); }
@@ -421,6 +439,7 @@ void WireView::setWallHeight(float h) { wall_ = h, update(); }
 void WireView::setFloors(bool on) { floors_ = on, update(); }
 
 void WireView::setContent(const MapContent& c, bool reset, const QString& title) {
+    ++look_;  // a picture from before is of something else now
     c_ = c;
     title_ = title;
     segs_.clear();
@@ -617,6 +636,7 @@ void WireView::placeWalker() {
 }
 
 void WireView::setWalking(bool on) {
+    ++look_;
     if (walk_ == on) return;
     walk_ = on;
     fly_.active = false;
@@ -661,7 +681,11 @@ void WireView::wake() {
     }
 }
 
-void WireView::showEvent(QShowEvent*) { wake(); }
+void WireView::showEvent(QShowEvent*) {
+    resizing_ = false;  // (showing it draws it fresh)
+    settle_.stop();
+    wake();
+}
 void WireView::hideEvent(QHideEvent*) {
     timer_.stop();  // nothing animates in a hidden tab
     keys_.clear();
@@ -684,6 +708,11 @@ WireView::Cam WireView::camera() const {
 
 void WireView::paintEvent(QPaintEvent*) {
     QPainter p(this);
+    if (resizing_ && !frame_.isNull() && frameLook_ == look_) {  // mid-resize: the last picture, stretched (see resizeEvent)
+        p.fillRect(rect(), screenColour());
+        p.drawImage(QRectF(rect()), frame_);
+        return;
+    }
     const QColor bg = screenColour();
     hits_.clear();
     const QColor base = ink();
@@ -702,6 +731,7 @@ void WireView::paintEvent(QPaintEvent*) {
     const qreal dpr = devicePixelRatioF();
     const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
     if (frame_.size() != dev) frame_ = QImage(dev, QImage::Format_RGB32);
+    frameLook_ = look_;
     frame_.setDevicePixelRatio(1);
     frame_.fill(bg);
 

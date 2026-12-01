@@ -358,8 +358,7 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     split->setStretchFactor(1, 1);
     split->setChildrenCollapsible(false);
     split->setSizes({200, 800, 380});
-    if (cfg.contains("Maps/Split")) split->restoreState(cfg.value("Maps/Split").toByteArray());
-    connect(split, &QSplitter::splitterMoved, this, [split] { settings().setValue("Maps/Split", split->saveState()); });
+    keepSplitter(split, "Maps/Split");
     auto* root = new QHBoxLayout(this);
     root->setContentsMargins(6, 6, 6, 6);
     root->addWidget(split);

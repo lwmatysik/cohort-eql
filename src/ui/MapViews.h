@@ -139,6 +139,7 @@ protected:
     void focusOutEvent(QFocusEvent*) override;
     void showEvent(QShowEvent*) override;
     void hideEvent(QHideEvent*) override;
+    void resizeEvent(QResizeEvent* e) override;
 
 private:
     struct V3 { float x, y, z; };
@@ -181,6 +182,9 @@ private:
     struct Hit { QRectF rect; int zone; QString url; };
     std::vector<Hit> hits_;
     QImage frame_;          // drawn in device pixels, shown 1:1
+    QTimer settle_;         // a resize stopped: draw for real again
+    bool resizing_ = false; // being resized: show frame_ stretched instead of drawing
+    uint64_t look_ = 0, frameLook_ = 0;  // what's shown (zone, colours, walking), and what frame_ is of
     bool smooth_ = false;   // antialiased lines (softer) instead of pixel-exact ones
     bool scan_ = false;     // a dark row every third device pixel
     bool solid_ = true, collide_ = true, minimap_ = true, autoOrbit_ = false;

@@ -342,10 +342,7 @@ CombatPanel::CombatPanel(Engine& engine, Store& db, QWidget* parent) : QWidget(p
     const std::vector<std::pair<QSplitter*, QString>> splitters = {
         {top, "Combat/SplitTop"},       {main, "Combat/SplitMain"},          {right, "Combat/SplitRight"},
         {actorSplit, "Combat/SplitActors3"}, {bottomRight, "Combat/SplitMobsProcs"}};
-    for (const auto& [sp, key] : splitters) {
-        sp->restoreState(settings().value(key).toByteArray());
-        connect(sp, &QSplitter::splitterMoved, this, [sp, key] { settings().setValue(key, sp->saveState()); });
-    }
+    for (const auto& [sp, key] : splitters) keepSplitter(sp, key);
 
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(8, 6, 8, 8);
