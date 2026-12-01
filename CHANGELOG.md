@@ -19,6 +19,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - The AppImage asks about the applications menu before its window opens, and tells KDE about the
   entry at once, so on Wayland the window has its icon from the first run (it used to stay generic
   until the next start).
+- Dying takes your pet's spell timers away too: the game doesn't say your pet died with you, so a
+  countdown on it (Augment Death on the old pet) kept running after you'd summoned a new one.
 - Every class's spellbook export is read (`...-SHD-Spellbook.txt` and the rest), not only the newest.
 
 ## 0.4.0 - 2026-11-30

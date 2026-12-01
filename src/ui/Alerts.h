@@ -196,6 +196,7 @@ private:
         QString fades;     // the line it wears off with ("The darkness fades."), if the wiki has it
         bool permanent = false;  // "Permanent": stays until it fades
         bool bad = false;        // detrimental
+        bool petOnly = false;    // cast on your pet and nothing else (Augment Death): who has it is your pet
     };
     void syncTimers();  // the spell timers into countdowns_, and reuse times into the settings
     void loadReuse();
@@ -205,6 +206,7 @@ private:
 
     Engine& engine_;
     Gear& gear_;
+    std::unordered_map<std::string, std::string> pets_;  // pet -> owner, as the engine knows them
     uint64_t seq_ = 0;
     bool primed_ = false;  // skip what was already in the feed when we started
     std::vector<Trigger> triggers_;

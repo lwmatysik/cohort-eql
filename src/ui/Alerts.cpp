@@ -335,6 +335,7 @@ void AlertCenter::poll(const Snapshot& s) {
     seq_ = engine_.feedSince(seq_, fresh, 4000);
     zone_ = s.session.zone;
     level_ = s.session.level;
+    pets_ = s.pets;
     logPath_ = s.status.path;
     if (const QString who = U(s.status.character); who != character_) {  // whose spells these are
         character_ = who;
@@ -480,6 +481,15 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
             else onLanded(U(f.subject));
             break;
         case Kind::Kill: timers_.died(f.subject); break;  // dead: the spells on them went too
+        case Kind::Death: {  // you died, and your pets with you (the log doesn't say so): their spells went too
+            std::set<std::string> pets;
+            for (const auto& [pet, owner] : pets_)
+                if (owner == "You" || QString::compare(U(owner), character_, Qt::CaseInsensitive) == 0) pets.insert(pet);
+            for (const auto& t : timers_.timers())  // a pet-only spell on someone: that's your pet
+                if (!t.target.empty() && spellInfo(U(t.spell)).petOnly) pets.insert(t.target);
+            for (const auto& p : pets) timers_.died(p);
+            break;
+        }
         case Kind::Chat:  // a pet you sent away: likewise
             if (f.value == 2) timers_.died(f.subject);
             break;
@@ -612,6 +622,7 @@ const AlertCenter::SpellInfo& AlertCenter::spellInfo(const QString& spell) {
         info.bad = sp->spellType == "Detrimental";
         info.castSecs = sp->castTime;
         info.fades = U(sp->msgFades).trimmed();
+        info.petOnly = U(sp->targetType).trimmed().startsWith("Pet", Qt::CaseInsensitive);
     }
     return *spells_.insert(spell, info);
 }
