@@ -6,9 +6,11 @@
 #include <string>
 #include <vector>
 
+#include "core/Knowledge.h"
 #include "core/Store.h"
 
 class QLabel;
+class QString;
 
 namespace eqb::ui {
 
@@ -17,6 +19,10 @@ class Card;
 class FnModel;
 class MiniBars;
 class StatTile;
+
+// An item's card as the wiki has it - flags, stats at its upgrade tier, focus - as rich text: the
+// item page's (`full`), or a shorter one for a tooltip.
+QString itemCardHtml(const Knowledge::Item& info, bool full);
 
 // One item: what the wiki knows (stats, what drops it, what it's for) beside what your log
 // shows (how often, from whom, where, how fast, over time).

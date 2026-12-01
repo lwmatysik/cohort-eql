@@ -152,6 +152,7 @@ if(EQB_BUILD_GUI)
     src/ui/AchievementsPage.cpp
     src/ui/Exports.cpp
     src/ui/ExportReminder.cpp
+    src/ui/ZoneLootPanel.cpp
   )
   target_link_libraries(cohort-eql PRIVATE eqb_core Qt6::Widgets Qt6::Network)
   # The alert sounds (tools/sounds/make_sounds.py renders them).

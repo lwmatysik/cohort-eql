@@ -24,6 +24,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   yours landing on it (Augment Death: "Jober's eyes gleam with madness.") makes it yours, and what
   it's done in the fight so far counts too. Logs are read again once to find the pets you've had.
 
+- Maps: a **Loot** tab beside the zone's facts - what drops there (the wiki's lists and what you've
+  looted there), who drops it, how often you've had it, and where it stands in your kit and hunt.
+  Hover for the item's card; right-click to hunt it, open its page, or find its mob on the map.
+
 ## 0.5.0 - 2026-11-30
 
 - An **Achievements** tab, from `/outputfile achievements`: what's done and what's left in each

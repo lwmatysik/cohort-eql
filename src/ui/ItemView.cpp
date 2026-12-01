@@ -178,6 +178,31 @@ ItemView::ItemView(Store& db, QWidget* parent) : QWidget(parent), db_(db) {
     outer->addWidget(scroll);
 }
 
+QString itemCardHtml(const Knowledge::Item& info, bool full) {
+    QString html = "<div style='line-height:135%'>";
+    if (!info.flags.empty()) html += "<b>" + U(info.flags).toHtmlEscaped().replace("\n", " &middot; ") + "</b><br>";
+    QStringList lines = U(info.statsText).split('\n', Qt::SkipEmptyParts);
+    // The flags line(s) already lead the card.
+    lines.erase(std::remove_if(lines.begin(), lines.end(),
+                               [&](const QString& l) { return U(info.flags).split('\n').contains(l.trimmed()); }),
+                lines.end());
+    // At the item's upgrade tier: the numbers the rules give, the wiki's base in brackets.
+    const QString card = info.tier > 0 ? U(tiers::scaledText(S(lines.join("\n")), info.tier)) : lines.join("\n");
+    html += "<span style='font-family:monospace'>" + card.toHtmlEscaped().replace("\n", "<br>") + "</span>";
+    QStringList extra;
+    if (info.tier > 0)
+        extra << (full ? QObject::tr("At +%1 by TrioForge's measured tier rules (the wiki's base values in brackets); sockets open: %2")
+                             .arg(info.tier)
+                             .arg(U(tiers::socketsOpen(info.tier)))
+                       : QObject::tr("At +%1 (the wiki's base values in brackets)").arg(info.tier));
+    if (!info.focus.empty()) extra << QObject::tr("Focus: %1").arg(U(info.focus).toHtmlEscaped());
+    if (full && info.merchantCopper > 0) extra << QObject::tr("Merchant value: %1").arg(coin(info.merchantCopper));
+    if (full && !info.era.empty()) extra << QObject::tr("Era: %1").arg(U(info.era).toHtmlEscaped());
+    if (full && !info.notes.empty()) extra << "<i>" + U(info.notes).toHtmlEscaped().replace("\n", "<br>") + "</i>";
+    if (!extra.isEmpty()) html += "<br><br>" + extra.join("<br>");
+    return html + "</div>";
+}
+
 void ItemView::showItem(int64_t logId, const std::string& lootedName) {
     item_ = lootedName;
     const auto info = knowledge().item(lootedName);
@@ -193,27 +218,7 @@ void ItemView::showItem(int64_t logId, const std::string& lootedName) {
         const QString page = U(info->page.empty() ? info->name : info->page);
         wikiLink_->setText(QString("<a href=\"https://eqlwiki.com/%1\">%2</a>")
                                .arg(QString(QUrl::toPercentEncoding(QString(page).replace(' ', '_'), "/:")), tr("Wiki page")));
-        QString html = "<div style='line-height:135%'>";
-        if (!info->flags.empty()) html += "<b>" + U(info->flags).toHtmlEscaped().replace("\n", " &middot; ") + "</b><br>";
-        QStringList lines = U(info->statsText).split('\n', Qt::SkipEmptyParts);
-        // The flags line(s) already lead the card.
-        lines.erase(std::remove_if(lines.begin(), lines.end(),
-                                   [&](const QString& l) { return U(info->flags).split('\n').contains(l.trimmed()); }),
-                    lines.end());
-        // At the item's upgrade tier: the numbers the rules give, the wiki's base in brackets.
-        const QString card = info->tier > 0 ? U(tiers::scaledText(S(lines.join("\n")), info->tier)) : lines.join("\n");
-        html += "<span style='font-family:monospace'>" + card.toHtmlEscaped().replace("\n", "<br>") + "</span>";
-        QStringList extra;
-        if (info->tier > 0)
-            extra << tr("At +%1 by TrioForge's measured tier rules (the wiki's base values in brackets); sockets open: %2")
-                         .arg(info->tier)
-                         .arg(U(tiers::socketsOpen(info->tier)));
-        if (!info->focus.empty()) extra << tr("Focus: %1").arg(U(info->focus).toHtmlEscaped());
-        if (info->merchantCopper > 0) extra << tr("Merchant value: %1").arg(coin(info->merchantCopper));
-        if (!info->era.empty()) extra << tr("Era: %1").arg(U(info->era).toHtmlEscaped());
-        if (!info->notes.empty()) extra << "<i>" + U(info->notes).toHtmlEscaped().replace("\n", "<br>") + "</i>";
-        if (!extra.isEmpty()) html += "<br><br>" + extra.join("<br>");
-        facts_->setText(html + "</div>");
+        facts_->setText(itemCardHtml(*info, true));
         // A wrapped label doesn't pass its height up through the card: reserve it (at the card's
         // narrowest), or the lines after the stats get cut off.
         facts_->setMinimumHeight(facts_->heightForWidth(card_->minimumWidth() - 30));

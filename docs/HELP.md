@@ -59,6 +59,13 @@ dark look of Cohort's own.
     social with `/loc` and an ability you press anyway, and every press drops one.
   - **Copy spawn points** puts a zone's points on the clipboard as one line (`COHZ1:...`) for a
     friend; **Add shared points...** takes theirs, shows what it adds first, and adds them confirmed.
+  - **Loot** (beside **Zone**, over the zone's facts): what drops there - the wiki's drop lists and
+    what you've looted there, instances included - with who drops it, how often you've had it, and
+    where it stands in your kit (the role you're looking at in Kits; another role's in brackets).
+    Your hunt (⚑) and your kit come first. Hover an item for its card at its tier and your history
+    with it; right-click to **add it to your treasure hunt** (or take it off), open its **item
+    page**, **show its mob on the map**, copy its name or open its wiki page. Filter by name or mob,
+    or show only your kit, your hunt, what you've never looted, or what you've looted here.
 - **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
   they die. Correct the list yourself (right-click) and the app remembers.
 - **Leveling** - how you level, from your log. The top line compares this run with an earlier one

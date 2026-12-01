@@ -22,12 +22,15 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
+class QTabWidget;
 class QTreeWidget;
 class QToolButton;
 
 namespace eqb::ui {
 
 class AtlasView;
+class Gear;
+class ZoneLootPanel;
 class MapView2D;
 class WireView;
 struct MapMarker;
@@ -45,6 +48,10 @@ public:
     void showMob(const QString& zone, const QString& mob);
     // Screenshot tour: a few zones in both views, saved as <prefix>-<name>.png.
     void captureExtras(const QString& prefix);
+    void setGear(Gear* gear);  // for the Loot tab: your kit, what you have, your hunt
+
+signals:
+    void openItem(const QString& name);
 
 private:
     void ensureWorld(const std::string& logPath);
@@ -88,6 +95,8 @@ private:
 
     QLineEdit* search_ = nullptr;
     QListWidget* list_ = nullptr;
+    QTabWidget* sideTabs_ = nullptr;
+    ZoneLootPanel* loot_ = nullptr;
     QStackedWidget* views_ = nullptr;
     MapView2D* map2d_ = nullptr;
     WireView* wire_ = nullptr;

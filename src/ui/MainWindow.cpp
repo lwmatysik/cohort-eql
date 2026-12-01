@@ -127,6 +127,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
         lootPage_->showItem(S(name));
     };
     connect(kits, &KitsPage::openItem, this, openItem);
+    connect(maps_, &MapsPage::openItem, this, openItem);  // the Loot tab beside the map
+    maps_->setGear(gear_);
     connect(hunt, &HuntPage::openItem, this, openItem);
     connect(kits, &KitsPage::openHunt, this, [this, hunt] { tabs_->setCurrentWidget(hunt); });
     connect(hunt, &HuntPage::showOnMap, this, showOnMap);

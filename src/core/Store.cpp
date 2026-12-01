@@ -674,6 +674,15 @@ std::vector<std::string> Store::keptSince(int64_t logId, int64_t since, int limi
     return out;
 }
 
+std::vector<Store::ZoneLootRow> Store::lootIn(int64_t logId, const std::string& zone) {
+    std::vector<ZoneLootRow> out;
+    Stmt q(prep("SELECT item, SUM(qty), MAX(ts), group_concat(DISTINCT source) FROM loot "
+                "WHERE log_id = ?1 AND disposition <> 'sold' AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY item"));
+    q.b(1, logId).b(2, zone);
+    while (q.step()) out.push_back({q.str(0), q.i64(1), q.i64(2), q.str(3)});
+    return out;
+}
+
 std::vector<std::pair<std::string, int64_t>> Store::coinBySource(int64_t logId, int64_t since) {
     std::vector<std::pair<std::string, int64_t>> out;
     Stmt q(prep("SELECT source, SUM(copper) FROM coin WHERE log_id = ? AND ts >= ? GROUP BY source ORDER BY 2 DESC"));

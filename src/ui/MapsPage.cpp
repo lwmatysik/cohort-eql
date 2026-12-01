@@ -22,6 +22,7 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QStackedWidget>
 #include <QTreeWidget>
 #include <QUrl>
@@ -36,6 +37,7 @@
 #include "ui/SpawnShare.h"
 #include "ui/MapAtlas.h"
 #include "ui/MapViews.h"
+#include "ui/ZoneLootPanel.h"
 #include "ui/Util.h"
 
 namespace eqb::ui {
@@ -315,7 +317,6 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     small.setPointSizeF(small.pointSizeF() * 0.85);
     credit->setFont(small);
 
-    sv->addWidget(title_);
     sv->addWidget(info_);
     sv->addWidget(heading(tr("Connections"), side));
     sv->addWidget(links_, 1);
@@ -350,11 +351,27 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     sideScroll->setWidgetResizable(true);
     sideScroll->setFrameShape(QFrame::NoFrame);
     sideScroll->setMinimumWidth(330);
+    // The zone's name over two tabs: what's known about it, and what drops there.
+    auto* sideBox = new QWidget(this);
+    auto* sb = new QVBoxLayout(sideBox);
+    sb->setContentsMargins(8, 0, 4, 0);
+    sb->addWidget(title_);
+    sideTabs_ = new QTabWidget(sideBox);
+    sideTabs_->setDocumentMode(true);
+    sideTabs_->addTab(sideScroll, tr("Zone"));
+    loot_ = new ZoneLootPanel(db_, sideTabs_);
+    sideTabs_->addTab(loot_, tr("Loot"));
+    connect(loot_, &ZoneLootPanel::countChanged, this, [this](int n) { sideTabs_->setTabText(1, n ? tr("Loot (%1)").arg(n) : tr("Loot")); });
+    connect(loot_, &ZoneLootPanel::openItem, this, &MapsPage::openItem);
+    connect(loot_, &ZoneLootPanel::showMob, this, [this](const QString& zone, const QString& mob) { showMob(zone, mob); });
+    sideTabs_->setCurrentIndex(cfg.value("Maps/SideTab", 0).toInt() == 1 ? 1 : 0);
+    connect(sideTabs_, &QTabWidget::currentChanged, this, [](int i) { settings().setValue("Maps/SideTab", i); });
+    sb->addWidget(sideTabs_, 1);
 
     auto* split = new QSplitter(this);
     split->addWidget(left);
     split->addWidget(mid);
-    split->addWidget(sideScroll);
+    split->addWidget(sideBox);
     split->setStretchFactor(1, 1);
     split->setChildrenCollapsible(false);
     split->setSizes({200, 800, 380});
@@ -1033,6 +1050,7 @@ void MapsPage::showZone(int zone) {
 void MapsPage::fillSide() {
     const auto& z = world_.zones()[static_cast<size_t>(zone_)];
     title_->setText(U(z.name));
+    loot_->showZone(U(z.name), logId_);
     QString html = "<table cellspacing='0' cellpadding='1'>";
     const Knowledge::Zone* k = infoFor(zone_);
     if (k) {
@@ -1163,11 +1181,20 @@ void MapsPage::fillRoute() {
                                .arg(tr("%n zone line(s) to cross", nullptr, static_cast<int>(steps.size()) - 1)));
 }
 
+void MapsPage::setGear(Gear* gear) {
+    loot_->setGear(gear);
+    loot_->refresh();
+}
+
 void MapsPage::updatePage(const Snapshot& s, bool dbChanged) {
     ensureWorld(s.status.path);
     bool refresh = false;
     if (s.status.logId != logId_ || dbChanged) {
         logId_ = s.status.logId;
+        if (zone_ >= 0) {  // new loot, or another log: the Loot tab read again
+            loot_->showZone(U(world_.zones()[static_cast<size_t>(zone_)].name), logId_);
+            if (dbChanged) loot_->refresh();
+        }
         locs_ = logId_ ? db_.locs(logId_) : std::vector<Store::LocRow>{};
         visits_ = logId_ ? db_.zoneVisits(logId_) : std::vector<Store::ZoneVisit>{};
         kills_ = logId_ ? db_.killCounts(logId_) : std::unordered_map<std::string, int64_t>{};
@@ -1227,6 +1254,14 @@ void MapsPage::captureExtras(const QString& prefix) {
         }
         shot(QString::fromLatin1(p.name));
         wire_->setWalking(false);
+    }
+    // The zone's loot beside its map.
+    if (const int z = world_.find("Nektropos Castle"); z >= 0) {
+        mode_->button(0)->click();
+        sideTabs_->setCurrentIndex(1);
+        showZone(z);
+        shot("nektropos-loot");
+        sideTabs_->setCurrentIndex(0);
     }
     mode_->button(0)->click();
 }

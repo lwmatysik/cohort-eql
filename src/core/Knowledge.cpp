@@ -543,6 +543,17 @@ std::vector<std::tuple<std::string, std::string, std::string, std::string>> Know
     return out;
 }
 
+std::vector<Knowledge::ZoneDrop> Knowledge::dropsIn(std::string_view zone) const {
+    std::vector<ZoneDrop> out;
+    if (!db_) return out;
+    Q q(db_, "SELECT i.name, coalesce(d.mob, '') FROM item_drops d JOIN items i ON i.id = d.item_id "
+             "WHERE d.zone = ?1 COLLATE NOCASE ORDER BY i.name, d.mob");
+    if (!q.s) return out;
+    q.b(1, zone);
+    while (q.step()) out.push_back({q.str(0), q.str(1)});
+    return out;
+}
+
 std::vector<std::string> Knowledge::petSpells() const {
     std::vector<std::string> out;
     if (!db_) return out;
