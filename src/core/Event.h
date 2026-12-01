@@ -41,6 +41,7 @@ enum class Kind : uint8_t {
     CrawlDone,     // "You have completed the Dungeon Crawl and earned reward loot!"
     Location,      // /loc: x, y, z (map axes: the game prints "Y, X, Z")
     System,        // the game talking about itself: "You can't use that command right now...", "Insufficient Mana..."; extra = a short code
+                   // ("blocked": your skill didn't take hold, target = the spell on you that blocked it)
     Status,        // something done to you: stunned, rooted, diseased, summoned...; extra = what, flag = it started (false: it ended)
     Task,          // a task (quest) assigned or updated, or an achievement: skill = its name, extra = assigned|updated|achievement
     SpellEmote,    // a spell's landing message ("A gnoll staggers."): target = who (You or a name), skill = the spell if only one says that;

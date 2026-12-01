@@ -29,6 +29,7 @@ public:
     void showForTest(const Snapshot& s);
 
 protected:
+    bool needsClicks() const override { return true; }  // click a command to copy it
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;

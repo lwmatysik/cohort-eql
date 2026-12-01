@@ -251,6 +251,13 @@ void MainWindow::buildMenus() {
                                       [this](bool on) { setLevelingOverlayVisible(on); });
     levelingAction_->setCheckable(true);
     QMenu* customs = view->addMenu(tr("C&ustom Overlays"));
+    view->addSeparator();
+    QAction* through = view->addAction(tr("Overlays Click &Through to the Game"));
+    through->setCheckable(true);
+    through->setToolTip(tr("The overlays let the mouse pass to the game beneath - no dragging, menus or tooltips on them meanwhile"));
+    connect(view, &QMenu::aboutToShow, through, [through] { through->setChecked(FloatingPanel::clickThrough()); });
+    through->setChecked(FloatingPanel::clickThrough());
+    connect(through, &QAction::triggered, this, [](bool on) { FloatingPanel::setClickThrough(on); });
     connect(customs, &QMenu::aboutToShow, this, [this, customs] { customs_->fillMenu(customs); });
     customs_->fillMenu(customs);  // (a menu with nothing in it doesn't open on some platforms)
 
@@ -733,7 +740,8 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 alerts_->landLineForTest("You feel stronger.");  // shared by several spells: which isn't known
                 alerts_->landLineForTest("Your eyes tingle.");
                 alerts_->cooldownForTest("Harm Touch", 17 * 60 + 41);
-                buffsOverlay_->resize(460, 260);
+                alerts_->setKeptUp("Spirit of Wolf", true);  // kept up, and down: waits greyed
+                buffsOverlay_->resize(460, 330);
                 buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
                 levelingOverlay_->updateFrom(engine_.snapshot(), true);
                 levelingOverlay_->grab().save(prefix + "-leveling-overlay.png");

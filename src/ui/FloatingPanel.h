@@ -17,7 +17,13 @@ class FloatingPanel : public QWidget {
     Q_OBJECT
 public:
     FloatingPanel(const QString& key, const QString& windowTitle, QSize defaultSize, QPoint defaultPos);
+    ~FloatingPanel() override;
     void saveGeometry();
+
+    // Click-through: every overlay lets the mouse pass to the game beneath (no dragging, menus or
+    // tooltips then); turned off from the main window's View menu.
+    static bool clickThrough();
+    static void setClickThrough(bool on);
 
 signals:
     void hidden();
@@ -32,6 +38,8 @@ protected:
         (void)local;
     }
     virtual void menuDone() {}
+    virtual bool needsClicks() const { return false; }  // stays clickable when the others click through
+    void applyClickThrough();
     int opacity() const { return opacity_; }
 
     void paintEvent(QPaintEvent*) override;  // background, header, grip; subclasses paint after

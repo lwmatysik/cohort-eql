@@ -1,5 +1,6 @@
 #pragma once
 #include <QHash>
+#include <QSet>
 #include <QJsonObject>
 #include <QObject>
 #include <QRegularExpression>
@@ -122,8 +123,27 @@ public:
         // classes cast at your level). Any of their fade messages (`fades`) ends it too.
         int sharedBy = 0;
         bool mine = false;          // one of your spells: lasts your extended time (buffFactor)
+        QString line;               // a shared landing message: the line it came with (to settle which)
+        QStringList choices;        // ...and every spell that says it
     };
     const std::vector<Buff>& buffs() const { return buffs_; }
+
+    // Buffs you keep up (by name without the rank: "Lich"): missing ones show on the buffs overlay,
+    // and with the built-in alert on, it warns `warnSecs` before one ends and says when one drops.
+    bool keptUp(const QString& spell) const;
+    void setKeptUp(const QString& spell, bool on);
+    QStringList missingKept() const;  // kept, and not on you now
+    int warnSecs() const { return warnSecs_; }
+    void setWarnSecs(int secs);       // 0: no warning before
+    // Which spell a shared landing message was: settled by you, remembered for that message.
+    void resolveLanding(const QString& line, const QString& spell);
+    // Your spells on others - groupmates, pets - running now.
+    struct AllyBuff {
+        QString target, spell;
+        qint64 start = 0, end = 0;
+    };
+    std::vector<AllyBuff> allyBuffs() const;
+    static QString baseName(const QString& spell);  // "Lich IV" -> "Lich"
 
     // Running countdowns, soonest first (finished ones drop off a few seconds after they end).
     const std::vector<Countdown>& countdowns() const { return countdowns_; }
@@ -139,6 +159,8 @@ public:
         bool namedDown = true;  // a named mob with a known respawn time died
         bool spellTimers = true; // your spells with a duration count down once they land
         bool crowdControl = true; // mezzes (yours and your group's) count down; a mob waking early rings
+        bool blocked = true;    // a spell of yours didn't take hold ("Blocked by Fury")
+        bool keepUp = true;     // a buff you keep up is ending, or has dropped
     };
     const Builtins& builtins() const { return builtins_; }
     void setBuiltins(const Builtins& b);
@@ -230,6 +252,14 @@ private:
     int level_ = 0;
     QString character_;
     std::set<std::string> known_;
+    QStringList keepUp_;               // buffs you keep up, by name without the rank (per character)
+    int warnSecs_ = 30;
+    QSet<QString> warned_;             // "spell|end" already warned about
+    QStringList wasMissing_;           // kept and missing at the last tick
+    bool missingPrimed_ = false;       // (the first look sets wasMissing_ without a word)
+    qint64 lastDeathMs_ = 0;
+    QHash<QString, QString> resolved_; // shared landing message -> the spell you said it is (per character)
+    void checkKeptBuffs(qint64 now);
     void know(const std::string& spell);
     bool isMine(const QString& spell) const;  // cast, memorized or in your spellbook
     // How much longer your buffs last than the wiki says, learned from their fades (per character).

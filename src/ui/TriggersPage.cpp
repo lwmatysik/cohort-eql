@@ -61,6 +61,11 @@ TriggersPage::TriggersPage(AlertCenter& alerts, QWidget* parent) : Page(parent),
             "ding a tick before yours end; a mob woken early (\"... has been awakened by ...\") rings at once. Your "
             "mezzes' length is learned from when they wear off"),
          &AlertCenter::Builtins::crowdControl},
+        {tr("Blocked buffs"), tr("A spell of yours didn't take hold because something on you blocks it (\"Frenzy: blocked by Fury\")"),
+         &AlertCenter::Builtins::blocked},
+        {tr("Kept-up buffs"),
+         tr("Buffs you keep up (right-click one on the buffs overlay): a warning before one ends, and a word when one drops"),
+         &AlertCenter::Builtins::keepUp},
     };
     for (const Opt& o : opts) {
         auto* c = new QCheckBox(o.label, builtins);

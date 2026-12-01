@@ -33,7 +33,8 @@ struct FeedItem {
     // CastBegin/CastInterrupt by someone else: 3 (subject: the spell; target: the caster). Status
     // "awakened" (a mez broken): 4 (subject: the mob; target: who woke it). BuffFade: target is the
     // mob your spell wore off ("Your X spell has worn off of Y."), else empty.
-    // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). Chat: 2
+    // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). System
+    // "blocked" (your spell didn't take hold): -2 (subject: your spell; target: what blocked it). Chat: 2
     // for a pet you sent away (subject: the pet). Login: seconds since the line before it (how
     // long you were logged out; buff timers don't run then).
     int64_t value = 0;

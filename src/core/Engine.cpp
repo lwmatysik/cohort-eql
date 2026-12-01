@@ -141,6 +141,7 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
               : ev.kind == Kind::SpellEmote && ev.target == "You" ? 1
               : ev.kind == Kind::Damage && ev.dtype != DmgType::Melee ? 1
               : ev.kind == Kind::System && ev.extra == "loading" ? -1
+              : ev.kind == Kind::System && ev.extra == "blocked" ? -2
               : ev.kind == Kind::Chat && ev.skill == kPetLeaves ? 2
               : (ev.kind == Kind::CastBegin || ev.kind == Kind::CastInterrupt) && ev.actor != "You" ? 3
               : ev.kind == Kind::Status && ev.extra == "awakened" ? 4 : 0;
@@ -151,6 +152,7 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
         (ev.kind == Kind::BuffFade && ev.actor == "You"))
         f.target.assign(ev.target);
     else if (f.value == 3 || f.value == 4) f.target.assign(ev.actor);  // someone's cast: who; a mez broken: who woke it
+    else if (f.value == -2) f.target.assign(ev.target);                // blocked: by what
     else f.target.clear();
     switch (ev.kind) {
         case Kind::Loot: f.subject.assign(ev.mods.empty() ? ev.skill : ev.mods); break;
@@ -182,7 +184,7 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
             f.subject.assign(ev.skill);
             break;
         case Kind::System:  // an ability's cooldown: which, and how long; a spell memorized: which
-            if (ev.extra == "cooldown" || ev.extra == "memorized") f.subject.assign(ev.skill);
+            if (ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "blocked") f.subject.assign(ev.skill);
             else f.subject.clear();
             break;
         default: f.subject.clear();

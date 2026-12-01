@@ -198,6 +198,11 @@ TEST(loot_and_coin) {
     CHECK_EQ(e.amount2, 3145);
     e = P("You looted a Rusty Dagger from a gnoll's corpse and sold it for 4 gold.");
     CHECK_EQ(e.amount2, 400);
+    e = P("Your Frenzy spell did not take hold. (Blocked by Fury.)");
+    CHECK_EQ(e.kind, Kind::System);
+    CHECK_EQ(e.extra, "blocked");
+    CHECK_EQ(e.skill, "Frenzy");
+    CHECK_EQ(e.target, "Fury");
     e = P("--You have looted a Mote of Lesser Potential from a gnoll's corpse.--");
     CHECK_EQ(e.skill, "Mote of Lesser Potential");
     CHECK_EQ(e.amount2, -1);

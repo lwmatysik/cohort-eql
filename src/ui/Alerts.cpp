@@ -219,6 +219,9 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
     builtins_.namedDown = cfg.value("Alerts/NamedDown", true).toBool();
     builtins_.spellTimers = cfg.value("Alerts/SpellTimers", true).toBool();
     builtins_.crowdControl = cfg.value("Alerts/CrowdControl", true).toBool();
+    builtins_.blocked = cfg.value("Alerts/Blocked", true).toBool();
+    builtins_.keepUp = cfg.value("Alerts/KeepUp", true).toBool();
+    warnSecs_ = std::clamp(cfg.value("Buffs/WarnSecs", 30).toInt(), 0, 600);
     volume_ = cfg.value("Alerts/Volume", 80).toInt();
     quiet_ = std::getenv("EQB_SCREENSHOT") != nullptr || std::getenv("EQB_QUIET") != nullptr;  // test runs make no noise
     setSoundPackId(cfg.value("Alerts/SoundPack", "day").toString());
@@ -343,6 +346,12 @@ void AlertCenter::poll(const Snapshot& s) {
     logPath_ = s.status.path;
     if (const QString who = U(s.status.character); who != character_) {  // whose spells these are
         character_ = who;
+        keepUp_ = settings().value("Buffs/KeepUp/" + who).toStringList();
+        resolved_.clear();
+        const QVariantMap res = settings().value("Buffs/Resolved/" + who).toMap();
+        for (auto it = res.begin(); it != res.end(); ++it) resolved_.insert(it.key(), it.value().toString());
+        missingPrimed_ = false;
+        warned_.clear();
         known_.clear();
         for (const QString& n : settings().value("KnownSpells/" + who).toStringList()) known_.insert(S(n));
         durationSamples_.clear();
@@ -397,6 +406,8 @@ void AlertCenter::poll(const Snapshot& s) {
         applyState(f, line);
         if (f.kind == Kind::Status && f.value == 4) onAwakened(U(f.subject), U(f.target), line);
         if (f.kind == Kind::Login && f.value > 60) loggedBackIn = true;
+        if (f.kind == Kind::System && f.value == -2 && builtins_.blocked)
+            emitFired({nowMs(), tr("Didn't take hold"), tr("%1 didn't take hold: blocked by %2").arg(U(f.subject), U(f.target)), line, {}});
         if (f.kind == Kind::Loot) onLoot(f.subject);
         else if (f.kind == Kind::Kill) onKill(f.subject, f.ts);
         else if (f.kind == Kind::Zone) onZone(f.subject);
@@ -436,6 +447,7 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
         }
     }
     timers_.line(f.text);  // a spell timer ends with its fade message too ("The darkness fades.")
+    if (f.kind == Kind::Death) lastDeathMs_ = lineMs(f);  // (what you kept up isn't "down" news then)
     if (f.kind == Kind::Death && !buffs_.empty()) {  // dying takes everything off you
         buffs_.clear();
         emit buffsChanged();
@@ -503,6 +515,13 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
             break;
         case Kind::System:
             if (f.subject.empty()) break;
+            if (f.value == -2) {  // "Your Frenzy spell did not take hold. (Blocked by Fury.)": it never landed
+                timers_.resisted(f.subject, lineMs(f));
+                const QString spell = U(f.subject);
+                recentCasts_.erase(std::remove_if(recentCasts_.begin(), recentCasts_.end(), [&](const auto& c) { return c.first == spell; }),
+                                   recentCasts_.end());
+                break;
+            }
             if (f.value == 0) know(f.subject);  // "You have finished memorizing X."
             else timers_.cooldownMessage(f.subject, f.value, f.ts * 1000LL);  // "...again in ..."
             break;
@@ -534,6 +553,7 @@ void AlertCenter::rebuildFromLog() {
     QElapsedTimer took;
     took.start();
     buffs_.clear();
+    missingPrimed_ = false;  // what's down after the rebuild isn't news
     timers_.clear();
     cc_.clear();
     recentCasts_.clear();
@@ -661,8 +681,20 @@ void AlertCenter::onLanded(const QString& spell) {
     if (info.bad && (timers_.hitRecently(S(spell), clockMs()) || timers_.spellHitWithin(clockMs(), 1500))) return;
     const qint64 now = clockMs();
     const bool mine = !info.bad && isMine(spell);
-    Buff b{spell, now, info.secs > 0 ? now + buffDurationMs(spell, mine) : 0, info.bad, {}, {}};
+    Buff b;
+    b.spell = spell;
+    b.start = now;
+    b.end = info.secs > 0 ? now + buffDurationMs(spell, mine) : 0;
+    b.bad = info.bad;
     b.mine = mine;
+    // Another rank of it (Lich IV under a new Lich V): the new one took its place - the game
+    // doesn't always say the old one wore off.
+    const QString base = baseName(spell);
+    const auto before = buffs_.size();
+    buffs_.erase(std::remove_if(buffs_.begin(), buffs_.end(),
+                                [&](const Buff& x) { return x.spell != spell && x.candidates.isEmpty() && baseName(x.spell) == base; }),
+                 buffs_.end());
+    if (buffs_.size() != before) emit buffsChanged();
     auto same = std::find_if(buffs_.begin(), buffs_.end(), [&](const Buff& x) { return x.spell == spell; });
     if (same != buffs_.end()) *same = b;  // landed again: refreshed
     else buffs_.push_back(b);
@@ -925,6 +957,22 @@ void AlertCenter::onLandedShared(const QString& line) {
             return;
         }
     }
+    // You said which one this message is: that one.
+    if (auto r = resolved_.find(line); r != resolved_.end() && std::any_of(cands.begin(), cands.end(), [&](const QString& c) {
+            return baseName(c) == baseName(*r);
+        })) {
+        onLanded(*r);
+        auto it2 = std::find_if(buffs_.begin(), buffs_.end(), [&](const Buff& x) { return x.spell == *r; });
+        if (it2 != buffs_.end()) {
+            it2->line = line;
+            it2->choices = cands;
+            if (!it2->bad && !it2->mine) {  // one you'd keep up: yours
+                it2->mine = true;
+                if (spellInfo(*r).secs > 0) it2->end = it2->start + buffDurationMs(*r, true);
+            }
+        }
+        return;
+    }
     // No cast to go by (Quick Buff casts your whole set without a word): the likeliest of them is
     // one your classes cast at your level - one you've cast or memorized first, then the highest.
     {
@@ -946,6 +994,8 @@ void AlertCenter::onLandedShared(const QString& line) {
             }
             if (guess != buffs_.end() && cands.size() > 1) {
                 guess->sharedBy = static_cast<int>(cands.size());
+                guess->line = line;
+                guess->choices = cands;
                 for (const QString& c : cands)  // a wrong guess still ends with its real fade
                     if (const QString& fd = spellInfo(c).fades; !fd.isEmpty() && !guess->fades.contains(fd)) guess->fades << fd;
                 emit buffsChanged();
@@ -959,6 +1009,8 @@ void AlertCenter::onLandedShared(const QString& line) {
     b.spell = cands.front() + (cands.size() > 1 ? QStringLiteral(" / …") : QString());
     b.start = now;
     b.candidates = cands;
+    b.line = line;
+    b.choices = cands;
     for (const QString& c : cands) {
         const SpellInfo& info = spellInfo(c);
         b.bad = b.bad || info.bad;
@@ -1070,6 +1122,8 @@ void AlertCenter::setBuiltins(const Builtins& b) {
     cfg.setValue("Alerts/NamedDown", b.namedDown);
     cfg.setValue("Alerts/SpellTimers", b.spellTimers);
     cfg.setValue("Alerts/CrowdControl", b.crowdControl);
+    cfg.setValue("Alerts/Blocked", b.blocked);
+    cfg.setValue("Alerts/KeepUp", b.keepUp);
     if (!b.crowdControl) {
         cc_.clear();
         syncTimers();
@@ -1142,6 +1196,103 @@ void AlertCenter::cancelCountdown(int index) {
     emit countdownsChanged();
 }
 
+QString AlertCenter::baseName(const QString& spell) { return U(SpellTimers::baseName(S(spell))); }
+
+bool AlertCenter::keptUp(const QString& spell) const { return keepUp_.contains(baseName(spell), Qt::CaseInsensitive); }
+
+void AlertCenter::setKeptUp(const QString& spell, bool on) {
+    const QString base = baseName(spell);
+    keepUp_.removeIf([&](const QString& k) { return QString::compare(k, base, Qt::CaseInsensitive) == 0; });
+    if (on) keepUp_ << base;
+    if (!character_.isEmpty()) settings().setValue("Buffs/KeepUp/" + character_, keepUp_);
+    wasMissing_ = missingKept();  // what you just marked isn't "down" news
+    emit buffsChanged();
+}
+
+QStringList AlertCenter::missingKept() const {
+    QStringList out;
+    for (const QString& k : keepUp_)
+        if (std::none_of(buffs_.begin(), buffs_.end(), [&](const Buff& b) {
+                if (QString::compare(baseName(b.spell), k, Qt::CaseInsensitive) == 0) return true;
+                return std::any_of(b.choices.begin(), b.choices.end(),  // a family tile it may be
+                                   [&](const QString& c) { return QString::compare(baseName(c), k, Qt::CaseInsensitive) == 0; });
+            }))
+            out << k;
+    return out;
+}
+
+void AlertCenter::setWarnSecs(int secs) {
+    warnSecs_ = std::clamp(secs, 0, 600);
+    settings().setValue("Buffs/WarnSecs", warnSecs_);
+}
+
+void AlertCenter::resolveLanding(const QString& line, const QString& spell) {
+    if (line.isEmpty() || spell.isEmpty()) return;
+    resolved_.insert(line, spell);
+    if (!character_.isEmpty()) {
+        QVariantMap m;
+        for (auto it = resolved_.begin(); it != resolved_.end(); ++it) m.insert(it.key(), it.value());
+        settings().setValue("Buffs/Resolved/" + character_, m);
+    }
+    // The tile that's up now becomes that spell, from when it landed.
+    for (Buff& b : buffs_) {
+        if (b.line != line) continue;
+        const SpellInfo& info = spellInfo(spell);
+        b.spell = spell;
+        b.candidates.clear();
+        b.sharedBy = 0;
+        b.bad = info.bad;
+        b.mine = !info.bad;
+        b.fades.clear();
+        if (!info.fades.isEmpty()) b.fades << info.fades;
+        b.end = info.secs > 0 ? b.start + buffDurationMs(spell, b.mine) : 0;
+    }
+    emit buffsChanged();
+}
+
+std::vector<AlertCenter::AllyBuff> AlertCenter::allyBuffs() const {
+    std::vector<AllyBuff> out;
+    const qint64 now = clockMs();
+    for (const auto& t : timers_.timers()) {
+        if (t.ability || t.target.empty() || t.target == "You" || t.end <= now) continue;
+        const QString spell = U(t.spell);
+        if (const_cast<AlertCenter*>(this)->spellInfo(spell).bad) continue;  // on a mob: the alerts' countdowns
+        out.push_back({U(t.target), spell, t.start, t.end});
+    }
+    std::sort(out.begin(), out.end(), [](const AllyBuff& a, const AllyBuff& b) { return a.target != b.target ? a.target < b.target : a.end < b.end; });
+    return out;
+}
+
+// Buffs you keep up: a warning before one ends, and a word when one drops - not when everything
+// went at once (you died, or zoned and the game dropped them), nor about what was missing already.
+void AlertCenter::checkKeptBuffs(qint64 now) {
+    if (keepUp_.isEmpty() || replayNow_) return;
+    if (builtins_.keepUp && warnSecs_ > 0)
+        for (const Buff& b : buffs_) {
+            if (b.end <= 0 || b.end <= now || b.end - now > warnSecs_ * 1000LL || !keptUp(b.spell)) continue;
+            const QString key = b.spell + '|' + QString::number(b.end / 1000);
+            if (warned_.contains(key)) continue;
+            warned_.insert(key);
+            emitFired({now, tr("Buff ending"), tr("%1 ends in %2 s").arg(b.spell).arg((b.end - now + 999) / 1000), {}, "alert"});
+            play("alert");
+        }
+    const QStringList missing = missingKept();
+    if (!missingPrimed_) {
+        missingPrimed_ = true;
+        wasMissing_ = missing;
+        return;
+    }
+    QStringList dropped;
+    for (const QString& m : missing)
+        if (!wasMissing_.contains(m)) dropped << m;
+    wasMissing_ = missing;
+    if (dropped.isEmpty() || !builtins_.keepUp) return;
+    if (now - lastDeathMs_ < 15000) return;  // you died: you know
+    emitFired({now, tr("Buff down"), dropped.size() == 1 ? tr("%1 is down").arg(dropped.front()) : tr("Down: %1").arg(dropped.join(", ")), {}, "low"});
+    play("low");
+    if (warned_.size() > 200) warned_.clear();
+}
+
 void AlertCenter::tickCountdowns() {
     const qint64 now = nowMs();
     if (!buffs_.empty()) {  // run out (a little grace: the fade message usually says so first)
@@ -1150,6 +1301,7 @@ void AlertCenter::tickCountdowns() {
                      buffs_.end());
         if (buffs_.size() != before) emit buffsChanged();
     }
+    checkKeptBuffs(now);
     const bool spellsMoved = timers_.tick(now);  // a cast went off; long-done ones dropped
     if (cc_.tick(now) || spellsMoved) syncTimers();
     if (countdowns_.empty()) return;

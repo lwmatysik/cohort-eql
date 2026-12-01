@@ -14,6 +14,31 @@
 
 namespace eqb::ui {
 
+namespace {
+std::vector<FloatingPanel*>& panels() {
+    static std::vector<FloatingPanel*> p;
+    return p;
+}
+}  // namespace
+
+bool FloatingPanel::clickThrough() { return settings().value("Overlays/ClickThrough", false).toBool(); }
+
+void FloatingPanel::setClickThrough(bool on) {
+    settings().setValue("Overlays/ClickThrough", on);
+    for (FloatingPanel* p : panels()) p->applyClickThrough();
+}
+
+void FloatingPanel::applyClickThrough() {
+    const bool on = clickThrough() && !needsClicks();
+    // On a live window the platform window takes the flag (Wayland: an empty input region; X11:
+    // input-transparent); the widget's own copy follows without recreating it.
+    overrideWindowFlags(on ? windowFlags() | Qt::WindowTransparentForInput : windowFlags() & ~Qt::WindowTransparentForInput);
+    if (QWindow* w = windowHandle()) w->setFlag(Qt::WindowTransparentForInput, on);
+    setAttribute(Qt::WA_TransparentForMouseEvents, on);
+}
+
+FloatingPanel::~FloatingPanel() { std::erase(panels(), this); }
+
 FloatingPanel::FloatingPanel(const QString& key, const QString& windowTitle, QSize defaultSize, QPoint defaultPos)
     : QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool),
       key_(key),
@@ -45,6 +70,8 @@ FloatingPanel::FloatingPanel(const QString& key, const QString& windowTitle, QSi
         case platform::OverlayMode::Managed:
             break;  // the compositor decides where it goes
     }
+    panels().push_back(this);
+    if (clickThrough()) QMetaObject::invokeMethod(this, [this] { applyClickThrough(); }, Qt::QueuedConnection);  // (after the subclass is built)
 }
 
 QPoint FloatingPanel::clampToScreen(QPoint m) const {
@@ -193,6 +220,9 @@ void FloatingPanel::showMenu(const QPoint& globalPos, const QPoint& local) {
     addMenuItems(menu, local);
     if (!menu.isEmpty()) menu.addSeparator();
     QAction* lock = menu.addAction(tr("Lock position"), this, [this] { locked_ = !locked_; });
+    if (!needsClicks())
+        menu.addAction(tr("Click through to the game"), this, [] { setClickThrough(true); })
+            ->setToolTip(tr("Every overlay lets the mouse through; turn it off from Cohort's View menu"));
     lock->setCheckable(true);
     lock->setChecked(locked_);
     QMenu* op = menu.addMenu(tr("Opacity"));

@@ -776,6 +776,16 @@ bool Parser::casts(sv t, Event& ev) const {
             return true;
         }
         sv spellName, from;
+        // "Your Frenzy spell did not take hold. (Blocked by Fury.)": it never landed; what's on you
+        // that stopped it.
+        if (sv blocked = body, by; eatSuffix(blocked, ".)") && splitFirst(blocked, " spell did not take hold. (Blocked by ", spellName, by)) {
+            ev.kind = Kind::System;
+            ev.extra = "blocked";
+            ev.actor = kYou;
+            ev.skill = spellName;
+            ev.target = by;
+            return true;
+        }
         if (eatSuffix(body, ".") && splitFirst(body, " spell has worn off of ", spellName, from)) {
             ev.kind = Kind::BuffFade;
             ev.actor = kYou;
