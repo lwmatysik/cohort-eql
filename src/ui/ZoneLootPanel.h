@@ -47,7 +47,7 @@ private:
         // that mob died here (its drop rate, as far as your kills go).
         struct Learned {
             std::string mob;
-            int64_t qty = 0, kills = 0;
+            int64_t qty = 0, kills = 0;  // qty: the kills it dropped in
         };
         std::vector<Learned> learned;  // best rate first
         int64_t qty = 0, sold = 0, last = 0;

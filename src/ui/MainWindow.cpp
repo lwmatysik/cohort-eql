@@ -85,7 +85,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
         tabs_->setCurrentWidget(lootPage_);
         lootPage_->showItem(S(name));
     });
-    addPage(new KillsPage(db_), tr("Kills"));
+    auto* killsPage = new KillsPage(db_);
+    addPage(killsPage, tr("Kills"));
     addPage(new HistoryPage(db_), tr("History"));
     maps_ = new MapsPage(db_);
     addPage(maps_, tr("Maps"));
@@ -128,6 +129,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     };
     connect(kits, &KitsPage::openItem, this, openItem);
     connect(maps_, &MapsPage::openItem, this, openItem);  // the Loot tab beside the map
+    killsPage->onOpenItem = openItem;                     // a mob's loot
     maps_->setGear(gear_);
     connect(hunt, &HuntPage::openItem, this, openItem);
     connect(kits, &KitsPage::openHunt, this, [this, hunt] { tabs_->setCurrentWidget(hunt); });

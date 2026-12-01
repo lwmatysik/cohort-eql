@@ -51,15 +51,30 @@ class KillsPage : public Page {
 public:
     KillsPage(Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
+    std::function<void(const QString& item)> onOpenItem;  // an item double-clicked in a mob's loot
 
 private:
     void reload();
     void showDeath();
+    void showMobLoot();  // what the selected mob has dropped for you, with its estimated rates
     Store& db_;
     int64_t logId_ = 0;
     QLineEdit* search_ = nullptr;
     FnModel* model_ = nullptr;
     std::vector<Store::MobRow> rows_;
+    QTableView* mobTable_ = nullptr;
+    // The selected mob's loot: what it dropped for you, and what the wiki lists it never has.
+    struct Drop {
+        std::string item;
+        int64_t drops = 0, qty = 0, sold = 0, last = 0;
+        bool wikiOnly = false;
+        std::vector<int> tiers;  // the upgrade tiers it came at
+    };
+    std::string lootMob_;
+    int64_t lootKills_ = 0;
+    std::vector<Drop> drops_;
+    QLabel* lootTitle_ = nullptr;
+    FnModel* lootModel_ = nullptr;
     // Your deaths, and what hit you in the seconds before each.
     QStackedWidget* stack_ = nullptr;
     FnModel* deathsModel_ = nullptr;

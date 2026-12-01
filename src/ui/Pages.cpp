@@ -12,6 +12,7 @@
 #include <QTableView>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <QSplitter>
 
 #include <algorithm>
 #include <ctime>
@@ -19,6 +20,7 @@
 #include "core/Text.h"
 #include "ui/ItemView.h"
 #include "ui/Util.h"
+#include "core/DropRate.h"
 
 namespace eqb::ui {
 
@@ -122,7 +124,92 @@ KillsPage::KillsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     auto* mv = new QVBoxLayout(mobs);
     mv->setContentsMargins(0, 0, 0, 0);
     mv->addWidget(search_);
-    mv->addWidget(makeTable(model_, {260, 80, 90, 120, 240}, mobs));
+    mobTable_ = makeTable(model_, {260, 80, 90, 120, 240}, mobs);
+    connect(mobTable_->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this] { showMobLoot(); });
+
+    // The selected mob's loot, with how often it drops each: an estimate from your kills, and the
+    // range the real rate most likely lies in (few kills, a wide range).
+    lootModel_ = new FnModel({{tr("Item")}, {tr("Dropped"), true}, {tr("Rate"), true}, {tr("Likely between"), true}, {tr("Last")}});
+    lootModel_->text = [this](int row, int col) -> QString {
+        if (row < 0 || row >= static_cast<int>(drops_.size())) return {};
+        const Drop& d = drops_[static_cast<size_t>(row)];
+        const DropRate r = dropRate(d.drops, lootKills_);
+        auto pct = [](double v) { return v > 0 && v < 0.01 ? QStringLiteral("<1%") : percent(100 * v, 0); };
+        switch (col) {
+            case 0: return U(d.item);
+            case 1:
+                if (d.wikiOnly) return lootKills_ ? tr("never") : QString();
+                return (lootKills_ ? tr("%1 of %2").arg(d.drops).arg(lootKills_) : QString::number(d.drops)) +
+                       (d.sold == d.drops ? " " + tr("(sold)") : QString());
+            case 2:
+                if (!lootKills_) return {};
+                return r.several ? tr("%1 a kill").arg(r.rate, 0, 'f', 1) : pct(r.rate);
+            case 3:
+                if (!lootKills_ || r.several) return {};
+                return d.drops == 0 ? tr("under %1").arg(pct(r.hi)) : QStringLiteral("%1 – %2").arg(pct(r.lo), pct(r.hi));
+            case 4: return d.last ? dateTime(d.last) : QString();
+        }
+        return {};
+    };
+    lootModel_->icon = [this](int row, int col) -> QPixmap {
+        if (col != 0 || row < 0 || row >= static_cast<int>(drops_.size())) return {};
+        return itemIcon(drops_[static_cast<size_t>(row)].item);
+    };
+    lootModel_->colour = [this](int row, int) -> QColor {
+        if (row < 0 || row >= static_cast<int>(drops_.size())) return {};
+        const Drop& d = drops_[static_cast<size_t>(row)];
+        return d.wikiOnly || (d.drops > 0 && d.sold == d.drops) ? readableDim(palette().color(QPalette::Text), palette().color(QPalette::Base))
+                                                                  : QColor();
+    };
+    lootModel_->tooltip = [this](int row, int) -> QString {
+        if (row < 0 || row >= static_cast<int>(drops_.size())) return {};
+        const Drop& d = drops_[static_cast<size_t>(row)];
+        QString t = "<b>" + U(d.item).toHtmlEscaped() + "</b>";
+        if (const auto info = knowledge().item(d.item)) t += itemCardHtml(*info, false);
+        const DropRate r = dropRate(d.drops, lootKills_);
+        QString about;
+        if (d.wikiOnly)
+            about = lootKills_ ? tr("The wiki lists it for %1, but it hasn't dropped for you in %2 kills: most likely under %3% a kill.")
+                                     .arg(U(lootMob_).toHtmlEscaped())
+                                     .arg(lootKills_)
+                                     .arg(100 * r.hi, 0, 'f', 0)
+                               : tr("The wiki lists it for %1.").arg(U(lootMob_).toHtmlEscaped());
+        else if (lootKills_ && !r.several)
+            about = tr("Dropped in %1 of %2 kills seen: %3%, most likely between %4% and %5% (90% sure). More kills narrow it.")
+                        .arg(d.drops)
+                        .arg(lootKills_)
+                        .arg(100 * r.rate, 0, 'f', 0)
+                        .arg(100 * r.lo, 0, 'f', 0)
+                        .arg(100 * r.hi, 0, 'f', 0);
+        else if (r.several) about = tr("%1 drops in %2 kills: more than one a kill.").arg(d.drops).arg(lootKills_);
+        if (d.qty > d.drops) about += "<br>" + tr("%1 in all (several at a time)").arg(d.qty);
+        if (d.tiers.size() > 1 || (d.tiers.size() == 1 && d.tiers[0] > 0)) {
+            QStringList ts;
+            for (int tier : d.tiers) ts << QStringLiteral("+%1").arg(tier);
+            about += "<br>" + tr("At tiers: %1").arg(ts.join(", "));
+        }
+        if (d.sold > 0) about += "<br>" + tr("Sold on the spot %1 time(s)").arg(d.sold);
+        return about.isEmpty() ? t : t + "<hr>" + about;
+    };
+    auto* lootBox = new QWidget(mobs);
+    auto* lb = new QVBoxLayout(lootBox);
+    lb->setContentsMargins(0, 4, 0, 0);
+    lootTitle_ = new QLabel(tr("Pick a mob to see what it drops for you, and how often."), lootBox);
+    lootTitle_->setWordWrap(true);
+    auto* lootTable = makeTable(lootModel_, {300, 110, 70, 120, 120}, lootBox);
+    lootTable->setIconSize(QSize(20, 20));
+    connect(lootTable, &QTableView::doubleClicked, this, [this](const QModelIndex& i) {
+        if (onOpenItem && i.row() >= 0 && i.row() < static_cast<int>(drops_.size())) onOpenItem(U(drops_[static_cast<size_t>(i.row())].item));
+    });
+    lb->addWidget(lootTitle_);
+    lb->addWidget(lootTable, 1);
+    auto* mobSplit = new QSplitter(Qt::Vertical, mobs);
+    mobSplit->addWidget(mobTable_);
+    mobSplit->addWidget(lootBox);
+    mobSplit->setStretchFactor(0, 3);
+    mobSplit->setStretchFactor(1, 2);
+    keepSplitter(mobSplit, "Kills/SplitLoot");
+    mv->addWidget(mobSplit, 1);
 
     // Your deaths: when, where, who, and what hit you in the last seconds.
     deathsModel_ = new FnModel({{tr("When")}, {tr("Zone")}, {tr("Killed by")}, {tr("Damage taken (last 15 s)"), true}});
@@ -196,13 +283,56 @@ KillsPage::KillsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     connect(search_, &QLineEdit::textChanged, this, [this] { reload(); });
 }
 
+void KillsPage::showMobLoot() {
+    const int row = mobTable_ ? mobTable_->currentIndex().row() : -1;
+    drops_.clear();
+    lootKills_ = 0;
+    lootMob_.clear();
+    if (row >= 0 && row < static_cast<int>(rows_.size()) && logId_) {
+        lootMob_ = rows_[static_cast<size_t>(row)].mob;
+        lootKills_ = db_.killsOf(logId_, lootMob_);
+        // One row an item, whatever upgrade tier it came at ("Star Ruby Earring" and "... +1"): the
+        // drop is the item; the tier is luck.
+        for (const auto& d : db_.dropsFrom(logId_, lootMob_)) {
+            int tier = 0;
+            const std::string base = Knowledge::keyOf(d.item, &tier);
+            auto it = std::find_if(drops_.begin(), drops_.end(), [&](const Drop& x) { return Knowledge::keyOf(x.item) == base; });
+            if (it == drops_.end()) {
+                QString name = U(d.item);
+                if (tier > 0) name = name.section(" +", 0, 0);
+                drops_.push_back({S(name), 0, 0, 0, 0, false, {}});
+                it = drops_.end() - 1;
+            }
+            it->drops += d.drops, it->qty += d.qty, it->sold += d.sold, it->last = std::max(it->last, d.last);
+            it->tiers.push_back(tier);
+        }
+        std::sort(drops_.begin(), drops_.end(), [](const Drop& a, const Drop& b) { return a.drops != b.drops ? a.drops > b.drops : a.last > b.last; });
+        for (const auto& w : knowledge().dropsOf(lootMob_)) {  // the wiki's, never dropped for you
+            const bool had = std::any_of(drops_.begin(), drops_.end(), [&](const Drop& d) {
+                return QString::compare(U(d.item).section(" +", 0, 0), U(w), Qt::CaseInsensitive) == 0;
+            });
+            if (!had) drops_.push_back({w, 0, 0, 0, 0, true, {}});
+        }
+    }
+    if (lootMob_.empty()) lootTitle_->setText(tr("Pick a mob to see what it drops for you, and how often."));
+    else if (drops_.empty()) lootTitle_->setText(tr("<b>%1</b>: nothing looted from it yet, and the wiki lists no drops.").arg(U(lootMob_).toHtmlEscaped()));
+    else
+        lootTitle_->setText(tr("<b>%1</b>: what it's dropped for you in %2 kills seen, and how often - the range is where the real rate "
+                               "most likely lies (90% sure); more kills narrow it. Greyed: listed by the wiki but never had, or always sold.")
+                                .arg(U(lootMob_).toHtmlEscaped())
+                                .arg(lootKills_));
+    lootModel_->setRows(static_cast<int>(drops_.size()));
+}
+
 void KillsPage::reload() {
     rows_ = logId_ ? db_.killsByMob(logId_, S(search_->text()), 5000) : std::vector<Store::MobRow>{};
     model_->setRows(static_cast<int>(rows_.size()));
+    if (!mobTable_->currentIndex().isValid() && !rows_.empty()) mobTable_->setCurrentIndex(model_->index(0, 0));  // its loot shown
     deaths_ = logId_ ? db_.deaths(logId_, 2000) : std::vector<Store::DeathRow>{};
     deathsModel_->setRows(static_cast<int>(deaths_.size()));
     if (!deathsTable_->currentIndex().isValid() && !deaths_.empty()) deathsTable_->setCurrentIndex(deathsModel_->index(0, 0));
     showDeath();
+    showMobLoot();  // new kills and loot: the selected mob's rates move
 }
 
 void KillsPage::showDeath() {

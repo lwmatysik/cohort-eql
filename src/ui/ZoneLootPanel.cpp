@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <map>
 
+#include "core/DropRate.h"
 #include "core/Kits.h"
 #include "ui/Gear.h"
 #include "ui/ItemView.h"
@@ -168,7 +169,7 @@ void ZoneLootPanel::load() {
                     r.learned.push_back({l.mob, 0, k});
                     it = r.learned.end() - 1;
                 }
-                it->qty += l.qty;
+                it->qty += l.drops;  // kills it came from: the rate is per kill
             }
             for (Row& r : all_)  // the likeliest first: the best rate, then the most
                 std::sort(r.learned.begin(), r.learned.end(), [](const Row::Learned& a, const Row::Learned& b) {
@@ -292,7 +293,10 @@ QString ZoneLootPanel::tooltip(const Row& r) const {
     }
     for (const auto& l : r.learned) {  // what your log has learned: who, and how often
         const QString rt = rate(l.qty, l.kills);
-        about << "&nbsp;&nbsp;" + (l.kills > 0 ? tr("%1: %2 of %3 kills (%4)").arg(U(l.mob).toHtmlEscaped()).arg(l.qty).arg(l.kills).arg(rt)
+        const DropRate dr = dropRate(l.qty, l.kills);
+        QString range;
+        if (l.kills > 0 && !dr.several) range = tr(", likely %1-%2%").arg(100 * dr.lo, 0, 'f', 0).arg(100 * dr.hi, 0, 'f', 0);
+        about << "&nbsp;&nbsp;" + (l.kills > 0 ? tr("%1: %2 of %3 kills (%4%5)").arg(U(l.mob).toHtmlEscaped()).arg(l.qty).arg(l.kills).arg(rt, range)
                                                 : tr("%1: %2").arg(U(l.mob).toHtmlEscaped()).arg(l.qty));
     }
     {

@@ -676,11 +676,26 @@ std::vector<std::string> Store::keptSince(int64_t logId, int64_t since, int limi
 
 std::vector<Store::ZoneLootRow> Store::lootIn(int64_t logId, const std::string& zone) {
     std::vector<ZoneLootRow> out;
-    Stmt q(prep("SELECT item, coalesce(source, ''), SUM(qty), SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), MAX(ts) "
+    Stmt q(prep("SELECT item, coalesce(source, ''), SUM(qty), SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), MAX(ts), COUNT(*) "
                 "FROM loot WHERE log_id = ?1 AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY item, source"));
     q.b(1, logId).b(2, zone);
-    while (q.step()) out.push_back({q.str(0), q.str(1), q.i64(2), q.i64(3), q.i64(4)});
+    while (q.step()) out.push_back({q.str(0), q.str(1), q.i64(2), q.i64(3), q.i64(4), q.i64(5)});
     return out;
+}
+
+std::vector<Store::MobDropRow> Store::dropsFrom(int64_t logId, const std::string& mob) {
+    std::vector<MobDropRow> out;
+    Stmt q(prep("SELECT item, COUNT(*), SUM(qty), SUM(CASE WHEN disposition = 'sold' THEN 1 ELSE 0 END), MAX(ts) FROM loot "
+                "WHERE log_id = ?1 AND source = ?2 COLLATE NOCASE GROUP BY item ORDER BY 2 DESC, 5 DESC"));
+    q.b(1, logId).b(2, mob);
+    while (q.step()) out.push_back({q.str(0), q.i64(1), q.i64(2), q.i64(3), q.i64(4)});
+    return out;
+}
+
+int64_t Store::killsOf(int64_t logId, const std::string& mob) {
+    Stmt q(prep("SELECT COUNT(*) FROM kills WHERE log_id = ?1 AND mob = ?2 COLLATE NOCASE"));
+    q.b(1, logId).b(2, mob);
+    return q.step() ? q.i64(0) : 0;
 }
 
 std::unordered_map<std::string, int64_t> Store::killsIn(int64_t logId, const std::string& zone) {

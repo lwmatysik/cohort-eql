@@ -75,8 +75,17 @@ public:
     struct ZoneLootRow {
         std::string item, mob;
         int64_t qty = 0, sold = 0, last = 0;
+        int64_t drops = 0;  // the kills it came from (qty counts several at a time)
     };
     std::vector<ZoneLootRow> lootIn(int64_t logId, const std::string& zone);
+    // What a mob has dropped for you, anywhere: per item, how many kills it came from (`drops`),
+    // how many in all, how many you sold on the spot, and when last. Most often first.
+    struct MobDropRow {
+        std::string item;
+        int64_t drops = 0, qty = 0, sold = 0, last = 0;
+    };
+    std::vector<MobDropRow> dropsFrom(int64_t logId, const std::string& mob);
+    int64_t killsOf(int64_t logId, const std::string& mob);  // seen killed, by anyone
     // Kills seen in a zone and its instances, by mob (anyone's: you loot your group's too).
     std::unordered_map<std::string, int64_t> killsIn(int64_t logId, const std::string& zone);
     // Coin since `since`, by where it came from (corpse, sold, item, vendor, split, other).

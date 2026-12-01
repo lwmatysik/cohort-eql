@@ -47,7 +47,11 @@ dark look of Cohort's own.
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest
   for you, and what it's for.
 - **Kills** - kills per mob, and **Your deaths**: each one with who and what hit you in the last
-  15 seconds.
+  15 seconds. Pick a mob for **what it drops for you, and how often**: each item with the kills it
+  dropped in ("8 of 175"), the rate (5%), and the range the real rate most likely lies in (3% - 8%,
+  90% sure) - few kills give a wide range, more narrow it. Every upgrade tier of an item counts as
+  that item. The wiki's drops it's never given you are listed too, greyed, with how unlikely that
+  makes them ("never in 14 kills: under 16%"). Double-click an item for its page.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
