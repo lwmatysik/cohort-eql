@@ -42,9 +42,18 @@ private:
         std::string key;         // Gear::key: the item, whatever its tier
         std::string name;        // the wiki's name, else as you looted it
         std::string looted;      // as you looted it last (with its tier), if you have
-        std::vector<std::string> wikiMobs, yourMobs;
-        int64_t qty = 0, last = 0;
+        std::vector<std::string> wikiMobs;
+        // Learned from your log: each mob you've looted it from here, how often, and how many of
+        // that mob died here (its drop rate, as far as your kills go).
+        struct Learned {
+            std::string mob;
+            int64_t qty = 0, kills = 0;
+        };
+        std::vector<Learned> learned;  // best rate first
+        int64_t qty = 0, sold = 0, last = 0;
+        bool junk() const { return qty > 0 && sold == qty; }  // you've sold every one on the spot
     };
+    QString dropsText(const Row& r, int most) const;
     void load();
     void filter();
     QString kitText(const Row& r) const;

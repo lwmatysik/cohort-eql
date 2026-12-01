@@ -297,3 +297,48 @@ TEST(store_gear_factions_and_hunt) {
     CHECK_EQ(s.hunt(check::me())[0].note, "for my shaman");
     CHECK(s.gear(row.id).empty());
 }
+
+TEST(store_zone_loot_and_kills) {
+    // What drops in a zone, learned from the log: its instances count, a zone that only starts the
+    // same doesn't; loot is per mob, with what was sold on the spot; kills per mob for the rate.
+    auto path = (std::filesystem::temp_directory_path() / "eqb_test_zoneloot.sqlite").string();
+    for (const char* sfx : {"", "-wal", "-shm"}) std::remove((path + sfx).c_str());
+    Parser parser(check::me());
+    Tracker tracker;
+    for (const char* line : {
+             "[Mon Nov 30 20:00:00 2026] Welcome to EverQuest Legends!",
+             "[Mon Nov 30 20:00:01 2026] You have entered Nektropos Castle 2 (Adaptive).",
+             "[Mon Nov 30 20:01:00 2026] You have slain Alexa Everling!",
+             "[Mon Nov 30 20:01:05 2026] --You have looted a Ring of the Eldest from Alexa Everling's corpse.--",
+             "[Mon Nov 30 20:05:00 2026] You have slain Alexa Everling!",
+             "[Mon Nov 30 20:06:00 2026] You have slain a cellar rat!",
+             "[Mon Nov 30 20:06:05 2026] You looted a Rat Tail from a cellar rat's corpse and sold it for 2 silver.",
+             "[Mon Nov 30 20:10:00 2026] You have entered Nektropos Castle Gardens.",
+             "[Mon Nov 30 20:11:00 2026] You have slain Alexa Everling!",
+             "[Mon Nov 30 20:11:05 2026] --You have looted a Ring of the Eldest from Alexa Everling's corpse.--",
+         }) {
+        Event ev;
+        const std::string expanded = check::withMe(line);
+        if (parser.parse(expanded, ev)) tracker.apply(ev);
+    }
+    Store s;
+    CHECK(s.open(path));
+    auto row = s.logFor(check::withMe("/logs/eqlog_{me}_freeport.txt"), check::me(), "freeport");
+    CHECK(s.commit(row.id, 10, "sig", tracker.pending()));
+    const auto loot = s.lootIn(row.id, "Nektropos Castle");
+    CHECK_EQ(loot.size(), size_t(2));  // not the Gardens' ring
+    for (const auto& l : loot) {
+        if (l.item == "Ring of the Eldest") {
+            CHECK_EQ(l.mob, "Alexa Everling");
+            CHECK_EQ(l.qty, 1);
+            CHECK_EQ(l.sold, 0);
+        } else {
+            CHECK_EQ(l.item, "Rat Tail");
+            CHECK_EQ(l.sold, 1);
+        }
+    }
+    const auto kills = s.killsIn(row.id, "Nektropos Castle");
+    CHECK_EQ(kills.at("Alexa Everling"), 2);  // the instance's two, not the Gardens'
+    CHECK_EQ(kills.at("a cellar rat"), 1);
+    for (const char* sfx : {"", "-wal", "-shm"}) std::remove((path + sfx).c_str());
+}

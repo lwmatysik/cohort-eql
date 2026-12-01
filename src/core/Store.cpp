@@ -676,10 +676,18 @@ std::vector<std::string> Store::keptSince(int64_t logId, int64_t since, int limi
 
 std::vector<Store::ZoneLootRow> Store::lootIn(int64_t logId, const std::string& zone) {
     std::vector<ZoneLootRow> out;
-    Stmt q(prep("SELECT item, SUM(qty), MAX(ts), group_concat(DISTINCT source) FROM loot "
-                "WHERE log_id = ?1 AND disposition <> 'sold' AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY item"));
+    Stmt q(prep("SELECT item, coalesce(source, ''), SUM(qty), SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), MAX(ts) "
+                "FROM loot WHERE log_id = ?1 AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY item, source"));
     q.b(1, logId).b(2, zone);
-    while (q.step()) out.push_back({q.str(0), q.i64(1), q.i64(2), q.str(3)});
+    while (q.step()) out.push_back({q.str(0), q.str(1), q.i64(2), q.i64(3), q.i64(4)});
+    return out;
+}
+
+std::unordered_map<std::string, int64_t> Store::killsIn(int64_t logId, const std::string& zone) {
+    std::unordered_map<std::string, int64_t> out;
+    Stmt q(prep("SELECT mob, COUNT(*) FROM kills WHERE log_id = ?1 AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY mob"));
+    q.b(1, logId).b(2, zone);
+    while (q.step()) out[q.str(0)] += q.i64(1);
     return out;
 }
 

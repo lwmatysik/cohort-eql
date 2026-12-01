@@ -60,8 +60,11 @@ dark look of Cohort's own.
   - **Copy spawn points** puts a zone's points on the clipboard as one line (`COHZ1:...`) for a
     friend; **Add shared points...** takes theirs, shows what it adds first, and adds them confirmed.
   - **Loot** (beside **Zone**, over the zone's facts): what drops there - the wiki's drop lists and
-    what you've looted there, instances included - with who drops it, how often you've had it, and
-    where it stands in your kit (the role you're looking at in Kits; another role's in brackets).
+    what your log has learned there, instances included - with who drops it, how often you've had it,
+    and where it stands in your kit (the role you're looking at in Kits; another role's in brackets).
+    From your log it learns who drops what (drops the wiki doesn't list too) and **how often**: your
+    loot against the kills it saw of that mob there ("Alexa Everling (1 in 3)"; the hover says "4 of
+    14 kills"). What you sell on the spot counts as a drop too, greyed and last.
     Your hunt (⚑) and your kit come first. Hover an item for its card at its tier and your history
     with it; right-click to **add it to your treasure hunt** (or take it off), open its **item
     page**, **show its mob on the map**, copy its name or open its wiki page. Filter by name or mob,

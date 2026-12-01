@@ -38,6 +38,15 @@ QString joined(const std::vector<std::string>& names, int most) {
     return out.join(", ");
 }
 
+// "1 in 4": how often a mob drops it, from your loot and the kills you've seen.
+QString rate(int64_t qty, int64_t kills) {
+    if (kills <= 0 || qty <= 0) return {};
+    if (qty >= kills) return qty == kills ? QObject::tr("every kill") : QObject::tr("%1 a kill").arg(static_cast<double>(qty) / static_cast<double>(kills), 0, 'f', 1);
+    return QObject::tr("1 in %1").arg(std::max<int64_t>(2, std::llround(static_cast<double>(kills) / static_cast<double>(qty))));
+}
+
+bool same(const std::string& a, const std::string& b) { return QString::compare(U(a), U(b), Qt::CaseInsensitive) == 0; }
+
 void addOnce(std::vector<std::string>& v, const std::string& s) {
     if (s.empty()) return;
     for (const auto& x : v)
@@ -68,7 +77,7 @@ ZoneLootPanel::ZoneLootPanel(Store& db, QWidget* parent) : QWidget(parent), db_(
         if (!row) return {};
         switch (c) {
             case 0: return (gear_ && gear_->huntEntry(row->name) ? QStringLiteral("⚑ ") : QString()) + U(row->name);  // on your hunt
-            case 1: return joined(row->wikiMobs.empty() ? row->yourMobs : row->wikiMobs, 2);
+            case 1: return dropsText(*row, 2);
             case 2: return row->qty ? QString::number(row->qty) : QString();
             case 3: return kitText(*row);
         }
@@ -80,7 +89,9 @@ ZoneLootPanel::ZoneLootPanel(Store& db, QWidget* parent) : QWidget(parent), db_(
     };
     model_->colour = [this](int r, int c) -> QColor {
         const Row* row = rowAt(r);
-        if (!row || c != 3) return {};
+        if (!row) return {};
+        if (c < 3) return row->junk() && kitPlace(*row) == 0 ? readableDim(palette().color(QPalette::Text), palette().color(QPalette::Base)) : QColor();
+        if (c != 3) return {};
         const int place = kitPlace(*row);
         return place == 1 ? kPick : place > 1 ? kRunnerUp : QColor();
     };
@@ -141,13 +152,31 @@ void ZoneLootPanel::load() {
     };
     if (!zone_.isEmpty()) {
         for (const auto& d : knowledge().dropsIn(S(zone_))) addOnce(rowFor(d.item).wikiMobs, d.mob);
-        if (logId_)
+        if (logId_) {
+            const auto kills = db_.killsIn(logId_, S(zone_));
             for (const auto& l : db_.lootIn(logId_, S(zone_))) {
                 Row& r = rowFor(l.item);
                 r.qty += l.qty;
+                r.sold += l.sold;
                 if (l.last >= r.last) r.last = l.last, r.looted = l.item;
-                for (const QString& m : U(l.mobs).split(',', Qt::SkipEmptyParts)) addOnce(r.yourMobs, S(m.trimmed()));
+                if (l.mob.empty()) continue;  // a chest, or a corpse the log didn't name
+                auto it = std::find_if(r.learned.begin(), r.learned.end(), [&](const Row::Learned& x) { return same(x.mob, l.mob); });
+                if (it == r.learned.end()) {
+                    int64_t k = 0;
+                    for (const auto& [mob, n] : kills)
+                        if (same(mob, l.mob)) k += n;
+                    r.learned.push_back({l.mob, 0, k});
+                    it = r.learned.end() - 1;
+                }
+                it->qty += l.qty;
             }
+            for (Row& r : all_)  // the likeliest first: the best rate, then the most
+                std::sort(r.learned.begin(), r.learned.end(), [](const Row::Learned& a, const Row::Learned& b) {
+                    const double ra = a.kills ? static_cast<double>(a.qty) / static_cast<double>(a.kills) : 0;
+                    const double rb = b.kills ? static_cast<double>(b.qty) / static_cast<double>(b.kills) : 0;
+                    return ra != rb ? ra > rb : a.qty > b.qty;
+                });
+        }
     }
     // Your kit's first (best place first), then your hunt, then what you've looted most.
     std::stable_sort(all_.begin(), all_.end(), [this](const Row& a, const Row& b) {
@@ -156,17 +185,20 @@ void ZoneLootPanel::load() {
         if (pa != pb) return pa < pb;
         const bool ha = gear_ && gear_->huntEntry(a.name), hb = gear_ && gear_->huntEntry(b.name);
         if (ha != hb) return ha;
+        if (a.junk() != b.junk()) return b.junk();  // what you always sell goes last
         if (a.qty != b.qty) return a.qty > b.qty;
         return QString::compare(U(a.name), U(b.name), Qt::CaseInsensitive) < 0;
     });
-    int wiki = 0, yours = 0;
-    for (const Row& r : all_) wiki += !r.wikiMobs.empty(), yours += r.qty > 0;
+    int wiki = 0, yours = 0, learnedOnly = 0;
+    for (const Row& r : all_) wiki += !r.wikiMobs.empty(), yours += r.qty > 0, learnedOnly += r.wikiMobs.empty() && r.qty > 0;
     summary_->setText(all_.empty() ? tr("Nothing known to drop here yet: the wiki lists no drops, and you haven't looted anything here.")
-                                   : tr("%1 items: %2 from the wiki's drop lists, %3 you've looted here. Hover for the item; "
-                                        "right-click to hunt it or find its mob.")
+                                   : tr("%1 items: %2 from the wiki's drop lists, %3 you've looted here (%4 the wiki doesn't list). "
+                                        "Drop rates are from your loot and the kills your log saw. Hover for the item; right-click "
+                                        "to hunt it or find its mob.")
                                          .arg(all_.size())
                                          .arg(wiki)
-                                         .arg(yours));
+                                         .arg(yours)
+                                         .arg(learnedOnly));
     emit countChanged(static_cast<int>(all_.size()));
     filter();
 }
@@ -184,12 +216,32 @@ void ZoneLootPanel::filter() {
         if (!needle.isEmpty()) {
             bool hit = U(r.name).contains(needle, Qt::CaseInsensitive);
             for (const auto& m : r.wikiMobs) hit = hit || U(m).contains(needle, Qt::CaseInsensitive);
-            for (const auto& m : r.yourMobs) hit = hit || U(m).contains(needle, Qt::CaseInsensitive);
+            for (const auto& m : r.learned) hit = hit || U(m.mob).contains(needle, Qt::CaseInsensitive);
             if (!hit) continue;
         }
         shown_.push_back(i);
     }
     model_->setRows(static_cast<int>(shown_.size()));
+}
+
+// Who drops it: the mobs you've had it from, with their rate, then the wiki's others.
+QString ZoneLootPanel::dropsText(const Row& r, int most) const {
+    QStringList parts;
+    int total = 0;
+    for (const auto& l : r.learned) {
+        ++total;
+        if (static_cast<int>(parts.size()) < most) {
+            const QString rt = rate(l.qty, l.kills);
+            parts << (rt.isEmpty() ? U(l.mob) : tr("%1 (%2)").arg(U(l.mob), rt));
+        }
+    }
+    for (const auto& w : r.wikiMobs) {
+        if (std::any_of(r.learned.begin(), r.learned.end(), [&](const Row::Learned& l) { return same(l.mob, w); })) continue;
+        ++total;
+        if (static_cast<int>(parts.size()) < most) parts << U(w);
+    }
+    if (total > static_cast<int>(parts.size())) parts << tr("+%1 more").arg(total - static_cast<int>(parts.size()));
+    return parts.join(", ");
 }
 
 const ZoneLootPanel::Row* ZoneLootPanel::rowAt(int i) const {
@@ -231,10 +283,26 @@ QString ZoneLootPanel::tooltip(const Row& r) const {
     if (const auto info = knowledge().item(asLooted)) t += itemCardHtml(*info, false);
     else t += "<br><i>" + tr("The wiki has no page for this item.") + "</i>";
     QStringList about;
-    if (!r.wikiMobs.empty()) about << tr("Drops from: %1").arg(joined(r.wikiMobs, 6).toHtmlEscaped());
-    if (r.qty > 0)
-        about << tr("You've looted it here %n time(s), last %1", "", static_cast<int>(r.qty)).arg(dateTime(r.last)) +
-                     (r.yourMobs.empty() ? QString() : " " + tr("(from %1)").arg(joined(r.yourMobs, 4).toHtmlEscaped()));
+    if (r.qty > 0) {
+        QString line = (r.qty == 1 ? tr("You've looted it here once, %1") : tr("You've looted it here %1 times, last %2").arg(r.qty))
+                           .arg(dateTime(r.last));
+        if (r.sold == r.qty) line += " " + tr("- sold on the spot every time");
+        else if (r.sold > 0) line += " " + tr("- %1 sold on the spot").arg(r.sold);
+        about << line;
+    }
+    for (const auto& l : r.learned) {  // what your log has learned: who, and how often
+        const QString rt = rate(l.qty, l.kills);
+        about << "&nbsp;&nbsp;" + (l.kills > 0 ? tr("%1: %2 of %3 kills (%4)").arg(U(l.mob).toHtmlEscaped()).arg(l.qty).arg(l.kills).arg(rt)
+                                                : tr("%1: %2").arg(U(l.mob).toHtmlEscaped()).arg(l.qty));
+    }
+    {
+        std::vector<std::string> notYet;  // the wiki's, not had from them yet
+        for (const auto& w : r.wikiMobs)
+            if (std::none_of(r.learned.begin(), r.learned.end(), [&](const Row::Learned& l) { return same(l.mob, w); })) notYet.push_back(w);
+        if (!notYet.empty())
+            about << (r.learned.empty() ? tr("Drops from: %1 (the wiki)") : tr("The wiki also lists: %1"))
+                         .arg(joined(notYet, 6).toHtmlEscaped());
+    }
     if (gear_) {
         if (const Gear::Held* h = gear_->held(r.name))
             about << (h->where == "worn" ? tr("You're wearing it (+%1)").arg(h->tier) : tr("In your %1 (+%2)").arg(U(h->where)).arg(h->tier));
@@ -277,8 +345,9 @@ void ZoneLootPanel::menu(const QPoint& at) {
         }
     }
     m.addAction(tr("Item Page"), this, [this, asLooted] { emit openItem(asLooted); });
-    std::vector<std::string> mobs = row->wikiMobs;
-    for (const auto& y : row->yourMobs) addOnce(mobs, y);
+    std::vector<std::string> mobs;
+    for (const auto& l : row->learned) addOnce(mobs, l.mob);
+    for (const auto& w : row->wikiMobs) addOnce(mobs, w);
     if (!mobs.empty()) {
         QMenu* where = mobs.size() == 1 ? &m : m.addMenu(tr("Show on the Map"));
         for (size_t k = 0; k < mobs.size() && k < 12; ++k) {

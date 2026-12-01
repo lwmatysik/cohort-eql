@@ -70,14 +70,15 @@ public:
     // --- queries for the UI ---
     struct LootRow { int64_t ts; std::string item, source, zone, disposition; int64_t qty; };
     std::vector<LootRow> loot(int64_t logId, const std::string& filter, int limit);
-    // What you've looted (not sold) in a zone and its instances ("Nektropos Castle 2 (Adaptive)"),
-    // per item: how many, when last, and from whom (comma-separated).
+    // What you've looted in a zone and its instances ("Nektropos Castle 2 (Adaptive)"), per item and
+    // the mob it came from: how many, how many of those you sold on the spot, when last.
     struct ZoneLootRow {
-        std::string item;
-        int64_t qty = 0, last = 0;
-        std::string mobs;
+        std::string item, mob;
+        int64_t qty = 0, sold = 0, last = 0;
     };
     std::vector<ZoneLootRow> lootIn(int64_t logId, const std::string& zone);
+    // Kills seen in a zone and its instances, by mob (anyone's: you loot your group's too).
+    std::unordered_map<std::string, int64_t> killsIn(int64_t logId, const std::string& zone);
     // Coin since `since`, by where it came from (corpse, sold, item, vendor, split, other).
     std::vector<std::pair<std::string, int64_t>> coinBySource(int64_t logId, int64_t since);
     // How many of each item whose name is LIKE `like` you've looted (not sold) since `since`.

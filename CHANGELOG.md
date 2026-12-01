@@ -27,6 +27,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Maps: a **Loot** tab beside the zone's facts - what drops there (the wiki's lists and what you've
   looted there), who drops it, how often you've had it, and where it stands in your kit and hunt.
   Hover for the item's card; right-click to hunt it, open its page, or find its mob on the map.
+  It learns from your log: who drops what there (drops the wiki doesn't list too, and what you sell
+  on the spot), and how often - your loot against the kills it saw ("Alexa Everling (1 in 3)").
 
 ## 0.5.0 - 2026-11-30
 
