@@ -16,7 +16,7 @@ namespace {
 
 // Bump when parsing or the derived tables change. Everything except `logs` (and hand-made pet
 // links) is derived from the log files, so an upgrade just rebuilds it by re-reading them.
-constexpr int kDataVersion = 12;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who
+constexpr int kDataVersion = 13;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who; 13: sold coin
 const char* kDerivedTables[] = {"encounters", "enc_actors", "enc_skills", "enc_targets", "kills", "loot", "coin",
                                 "exp",        "levels",     "deaths",     "zones",       "aa",    "logins",
                                 "enc_procs",  "states",     "locs",        "aa_spend",   "crawls",      "instances",
@@ -643,6 +643,23 @@ std::vector<Store::LootRow> Store::loot(int64_t logId, const std::string& filter
                 "ORDER BY ts DESC LIMIT ?3"));
     q.b(1, logId).b(2, filter).b(3, limit);
     while (q.step()) out.push_back({q.i64(0), q.str(1), q.str(2), q.str(3), q.str(4), q.i64(5)});
+    return out;
+}
+
+std::vector<std::pair<std::string, int64_t>> Store::coinBySource(int64_t logId, int64_t since) {
+    std::vector<std::pair<std::string, int64_t>> out;
+    Stmt q(prep("SELECT source, SUM(copper) FROM coin WHERE log_id = ? AND ts >= ? GROUP BY source ORDER BY 2 DESC"));
+    q.b(1, logId).b(2, since);
+    while (q.step()) out.emplace_back(q.str(0), q.i64(1));
+    return out;
+}
+
+std::vector<std::pair<std::string, int64_t>> Store::lootCounts(int64_t logId, int64_t since, const std::string& like) {
+    std::vector<std::pair<std::string, int64_t>> out;
+    Stmt q(prep("SELECT item, SUM(qty) FROM loot WHERE log_id = ? AND ts >= ? AND item LIKE ? AND disposition <> 'sold' "
+                "GROUP BY item"));
+    q.b(1, logId).b(2, since).b(3, like);
+    while (q.step()) out.emplace_back(q.str(0), q.i64(1));
     return out;
 }
 

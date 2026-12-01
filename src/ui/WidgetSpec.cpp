@@ -31,6 +31,7 @@ const TypeInfo kInfo[kTypes] = {
     {Type::Counter, "counter", "Line counter", "How often a line with your text has shown up since you started counting."},
     {Type::Loot, "loot", "Recent loot", "What you looted last."},
     {Type::Note, "note", "Note", "Your own text: a reminder, a list, a camp's rotation."},
+    {Type::Currency, "currency", "Plat and motes", "The platinum you've made (looted, sold, from items) and the Motes of Potential you've looted, by tier."},
 };
 
 struct MetricInfo {
@@ -51,6 +52,8 @@ const MetricInfo kMetrics[] = {
     {"deaths", "Deaths this session", "deaths"},
     {"loot", "Items looted this session", "looted"},
     {"coin", "Coin this session", "coin"},
+    {"coinHour", "Coin an hour", "plat/hr"},
+    {"motes", "Motes of Potential this session", "motes"},
     {"damage", "Damage this session", "damage"},
     {"played", "Played this session", "played"},
 };
@@ -108,6 +111,7 @@ QList<QPair<QString, QString>> modes(Type t) {
         case Type::Buffs: return {{"all", T("All of them")}, {"good", T("Good ones")}, {"bad", T("Bad ones")}};
         case Type::Graph: return {{"you", T("Yours")}, {"group", T("Yours and your group's")}, {"taken", T("Damage you took")}};
         case Type::Clock: return {{"local", T("The time")}, {"played", T("Played this session")}, {"both", T("Both")}};
+        case Type::Currency: return {{"session", T("This session")}, {"today", T("Today")}};
         default: return {};
     }
 }
@@ -313,6 +317,13 @@ QList<Overlay> starters() {
         abilities.mode = "abilities";
         abilities.rows = 4;
         o.widgets = {w(Type::Buffs), cleanWidget(spells), cleanWidget(abilities)};
+        out << o;
+    }
+    {
+        Overlay o{newId(), T("Currency"), {}};
+        Widget loot = w(Type::Loot);
+        loot.rows = 5;
+        o.widgets = {w(Type::Currency), cleanWidget(loot)};
         out << o;
     }
     {

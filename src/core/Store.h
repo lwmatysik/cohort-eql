@@ -70,6 +70,10 @@ public:
     // --- queries for the UI ---
     struct LootRow { int64_t ts; std::string item, source, zone, disposition; int64_t qty; };
     std::vector<LootRow> loot(int64_t logId, const std::string& filter, int limit);
+    // Coin since `since`, by where it came from (corpse, sold, item, vendor, split, other).
+    std::vector<std::pair<std::string, int64_t>> coinBySource(int64_t logId, int64_t since);
+    // How many of each item whose name is LIKE `like` you've looted (not sold) since `since`.
+    std::vector<std::pair<std::string, int64_t>> lootCounts(int64_t logId, int64_t since, const std::string& like);
 
     struct MobRow { std::string mob; int64_t kills = 0, byYou = 0, last = 0; std::string zone; };
     std::vector<MobRow> killsByMob(int64_t logId, const std::string& filter, int limit);

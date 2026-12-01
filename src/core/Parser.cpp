@@ -924,6 +924,8 @@ bool Parser::youLines(sv t, Event& ev) const {
         } else if (splitFirst(body, " and sold it for ", head, tail)) {
             item = head;
             disposition = "sold";
+            int64_t copper = 0;
+            if (parseCoin(tail, copper)) ev.amount2 = copper;  // what it sold for: coin you made
         } else if (splitFirst(body, " to create ", head, tail)) {
             // "...to create a Fine Steel Scimitar +4": two of a tier became the next one up.
             item = head;

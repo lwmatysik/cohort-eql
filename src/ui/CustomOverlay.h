@@ -2,7 +2,9 @@
 #include <QPointer>
 #include <QTimer>
 
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "core/Engine.h"
@@ -26,6 +28,14 @@ struct WidgetData {
     bool live = false;                       // `fight` is still going
     std::optional<LevelStats::Now> level;    // when a widget wants it
     std::vector<Store::LootRow> loot;        // newest first
+    // Plat and motes, for "session" and "today" (whichever a widget wants).
+    struct Haul {
+        int64_t since = 0;
+        int64_t copper = 0;
+        std::vector<std::pair<std::string, int64_t>> coin;   // by source, most first
+        std::vector<std::pair<std::string, int64_t>> motes;  // "Mote of Lesser Potential" -> 3 (and fragments)
+    };
+    std::map<QString, Haul> haul;
 };
 
 // One custom overlay: its widgets stacked top to bottom, floating over the game like the others.
@@ -101,6 +111,7 @@ private:
     uint64_t feedSeq_ = 0;
     bool feedStarted_ = false;
     int64_t levelBuiltAt_ = -1, levelLog_ = 0;
+    int64_t haulLog_ = 0;
     Snapshot last_;
     bool haveLast_ = false;
 };

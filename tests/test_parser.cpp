@@ -188,6 +188,19 @@ TEST(loot_and_coin) {
     CHECK_EQ(e.kind, Kind::Coin);
     CHECK_EQ(e.amount, 1072);
     CHECK_EQ(e.extra, "corpse");
+
+    // Looted and sold on the spot: the item, and what it brought in.
+    e = P("You looted 2 Phosphorous Powder from a ghoul scribe's corpse and sold it for 3 platinum, 1 gold, 4 silver and 5 copper.");
+    CHECK_EQ(e.kind, Kind::Loot);
+    CHECK_EQ(e.skill, "Phosphorous Powder");
+    CHECK_EQ(e.amount, 2);
+    CHECK_EQ(e.extra, "sold");
+    CHECK_EQ(e.amount2, 3145);
+    e = P("You looted a Rusty Dagger from a gnoll's corpse and sold it for 4 gold.");
+    CHECK_EQ(e.amount2, 400);
+    e = P("--You have looted a Mote of Lesser Potential from a gnoll's corpse.--");
+    CHECK_EQ(e.skill, "Mote of Lesser Potential");
+    CHECK_EQ(e.amount2, -1);
 }
 
 TEST(pets_and_casts) {

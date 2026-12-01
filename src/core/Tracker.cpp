@@ -551,6 +551,10 @@ void Tracker::apply(const Event& ev) {
             session_.lootItems += static_cast<int>(ev.amount);
             pending_.loot.push_back({ev.ts, session_.zone, std::string(ev.skill), mobKey(ev.target),
                                      std::string(ev.extra), ev.amount, std::string(ev.mods)});
+            if (ev.extra == "sold" && ev.amount2 > 0) {  // looted and sold on the spot: that's coin too
+                session_.copper += ev.amount2;
+                pending_.coin.push_back({ev.ts, session_.zone, "sold", ev.amount2});
+            }
             break;
         case Kind::Task:
             pending_.tasks.push_back({ev.ts, std::string(ev.skill), std::string(ev.extra)});

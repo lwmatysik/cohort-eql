@@ -27,8 +27,9 @@ enum class Type {
     Counter,   // how often a line has shown up in the log since you started counting
     Loot,      // what dropped last
     Note,      // your own text
+    Currency,  // platinum made (by where it came from) and Motes of Potential looted, by tier
 };
-inline constexpr int kTypes = 12;
+inline constexpr int kTypes = 13;
 
 struct Widget {
     Type type = Type::Note;

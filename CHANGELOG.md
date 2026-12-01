@@ -9,8 +9,13 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Custom overlays (View > Custom Overlays): put together your own floating overlay from widgets -
   numbers (DPS, kills or experience an hour, time to level, coin and more), a damage meter, the
   experience bar, countdowns (all, or only spells, mezzes, abilities or respawns), buffs, the fight,
-  a DPS graph, a clock, your location, a line counter, recent loot and notes. Five ready-made ones
+  a DPS graph, a clock, your location, a line counter, recent loot and notes. Six ready-made ones
   to start from; edit them live; share one as a line of text (`COHO1:...`).
+- Currency: a *Plat and motes* widget for custom overlays (platinum made this session or today, by
+  where it came from, and Motes of Potential looted by tier), a *Currency* starter overlay, and coin
+  an hour and motes for the Numbers widget.
+- Coin counts loot sold on the spot ("...and sold it for 4 platinum"); it was left out before, and
+  for most players it's a large share of what they make. Logs are read again once to pick it up.
 - Settings > Appearance: follow the system's light or dark theme, or pick Light or Dark for Cohort
   alone. Where the system's look can't be dark (Windows 10), Dark uses one of Cohort's own; and
   Windows 10 set to dark now gets it when following the system.

@@ -313,7 +313,7 @@ void OverlayEditor::showWidget() {
         auto* box = new QComboBox;
         for (const auto& [id, name] : ms) box->addItem(name, id);
         box->setCurrentIndex(std::max(0, box->findData(w->mode)));
-        form->addRow(w->type == Type::Meter ? tr("Shows") : w->type == Type::Clock ? tr("Shows") : tr("Which"), box);
+        form->addRow(w->type == Type::Meter ? tr("Shows") : w->type == Type::Clock ? tr("Shows") : w->type == Type::Currency ? tr("Counts") : tr("Which"), box);
         connect(box, &QComboBox::currentIndexChanged, this, [this, box, changed] {
             if (Widget* cur = widget()) {
                 cur->mode = box->currentData().toString();

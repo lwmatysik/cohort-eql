@@ -246,6 +246,8 @@ TEST(store_gear_factions_and_hunt) {
         if (parser.parse(expanded, ev)) tracker.apply(ev);
     }
     CHECK_EQ(tracker.pending().loot.size(), size_t(3));
+    CHECK_EQ(tracker.pending().coin.size(), size_t(1));  // the dagger's 4 gold
+    CHECK_EQ(tracker.session().copper, 400);
     CHECK_EQ(tracker.pending().loot[0].result, "Fine Steel Scimitar +4");
     CHECK_EQ(tracker.pending().factions.size(), size_t(4));
 
@@ -255,6 +257,13 @@ TEST(store_gear_factions_and_hunt) {
     CHECK(s.commit(row.id, 10, "sig", tracker.pending()));
 
     // Best tier per item: the combine's result counts, a sold item doesn't.
+    const auto coin = s.coinBySource(row.id, 0);
+    CHECK_EQ(coin.size(), size_t(1));
+    CHECK_EQ(coin[0].first, "sold");
+    CHECK_EQ(coin[0].second, 400);
+    CHECK_EQ(s.lootCounts(row.id, 0, "Silver Amulet%").size(), size_t(1));
+    CHECK(s.lootCounts(row.id, 0, "Rusty Dagger").empty());  // sold: not kept
+
     auto gear = s.gear(row.id);
     CHECK_EQ(gear.size(), size_t(2));
     for (const auto& g : gear) {

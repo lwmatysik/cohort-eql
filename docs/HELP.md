@@ -126,13 +126,13 @@ layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
 | Your own | View > Custom Overlays | the widgets you pick, stacked |
 
 **Custom overlays** are yours to put together. **View > Custom Overlays > New Overlay** starts from
-a ready-made one - *Grinding*, *Group fight*, *Camping a named*, *Caster*, *Session* - or an empty
+a ready-made one - *Grinding*, *Group fight*, *Camping a named*, *Caster*, *Currency*, *Session* - or an empty
 one, and **Edit Overlays** (or right-click an overlay > **Edit This Overlay**) adds, orders and sets
 up its widgets. Changes show on the overlay as you make them. The widgets:
 
 | Widget | Shows |
 |---|---|
-| Numbers | up to four side by side: your DPS or the group's, the fight's length, kills (and kills an hour), experience an hour, time to the next level, AA an hour, level, deaths, items looted, coin, damage, time played |
+| Numbers | up to four side by side: your DPS or the group's, the fight's length, kills (and kills an hour), experience an hour, time to the next level, AA an hour, level, deaths, items looted, coin (and coin an hour), Motes of Potential, damage, time played |
 | Damage meter | the fight's damage done, damage taken or healing, by player |
 | Experience bar | how far into the level (or the next AA), the pace, the time and kills to go |
 | Countdowns | running timers - all, or only your spells, mezzes, abilities coming back, or respawns and triggers |
@@ -143,6 +143,7 @@ up its widgets. Changes show on the overlay as you make them. The widgets:
 | Location | the zone and your last `/loc` |
 | Line counter | how often a line containing your text has shown up since you started counting ("You have been slain", a named's emote) |
 | Recent loot | what you looted last |
+| Plat and motes | the platinum you've made this session or today - looted, sold on the spot, from items - with plat an hour, and the Motes of Potential (and fragments) you've looted, by tier |
 | Note | your own text: a reminder, a list, a camp's rotation |
 
 Lists take the room of what's in them; **Fit to Its Widgets** on the right-click menu sizes the

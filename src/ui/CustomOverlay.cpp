@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDate>
 #include <QDateTime>
 #include <QInputDialog>
 #include <QLocale>
@@ -69,6 +70,63 @@ void pair(QPainter& p, const QRect& r, const QString& left, const QString& right
 
 int64_t playedSecs(const SessionStats& s) { return s.start && s.lastTs > s.start ? s.lastTs - s.start : 0; }
 
+// Copper as platinum: "4.2p", "86p", "1,240p".
+QString plat(int64_t copper) {
+    const double p = static_cast<double>(copper) / 1000.0;
+    if (p < 10) return QObject::tr("%1p").arg(p, 0, 'f', 1);
+    return QObject::tr("%1p").arg(QLocale().toString(static_cast<qlonglong>(std::llround(p))));
+}
+
+// Motes of Potential by tier, smallest first: "Mote of Lesser Potential" and "Fragment of Lesser
+// Potential" both go to "Lesser" (a plain "Mote of Potential" is its own tier).
+struct MoteTier {
+    QString tier;      // "Lesser"; "" for the plain one
+    std::string mote;  // its mote's name, for the icon
+    int64_t motes = 0, fragments = 0;
+    int rank = 99;
+};
+std::vector<MoteTier> moteTiers(const WidgetData::Haul& h) {
+    static const char* kOrder[] = {"Infinitesimal", "Minor", "Lesser", "", "Greater", "Major", "Infinite"};
+    std::vector<MoteTier> out;
+    for (const auto& [item, n] : h.motes) {
+        QString name = U(item);
+        const bool fragment = name.startsWith("Fragment of ");
+        if (!name.startsWith(fragment ? "Fragment of " : "Mote of ") || !name.endsWith("Potential")) continue;
+        name = name.mid(fragment ? 12 : 8);
+        name.chop(9);
+        const QString tier = name.trimmed();
+        auto it = std::find_if(out.begin(), out.end(), [&](const MoteTier& t) { return t.tier == tier; });
+        if (it == out.end()) {
+            MoteTier t;
+            t.tier = tier;
+            t.mote = S(tier.isEmpty() ? QStringLiteral("Mote of Potential") : QStringLiteral("Mote of %1 Potential").arg(tier));
+            for (int i = 0; i < 7; ++i)
+                if (tier == QLatin1String(kOrder[i])) t.rank = i;
+            out.push_back(t);
+            it = out.end() - 1;
+        }
+        (fragment ? it->fragments : it->motes) += n;
+    }
+    std::sort(out.begin(), out.end(), [](const MoteTier& a, const MoteTier& b) { return a.rank != b.rank ? a.rank < b.rank : a.tier < b.tier; });
+    return out;
+}
+
+QString sourceName(const std::string& s) {
+    if (s == "corpse") return QObject::tr("corpses");
+    if (s == "sold") return QObject::tr("sold");
+    if (s == "item") return QObject::tr("items");
+    if (s == "vendor") return QObject::tr("vendors");
+    if (s == "split") return QObject::tr("splits");
+    return QObject::tr("other");
+}
+
+// The haul a widget reads ("session", "today"), or empty if none.
+QString wantsHaul(const Widget& w) {
+    if (w.type == Type::Currency) return w.mode;
+    if (w.type == Type::Stats && w.metrics.contains("motes")) return QStringLiteral("session");
+    return {};
+}
+
 bool wantsLevel(const Widget& w) {
     if (w.type == Type::Xp) return true;
     if (w.type != Type::Stats) return false;
@@ -105,9 +163,17 @@ QString metricValue(const QString& id, const WidgetData& d) {
     if (id == "level") return s.level ? QString::number(s.level) : d.level && d.level->level ? QString::number(d.level->level) : none;
     if (id == "deaths") return QString::number(s.deaths);
     if (id == "loot") return QString::number(s.lootItems);
-    if (id == "coin") {
-        const double plat = static_cast<double>(s.copper) / 1000.0;
-        return QObject::tr("%1p").arg(plat, 0, 'f', plat < 10 ? 1 : 0);
+    if (id == "coin") return plat(s.copper);
+    if (id == "coinHour") {
+        const int64_t played = playedSecs(s);
+        return played >= 300 ? plat(std::llround(static_cast<double>(s.copper) * 3600.0 / static_cast<double>(played))) : none;
+    }
+    if (id == "motes") {
+        const auto it = d.haul.find(QStringLiteral("session"));
+        if (it == d.haul.end()) return none;
+        int64_t n = 0;
+        for (const auto& t : moteTiers(it->second)) n += t.motes;
+        return QString::number(n);
     }
     if (id == "damage") return compact(static_cast<double>(s.damageDealt));
     if (id == "played") return hoursMinutes(playedSecs(s));
@@ -209,6 +275,10 @@ int CustomOverlay::shownRows(const Widget& w) const {
             for (const auto& b : alerts_.buffs()) n += w.mode == "all" || (w.mode == "bad") == b.bad;
             break;
         case Type::Loot: n = data_ ? static_cast<int>(data_->loot.size()) : 0; break;
+        case Type::Currency:
+            if (data_)
+                if (const auto it = data_->haul.find(w.mode); it != data_->haul.end()) n = static_cast<int>(moteTiers(it->second).size());
+            return std::max(n, 1);
         default: return w.rows;
     }
     return std::clamp(n, 1, w.rows);  // nothing: one line saying so
@@ -231,6 +301,7 @@ int CustomOverlay::heightOf(const Widget& w, int width, bool full) const {
         case Type::Clock: return big.height() + (w.mode == "both" ? fm.height() : 0);
         case Type::Location: return 2 * line;
         case Type::Counter: return line + fm.height();
+        case Type::Currency: return big.height() + line + (full ? std::max(shownRows(w), 6) : shownRows(w)) * line;
         case Type::Note: {
             const QRect b = fm.boundingRect(QRect(0, 0, std::max(40, width), 10000), Qt::TextWordWrap, w.text);
             return (w.label.isEmpty() ? 0 : line) + b.height();
@@ -539,6 +610,47 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
             }
             break;
         }
+        case Type::Currency: {
+            const auto it = d->haul.find(w.mode);
+            if (it == d->haul.end()) return waiting(w.mode == "session" ? tr("Waiting for a session to start") : tr("Waiting for the log..."));
+            const WidgetData::Haul& h = it->second;
+            const QFont big = scaled(font(), 1.7, true);
+            const QFontMetrics bm(big);
+            p.setFont(big);
+            text(p, QRect(r.left(), r.top(), r.width(), bm.height()), plat(h.copper), kText, Qt::AlignBottom | Qt::AlignLeft);
+            p.setFont(font());
+            QString pace = w.mode == "today" ? tr("today") : tr("this session");
+            if (w.mode == "session") {
+                const int64_t played = playedSecs(d->snap.session);
+                if (played >= 300) pace = tr("%1/hr").arg(plat(std::llround(static_cast<double>(h.copper) * 3600.0 / static_cast<double>(played))));
+            }
+            pair(p, QRect(r.left(), r.top(), r.width(), bm.height() - 4), QString(), pace, kDim, kDim);
+            int y = r.top() + bm.height();
+            QStringList from;
+            for (const auto& [src, cp] : h.coin)
+                if (cp > 0 && from.size() < 3) from << QStringLiteral("%1 %2").arg(sourceName(src), plat(cp));
+            p.setFont(scaled(font(), 0.9, false));
+            text(p, QRect(r.left(), y, r.width(), line), from.isEmpty() ? tr("No coin yet") : from.join(QStringLiteral("  ·  ")), kDim);
+            p.setFont(font());
+            y += line;
+            const auto tiers = moteTiers(h);
+            if (tiers.empty()) {
+                text(p, QRect(r.left(), y, r.width(), line), w.mode == "today" ? tr("No motes yet today") : tr("No motes yet this session"), kDim);
+                break;
+            }
+            for (const auto& t : tiers) {
+                const QRect row(r.left(), y, r.width(), line);
+                p.drawPixmap(QRect(row.left(), row.top() + 2, line - 6, line - 6), itemIcon(t.mote));
+                const int x = row.left() + line - 2;
+                const QString name = t.tier.isEmpty() ? tr("Mote of Potential") : tr("%1 motes").arg(t.tier);
+                QString count = QString::number(t.motes);
+                if (t.fragments == 1) count += tr("  + 1 fragment");
+                else if (t.fragments > 1) count += tr("  + %1 fragments").arg(t.fragments);
+                pair(p, QRect(x, row.top(), row.right() - x, row.height()), name, count, kText, t.motes ? kText : kDim);
+                y += line;
+            }
+            break;
+        }
         case Type::Note: {
             int y = r.top();
             if (!w.label.isEmpty()) {
@@ -756,10 +868,12 @@ void CustomOverlays::update(const Snapshot& s, bool dbChanged) {
 
 void CustomOverlays::feed(const Snapshot& s, bool dbChanged, const std::vector<CustomOverlay*>& to) {
     bool level = false, loot = false;
+    QStringList hauls;
     for (auto* o : to)
         for (const auto& w : o->spec().widgets) {
             level = level || wantsLevel(w);
             loot = loot || w.type == Type::Loot;
+            if (const QString h = wantsHaul(w); !h.isEmpty() && !hauls.contains(h)) hauls << h;
         }
     data_.snap = s;
     data_.live = static_cast<bool>(s.active);
@@ -772,6 +886,25 @@ void CustomOverlays::feed(const Snapshot& s, bool dbChanged, const std::vector<C
         data_.level = levelStats(db_.levelInput(logId), s.session.lastTs).now;
     }
     if (loot && logId && (dbChanged || data_.loot.empty())) data_.loot = db_.loot(logId, "", 10);
+    if (logId != haulLog_) data_.haul.clear();
+    haulLog_ = logId;
+    for (const QString& mode : hauls) {
+        // This session (none yet: nothing to count), or since midnight here.
+        const int64_t since = mode == "today" ? QDate::currentDate().startOfDay().toSecsSinceEpoch() : s.session.start;
+        if (!logId || since <= 0) {
+            data_.haul.erase(mode);
+            continue;
+        }
+        auto it = data_.haul.find(mode);
+        if (it != data_.haul.end() && it->second.since == since && !dbChanged) continue;
+        WidgetData::Haul h;
+        h.since = since;
+        h.coin = db_.coinBySource(logId, since);
+        for (const auto& [src, cp] : h.coin) h.copper += cp;
+        h.motes = db_.lootCounts(logId, since, "Mote of %Potential");
+        for (auto& f : db_.lootCounts(logId, since, "Fragment of %Potential")) h.motes.push_back(std::move(f));
+        data_.haul[mode] = std::move(h);
+    }
     for (auto* o : to) o->setData(&data_);
 }
 
