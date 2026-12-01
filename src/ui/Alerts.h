@@ -69,6 +69,7 @@ class AlertCenter : public QObject {
     Q_OBJECT
 public:
     AlertCenter(Engine& engine, Gear& gear, QObject* parent = nullptr);
+    const Gear& gear() const { return gear_; }
     ~AlertCenter() override;
 
     void poll(const Snapshot& s);

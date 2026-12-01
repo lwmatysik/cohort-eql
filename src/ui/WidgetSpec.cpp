@@ -32,6 +32,9 @@ const TypeInfo kInfo[kTypes] = {
     {Type::Loot, "loot", "Recent loot", "What you looted last."},
     {Type::Note, "note", "Note", "Your own text: a reminder, a list, a camp's rotation."},
     {Type::Currency, "currency", "Plat and motes", "The platinum you've made (looted, sold, from items) and the Motes of Potential you've looted, by tier."},
+    {Type::Drops, "drops", "Target's drops",
+     "What the mob you're fighting (or last /considered) drops: how often it has for you, and what the wiki lists. "
+     "Your treasure hunt and upgrades are marked."},
 };
 
 struct MetricInfo {
@@ -149,6 +152,7 @@ Widget defaultWidget(Type t) {
         case Type::Timers: w.rows = 6; break;
         case Type::Buffs: w.rows = 6; break;
         case Type::Loot: w.rows = 4; break;
+        case Type::Drops: w.rows = 6; break;
         case Type::Counter:
             w.text = "You have been slain";
             w.label = T("Deaths");
@@ -184,7 +188,8 @@ QJsonObject toJson(const Overlay& o) {
         const Widget w = cleanWidget(raw);
         QJsonObject j{{"type", typeId(w.type)}};
         if (!w.metrics.isEmpty()) j["metrics"] = QJsonArray::fromStringList(w.metrics);
-        if (w.type == Type::Meter || w.type == Type::Timers || w.type == Type::Buffs || w.type == Type::Loot) j["rows"] = w.rows;
+        if (w.type == Type::Meter || w.type == Type::Timers || w.type == Type::Buffs || w.type == Type::Loot || w.type == Type::Drops)
+            j["rows"] = w.rows;
         if (!w.mode.isEmpty()) j["mode"] = w.mode;
         if (!w.text.isEmpty()) j["text"] = w.text;
         if (!w.label.isEmpty()) j["label"] = w.label;
@@ -317,6 +322,15 @@ QList<Overlay> starters() {
         abilities.mode = "abilities";
         abilities.rows = 4;
         o.widgets = {w(Type::Buffs), cleanWidget(spells), cleanWidget(abilities)};
+        out << o;
+    }
+    {
+        Overlay o{newId(), T("Loot hunting"), {}};
+        Widget drops = w(Type::Drops);
+        drops.rows = 8;
+        Widget loot = w(Type::Loot);
+        loot.rows = 3;
+        o.widgets = {cleanWidget(drops), cleanWidget(loot)};
         out << o;
     }
     {

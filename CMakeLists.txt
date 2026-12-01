@@ -79,6 +79,7 @@ add_library(eqb_core STATIC
   src/core/SpellChoice.cpp
   src/core/Achievements.cpp
   src/core/DropRate.cpp
+  src/core/MobDrops.cpp
   src/core/Replay.cpp
   src/core/LogMerge.cpp
   src/core/LevelStats.cpp

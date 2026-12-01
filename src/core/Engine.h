@@ -102,6 +102,8 @@ public:
     std::vector<std::pair<std::string, uint32_t>> unknownTop(size_t n) const;
     // The last /consider of a mob (level, description), if you've considered it this run.
     std::optional<Tracker::Con> considerOf(const std::string& mob) const;
+    // The mob you considered last, and that consider.
+    std::optional<std::pair<std::string, Tracker::Con>> lastConsider() const;
 
 private:
     void run();

@@ -121,6 +121,14 @@ std::optional<Tracker::Con> Engine::considerOf(const std::string& mob) const {
     return std::nullopt;
 }
 
+std::optional<std::pair<std::string, Tracker::Con>> Engine::lastConsider() const {
+    const auto lk = uiLock();
+    const std::string& mob = tracker_.lastConsidered();
+    if (mob.empty()) return std::nullopt;
+    if (const Tracker::Con* c = tracker_.considerOf(mob)) return std::pair{mob, *c};
+    return std::nullopt;
+}
+
 std::vector<std::pair<std::string, uint32_t>> Engine::unknownTop(size_t n) const {
     // Rank by pointer and copy only the top n strings: tens of thousands of shapes, under the lock.
     const auto lk = uiLock();

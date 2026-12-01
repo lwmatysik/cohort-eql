@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/Engine.h"
+#include "core/MobDrops.h"
 #include "core/Store.h"
 
 class QCheckBox;
@@ -67,12 +68,7 @@ private:
     std::vector<Store::MobRow> rows_;
     QTableView* mobTable_ = nullptr;
     // The selected mob's loot: what it dropped for you, and what the wiki lists it never has.
-    struct Drop {
-        std::string item;
-        int64_t drops = 0, qty = 0, sold = 0, last = 0;
-        bool wikiOnly = false;
-        std::vector<int> tiers;  // the upgrade tiers it came at
-    };
+    using Drop = MobDrop;
     std::string lootMob_;
     int64_t lootKills_ = 0;
     std::vector<Drop> drops_;

@@ -28,13 +28,14 @@ enum class Type {
     Loot,      // what dropped last
     Note,      // your own text
     Currency,  // platinum made (by where it came from) and Motes of Potential looted, by tier
+    Drops,     // what your target (the mob you fight or /consider) drops, and how often
 };
-inline constexpr int kTypes = 13;
+inline constexpr int kTypes = 14;
 
 struct Widget {
     Type type = Type::Note;
     QStringList metrics;  // Stats: 1-4 metric ids (see metricIds)
-    int rows = 5;         // Meter, Timers, Buffs, Loot: 1-10
+    int rows = 5;         // Meter, Timers, Buffs, Loot, Drops: 1-10
     QString mode;         // the widget's choice (see modes()); empty: its first
     QString text;         // Note: the text; Counter: what to look for in a line
     QString label;        // Counter, Note: a title (optional)

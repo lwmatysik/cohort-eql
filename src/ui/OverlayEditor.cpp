@@ -321,7 +321,7 @@ void OverlayEditor::showWidget() {
             }
         });
     }
-    if (w->type == Type::Meter || w->type == Type::Timers || w->type == Type::Buffs || w->type == Type::Loot) {
+    if (w->type == Type::Meter || w->type == Type::Timers || w->type == Type::Buffs || w->type == Type::Loot || w->type == Type::Drops) {
         auto* rows = new QSpinBox;
         rows->setRange(1, 10);
         rows->setValue(w->rows);

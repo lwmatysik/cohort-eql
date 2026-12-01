@@ -9,6 +9,7 @@
 
 #include "core/Engine.h"
 #include "core/LevelStats.h"
+#include "core/MobDrops.h"
 #include "core/Store.h"
 #include "ui/FloatingPanel.h"
 #include "ui/WidgetSpec.h"
@@ -36,6 +37,15 @@ struct WidgetData {
         std::vector<std::pair<std::string, int64_t>> motes;  // "Mote of Lesser Potential" -> 3 (and fragments)
     };
     std::map<QString, Haul> haul;
+    // Your target: the mob you're fighting, or the one you /considered since; what it drops.
+    struct Drop {
+        MobDrop d;
+        bool hunt = false, upgrade = false;  // on your treasure hunt; better than what you wear
+    };
+    std::string target;
+    bool targetConsidered = false;  // from a /consider (else the fight)
+    int64_t targetKills = 0;
+    std::vector<Drop> drops;
 };
 
 // One custom overlay: its widgets stacked top to bottom, floating over the game like the others.
@@ -112,6 +122,7 @@ private:
     bool feedStarted_ = false;
     int64_t levelBuiltAt_ = -1, levelLog_ = 0;
     int64_t haulLog_ = 0;
+    int64_t targetLog_ = 0;
     Snapshot last_;
     bool haveLast_ = false;
 };

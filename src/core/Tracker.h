@@ -200,6 +200,8 @@ public:
     // The last /consider of a mob: its level and the game's description ("looks kind of dangerous").
     struct Con { int level = 0; std::string desc; int64_t ts = 0; };
     const Con* considerOf(std::string_view mob) const;
+    // The mob you considered last (as the game names it), and that consider; empty if none yet.
+    const std::string& lastConsidered() const { return lastCon_; }
 
     static constexpr int kDeathWindow = 15;  // seconds of incoming damage a death recap covers
     static constexpr int kCastWindow = 12;   // a landing this soon after your own cast of it is not a proc
@@ -239,6 +241,7 @@ private:
     StrSet group_;         // group members seen
     StrSet knownMobs_;         // slain by you / considered as NPC
     StrMap<Con> considers_;     // mobKey -> last consider
+    std::string lastCon_;
 
     struct Hit { int64_t ts; std::string source, skill; int64_t amount; };
     std::deque<Hit> incoming_;  // damage taken by you, last kDeathWindow seconds

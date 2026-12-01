@@ -524,6 +524,7 @@ void Tracker::apply(const Event& ev) {
             c.level = static_cast<int>(ev.amount);
             c.desc = std::string(ev.extra);
             c.ts = ev.ts;
+            lastCon_.assign(ev.actor);
             break;
         }
         case Kind::Zone:

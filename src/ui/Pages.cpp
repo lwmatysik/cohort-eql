@@ -300,28 +300,7 @@ void KillsPage::showMobLoot() {
     if (row >= 0 && row < static_cast<int>(rows_.size()) && logId_) {
         lootMob_ = rows_[static_cast<size_t>(row)].mob;
         lootKills_ = db_.killsOf(logId_, lootMob_);
-        // One row an item, whatever upgrade tier it came at ("Star Ruby Earring" and "... +1"): the
-        // drop is the item; the tier is luck.
-        for (const auto& d : db_.dropsFrom(logId_, lootMob_)) {
-            int tier = 0;
-            const std::string base = Knowledge::keyOf(d.item, &tier);
-            auto it = std::find_if(drops_.begin(), drops_.end(), [&](const Drop& x) { return Knowledge::keyOf(x.item) == base; });
-            if (it == drops_.end()) {
-                QString name = U(d.item);
-                if (tier > 0) name = name.section(" +", 0, 0);
-                drops_.push_back({S(name), 0, 0, 0, 0, false, {}});
-                it = drops_.end() - 1;
-            }
-            it->drops += d.drops, it->qty += d.qty, it->sold += d.sold, it->last = std::max(it->last, d.last);
-            it->tiers.push_back(tier);
-        }
-        std::sort(drops_.begin(), drops_.end(), [](const Drop& a, const Drop& b) { return a.drops != b.drops ? a.drops > b.drops : a.last > b.last; });
-        for (const auto& w : knowledge().dropsOf(lootMob_)) {  // the wiki's, never dropped for you
-            const bool had = std::any_of(drops_.begin(), drops_.end(), [&](const Drop& d) {
-                return QString::compare(U(d.item).section(" +", 0, 0), U(w), Qt::CaseInsensitive) == 0;
-            });
-            if (!had) drops_.push_back({w, 0, 0, 0, 0, true, {}});
-        }
+        drops_ = mobDrops(db_, knowledge(), logId_, lootMob_);
     }
     if (lootMob_.empty()) lootTitle_->setText(tr("Pick a mob to see what it drops for you, and how often."));
     else if (drops_.empty()) lootTitle_->setText(tr("<b>%1</b>: nothing looted from it yet, and the wiki lists no drops.").arg(U(lootMob_).toHtmlEscaped()));

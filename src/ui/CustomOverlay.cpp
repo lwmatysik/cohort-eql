@@ -14,9 +14,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/DropRate.h"
+#include "core/Knowledge.h"
 #include "ui/Actors.h"
 #include "ui/Alerts.h"
 #include "ui/Charts.h"
+#include "ui/Gear.h"
 #include "ui/LevelingPage.h"
 #include "ui/OverlayEditor.h"
 #include "ui/Util.h"
@@ -275,6 +278,7 @@ int CustomOverlay::shownRows(const Widget& w) const {
             for (const auto& b : alerts_.buffs()) n += w.mode == "all" || (w.mode == "bad") == b.bad;
             break;
         case Type::Loot: n = data_ ? static_cast<int>(data_->loot.size()) : 0; break;
+        case Type::Drops: n = data_ ? static_cast<int>(data_->drops.size()) : 0; break;
         case Type::Currency:
             if (data_)
                 if (const auto it = data_->haul.find(w.mode); it != data_->haul.end()) n = static_cast<int>(moteTiers(it->second).size());
@@ -302,6 +306,7 @@ int CustomOverlay::heightOf(const Widget& w, int width, bool full) const {
         case Type::Location: return 2 * line;
         case Type::Counter: return line + fm.height();
         case Type::Currency: return big.height() + line + (full ? std::max(shownRows(w), 6) : shownRows(w)) * line;
+        case Type::Drops: return line + rows * line;
         case Type::Note: {
             const QRect b = fm.boundingRect(QRect(0, 0, std::max(40, width), 10000), Qt::TextWordWrap, w.text);
             return (w.label.isEmpty() ? 0 : line) + b.height();
@@ -610,6 +615,42 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
             }
             break;
         }
+        case Type::Drops: {
+            if (d->target.empty()) return waiting(tr("Fight or /consider a mob to see what it drops"));
+            QFont bold = font();
+            bold.setBold(true);
+            p.setFont(bold);
+            const QString kills = d->targetKills == 1 ? tr("1 kill seen") : d->targetKills ? tr("%1 kills seen").arg(d->targetKills) : tr("no kills seen");
+            pair(p, QRect(r.left(), r.top(), r.width(), line), U(d->target), d->targetConsidered ? tr("considered · %1").arg(kills) : kills, kText, kDim);
+            p.setFont(font());
+            int y = r.top() + line;
+            if (d->drops.empty()) {
+                text(p, QRect(r.left(), y, r.width(), line), tr("Nothing looted from it yet, and the wiki lists no drops"), kDim);
+                break;
+            }
+            int shown = 0;
+            for (const auto& row : d->drops) {
+                if (shown++ >= w.rows) break;
+                const MobDrop& m = row.d;
+                const QRect rr(r.left(), y, r.width(), line);
+                p.drawPixmap(QRect(rr.left(), rr.top() + 2, line - 6, line - 6), itemIcon(m.item));
+                const int x = rr.left() + line - 2;
+                QString name = U(m.item);
+                if (row.hunt) name = QString::fromUtf8("⚑ ") + name;
+                else if (row.upgrade) name = QString::fromUtf8("▲ ") + name;
+                QString rate;
+                if (m.wikiOnly) rate = tr("wiki");
+                else if (d->targetKills > 0 && m.drops <= d->targetKills) {
+                    const DropRate dr = dropRate(m.drops, d->targetKills);
+                    rate = dr.rate > 0 ? tr("1 in %1").arg(std::max<int64_t>(1, std::llround(1.0 / dr.rate))) : QString();
+                } else rate = QStringLiteral("×%1").arg(m.qty);
+                const bool dim = m.wikiOnly || (m.qty > 0 && m.sold == m.qty);  // never had, or always sold
+                const QColor colour = row.hunt ? QColor(255, 206, 84) : row.upgrade ? QColor(120, 214, 120) : dim ? kDim : kText;
+                pair(p, QRect(x, rr.top(), rr.right() - x, rr.height()), name, rate, colour, kDim);
+                y += line;
+            }
+            break;
+        }
         case Type::Currency: {
             const auto it = d->haul.find(w.mode);
             if (it == d->haul.end()) return waiting(w.mode == "session" ? tr("Waiting for a session to start") : tr("Waiting for the log..."));
@@ -869,12 +910,13 @@ void CustomOverlays::update(const Snapshot& s, bool dbChanged) {
 }
 
 void CustomOverlays::feed(const Snapshot& s, bool dbChanged, const std::vector<CustomOverlay*>& to) {
-    bool level = false, loot = false;
+    bool level = false, loot = false, drops = false;
     QStringList hauls;
     for (auto* o : to)
         for (const auto& w : o->spec().widgets) {
             level = level || wantsLevel(w);
             loot = loot || w.type == Type::Loot;
+            drops = drops || w.type == Type::Drops;
             if (const QString h = wantsHaul(w); !h.isEmpty() && !hauls.contains(h)) hauls << h;
         }
     data_.snap = s;
@@ -906,6 +948,38 @@ void CustomOverlays::feed(const Snapshot& s, bool dbChanged, const std::vector<C
         h.motes = db_.lootCounts(logId, since, "Mote of %Potential");
         for (auto& f : db_.lootCounts(logId, since, "Fragment of %Potential")) h.motes.push_back(std::move(f));
         data_.haul[mode] = std::move(h);
+    }
+    if (drops) {
+        // Your target: the fight's main mob (the most damage done to it), unless you've considered
+        // another since the fight's last blow - the log never says what you have targeted.
+        std::string mob;
+        int64_t fightTs = 0;
+        bool considered = false;
+        if (data_.fight) {
+            const TargetStat* top = nullptr;
+            for (const auto& t : data_.fight->targets)
+                if (!top || t.damage > top->damage) top = &t;
+            if (top) mob = top->name, fightTs = data_.fight->end;
+        }
+        if (const auto con = engine_.lastConsider(); con && (mob.empty() || con->second.ts > fightTs)) {
+            mob = con->first;
+            considered = true;
+        }
+        if (mob != data_.target || logId != targetLog_ || dbChanged) {
+            data_.target = mob;
+            targetLog_ = logId;
+            data_.targetKills = logId && !mob.empty() ? db_.killsOf(logId, mob) : 0;
+            data_.drops.clear();
+            const Gear& gear = alerts_.gear();
+            for (auto& d : mobDrops(db_, knowledge(), logId, mob)) {
+                WidgetData::Drop row;
+                row.hunt = gear.huntEntry(d.item) != nullptr;
+                row.upgrade = gear.beatsWorn(d.item);
+                row.d = std::move(d);
+                data_.drops.push_back(std::move(row));
+            }
+        }
+        data_.targetConsidered = considered;
     }
     for (auto* o : to) o->setData(&data_);
 }
