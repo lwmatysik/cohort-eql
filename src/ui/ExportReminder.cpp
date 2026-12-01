@@ -67,14 +67,15 @@ void ExportReminder::check(const Snapshot& s) {
     auto add = [&](const QString& id, const QString& command, const QString& why) {
         if (!skip.contains(id)) items_.push_back({id, command, why});
     };
-    // Inventory: none yet, or you've looted something one of your kits lists since.
+    // Inventory: none yet, or since the last one you've looted something that beats what you wear
+    // (the log has every drop, but not what you put on).
     const ExportFile inv = findExport(s.status.path, s.status.character, "Inventory");
     if (inv.path.isEmpty()) {
         add("inventory", "/outputfile inventory", tr("So Kits knows what you wear, and what every swap would trade."));
     } else {
         for (const auto& item : db_.keptSince(logId, inv.time, 200))
-            if (gear_.bestRank(item).place > 0) {
-                add("inventory", "/outputfile inventory", tr("Kit gear looted since the last one (%1): %2.").arg(dateTime(inv.time), U(item)));
+            if (gear_.beatsWorn(item)) {
+                add("inventory", "/outputfile inventory", tr("%1 beats what you wear: put it on? Then this, so Kits sees it.").arg(U(item)));
                 break;
             }
     }

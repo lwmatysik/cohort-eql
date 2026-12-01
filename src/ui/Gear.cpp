@@ -373,6 +373,21 @@ std::vector<Gear::Rank> Gear::ranksOf(std::string_view itemName) const {
     return out;
 }
 
+bool Gear::beatsWorn(std::string_view itemName) const {
+    if (!hasInventory()) return false;
+    const kits::Kit* kit = this->kit();  // your role's, at the tier you're looking at
+    if (!kit) return false;
+    for (const Rank& r : ranksOf(itemName)) {
+        if (r.role != role_) continue;
+        const Held* w = worn(r.slot);
+        if (!w) return true;                          // nothing there
+        if (key(w->name) == key(itemName)) continue;  // wearing one already
+        const int now = placeIn(*kit, r.slot, w->name);
+        if (now == 0 || r.place < now) return true;
+    }
+    return false;
+}
+
 Gear::Rank Gear::bestRank(std::string_view itemName) const {
     Rank best;
     for (const Rank& r : ranksOf(itemName))

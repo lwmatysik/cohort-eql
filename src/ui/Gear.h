@@ -88,6 +88,11 @@ public:
     std::vector<Rank> ranksOf(std::string_view itemName) const;
     // The best of those (the lowest place, then the smallest loss); place 0 if none.
     Rank bestRank(std::string_view itemName) const;
+    // Would go in over what you wear (by the inventory dump) in your current role's kit: ranked for
+    // a slot, above what's in it now (or it's empty, or what's in it isn't in the kit). False
+    // without a dump, or for anything you'd keep in a bag - the game doesn't log putting gear on, so
+    // this is what's worth a fresh "/outputfile inventory" for.
+    bool beatsWorn(std::string_view itemName) const;
 
     // Where an item comes from: TrioForge's source and the wiki's drop list, merged.
     struct Source {

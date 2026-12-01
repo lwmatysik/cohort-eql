@@ -18,7 +18,8 @@ file the game writes and turns it into meters, checklists, alerts and answers. I
    **Achievements** tab, and `/who` tells it your level, classes and race.
 
    A short list over the game - **Bring Cohort up to date** - shows which of these are missing or
-   out of date: the inventory once you've looted gear one of your kits lists, the spellbook once
+   out of date: the inventory once you've looted something your kit ranks above what you wear (the
+   log has every drop, but not what you put on), the spellbook once
    you've levelled, achievements once you've earned one, `/who` once you're past the level it last
    said. Click a command to copy it, then paste it into the game's chat. Each line goes when Cohort
    sees it done, and the list when it's empty. Right-click > Hide
