@@ -324,7 +324,7 @@ void MainWindow::buildMenus() {
     searchBox_ = new QLineEdit(corner);
     searchBox_->setPlaceholderText(tr("Search everything  (Ctrl+Shift+F)"));
     searchBox_->setClearButtonEnabled(true);
-    searchBox_->setMinimumWidth(380);
+    searchBox_->setMinimumWidth(460);
     searchBox_->setToolTip(tr("Items, mobs, zones, quests, exaltations, spells and AAs - results on the Search page"));
     searchBox_->addAction(QIcon::fromTheme("edit-find", style()->standardIcon(QStyle::SP_FileDialogContentsView)), QLineEdit::LeadingPosition);
     cl->addWidget(searchBox_);

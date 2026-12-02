@@ -235,7 +235,7 @@ void SearchPage::attach(QLineEdit* box) {
             c->popup()->hide();
             return;
         }
-        c->complete(QRect(0, 0, std::max(box->width(), 460), box->height()));
+        c->complete(QRect(0, 0, box->width(), box->height()));  // as wide as the box: one piece
     };
     auto fill = [this, model, show, box] {
         model->clear();
