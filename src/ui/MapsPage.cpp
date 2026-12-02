@@ -462,7 +462,11 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     connect(map2d_, &MapView2D::hoverText, hover_, &QLabel::setText);
     auto onLink = [this](const QString& link) {
         if (link.startsWith("zone:")) showZone(link.mid(5).toInt());
-        else QDesktopServices::openUrl(QUrl(link));
+        else if (link.startsWith("view:")) viewZone(link.mid(5).toInt());  // a step on the route: the route stays
+        else if (link == "clearroute") {
+            setDestination(-1);
+            fillRoute();
+        } else QDesktopServices::openUrl(QUrl(link));
     };
     for (QLabel* l : {info_, route_, ports_}) connect(l, &QLabel::linkActivated, this, onLink);
     connect(links_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* it) {
@@ -497,6 +501,7 @@ void MapsPage::ensureWorld(const std::string& logPath) {
         ports = game_.ports();      // ~20 ms
     }
     world_.build(knowledge(), game_.isOpen() ? &game_ : nullptr, exits, ports);
+    if (const QString d = settings().value("Maps/Destination").toString(); !d.isEmpty()) dest_ = world_.find(S(d));  // headed there last time
     zoneInfo_.clear();
     for (auto& z : knowledge().zones()) zoneInfo_.emplace(z.id, z);
     notes_ = knowledge().zoneNotes();
@@ -1040,12 +1045,24 @@ void MapsPage::pushContent(bool refit) {
 
 void MapsPage::showZone(int zone) {
     if (zone < 0 || zone >= static_cast<int>(world_.zones().size())) return;
+    if (zone != current_) setDestination(zone);  // picked: where you're headed
+    viewZone(zone);
+}
+
+void MapsPage::viewZone(int zone) {
+    if (zone < 0 || zone >= static_cast<int>(world_.zones().size())) return;
     if (zone != current_ && follow_->isChecked()) {
         QSignalBlocker b(follow_);
         follow_->setChecked(false);  // looking elsewhere: stop jumping back
         settings().setValue("Maps/Follow", false);
     }
     loadZone(zone, true);
+}
+
+void MapsPage::setDestination(int zone) {
+    dest_ = zone;
+    if (zone >= 0) settings().setValue("Maps/Destination", U(world_.zones()[static_cast<size_t>(zone)].name));
+    else settings().remove("Maps/Destination");
 }
 
 void MapsPage::fillSide() {
@@ -1146,34 +1163,40 @@ void MapsPage::fillSide() {
 
 void MapsPage::fillRoute() {
     if (zone_ < 0) return;
+    // Arrived where you were headed: that's done.
+    const bool arrived = dest_ >= 0 && dest_ == current_;
+    if (arrived) setDestination(-1);
+    const int target = dest_ >= 0 ? dest_ : zone_;
     std::vector<int> routeZones;
-    auto tellAtlas = qScopeGuard([&] { atlas_->setState(current_, zone_, routeZones); });
+    auto tellAtlas = qScopeGuard([&] { atlas_->setState(current_, target, routeZones); });
+    const auto dim = [](const QString& t) { return QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>").arg(t); };
     if (current_ < 0) {
-        route_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>")
-                            .arg(tr("Zone into somewhere and the route from there shows up here.")));
+        route_->setText(dim(tr("Zone into somewhere and the route from there shows up here.")));
         return;
     }
-    if (current_ == zone_) {
-        route_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>").arg(tr("You're here.")));
+    if (current_ == target) {
+        route_->setText(dim(arrived ? tr("You've arrived.") : tr("You're here.")));
         return;
     }
     World::RouteOptions opt;
     opt.ports = routePorts_->isChecked();
     opt.translocators = routeTransloc_->isChecked();
-    const auto steps = world_.route(current_, zone_, opt);
+    const auto steps = world_.route(current_, target, opt);
+    // Where it's headed (kept as you zone along it), and a way to drop it.
+    const QString head = QStringLiteral("<p>%1 &nbsp;<a href='clearroute'>%2</a></p>")
+                             .arg(tr("To <b>%1</b>").arg(U(world_.zones()[static_cast<size_t>(target)].name).toHtmlEscaped()), tr("clear"));
     if (steps.empty()) {
-        route_->setText(QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>")
-                            .arg(tr("No known way from %1.").arg(U(world_.zones()[static_cast<size_t>(current_)].name).toHtmlEscaped())));
+        route_->setText(head + dim(tr("No known way from %1.").arg(U(world_.zones()[static_cast<size_t>(current_)].name).toHtmlEscaped())));
         return;
     }
-    QString html = "<ol style='margin-left:-20px'>";
+    QString html = head + "<ol style='margin-left:-20px'>";
     for (size_t i = 0; i < steps.size(); ++i) {
         const auto& st = steps[i];
         routeZones.push_back(st.zone);
         QString how;
         if (i > 0 && st.kind == World::Kind::Translocator) how = tr(" · translocator %1").arg(U(st.note).toHtmlEscaped());
         else if (i > 0 && st.kind == World::Kind::Port) how = tr(" · cast %1").arg(U(st.note).toHtmlEscaped());
-        html += QStringLiteral("<li><a href='zone:%1'>%2</a><span style='color:palette(placeholder-text)'>%3</span></li>")
+        html += QStringLiteral("<li><a href='view:%1'>%2</a><span style='color:palette(placeholder-text)'>%3</span></li>")
                     .arg(st.zone)
                     .arg(U(world_.zones()[static_cast<size_t>(st.zone)].name).toHtmlEscaped(), how);
     }

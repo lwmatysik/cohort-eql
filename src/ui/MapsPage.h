@@ -128,6 +128,11 @@ private:
 
     int zone_ = -1;     // shown
     int current_ = -1;  // where you are
+    // Where you're headed: the zone you picked last (not the one you're in). The route runs from
+    // wherever you are to it, whatever's shown, until you get there - zoning along the way keeps it.
+    int dest_ = -1;
+    void setDestination(int zone);  // -1: none
+    void viewZone(int zone);        // show a zone's map, the destination kept
     std::string currentName_;
     int64_t logId_ = 0;
     std::vector<Store::LocRow> locs_;
