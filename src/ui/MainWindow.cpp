@@ -314,6 +314,7 @@ void MainWindow::buildMenus() {
     // At the end of the tab row, where a browser keeps its search (the menu bar's corner sits far
     // off on a wide window, and clips it).
     auto* corner = new QWidget(tabs_);
+    corner->setAutoFillBackground(true);  // over the frame some styles (Breeze) draw around a tab row's corner
     auto* cl = new QHBoxLayout(corner);
     cl->setContentsMargins(12, 2, 6, 2);
     searchBox_ = new QLineEdit(corner);
