@@ -646,6 +646,13 @@ std::vector<Store::LootRow> Store::loot(int64_t logId, const std::string& filter
     return out;
 }
 
+std::optional<Store::WhoRow> Store::lastWho(int64_t logId) {
+    Stmt q(prep("SELECT ts, level, classes, race FROM who WHERE log_id = ? ORDER BY ts DESC LIMIT 1"));
+    q.b(1, logId);
+    if (!q.step()) return std::nullopt;
+    return WhoRow{q.i64(0), static_cast<int>(q.i64(1)), q.str(2), q.str(3)};
+}
+
 Store::ExportMarks Store::exportMarks(int64_t logId) {
     ExportMarks m;
     {

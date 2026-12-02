@@ -185,6 +185,13 @@ public:
         int whoLevel = 0, level = 0;
     };
     ExportMarks exportMarks(int64_t logId);
+    // Your last own /who line: when, and the level, classes ("SHD/SHM/NEC") and race it said.
+    struct WhoRow {
+        int64_t ts = 0;
+        int level = 0;
+        std::string classes, race;
+    };
+    std::optional<WhoRow> lastWho(int64_t logId);
     // Items you've looted and kept (not sold) since `since`, each once, newest first.
     std::vector<std::string> keptSince(int64_t logId, int64_t since, int limit);
 

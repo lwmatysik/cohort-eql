@@ -84,6 +84,8 @@ void ExportReminder::check(const Snapshot& s) {
     for (const auto& [code, t] : gear_.spellbookTimes()) book = std::max(book, t);
     if (!book)
         add("spellbook", "/outputfile spellbook", tr("So Cohort knows the spells you have: your classes, and your timers."));
+    else if (gear_.suspectedAt() > book)
+        add("spellbook", "/outputfile spellbook", tr("Your classes may have changed since the last one: their spells to count."));
     else if (marks.levelTs > book)
         add("spellbook", "/outputfile spellbook", tr("You've reached level %1 since the last one: new spells to count.").arg(level));
     // Achievements: none yet, or you've earned one since.
@@ -95,6 +97,8 @@ void ExportReminder::check(const Snapshot& s) {
     // /who: never seen, or a level behind.
     if (!marks.whoTs)
         add("who", "/who", tr("So Cohort knows your level, classes and race from the game itself."));
+    else if (gear_.suspectedAt() > marks.whoTs)  // a new life, or a class swapped: /who says which
+        add("who", "/who", tr("Your classes may have changed: %1.").arg(U(gear_.suspectWhy())));
     else if (level > marks.whoLevel)
         add("who", "/who", tr("You're level %1 now; the last /who said %2.").arg(level).arg(marks.whoLevel));
 }

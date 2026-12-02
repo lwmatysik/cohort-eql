@@ -1,6 +1,7 @@
 #include "core/Kits.h"
 
 #include <algorithm>
+#include <cstring>
 #include <cstdlib>
 #include <set>
 
@@ -38,6 +39,27 @@ std::string className(std::string_view code) {
     for (const auto& c : classes())
         if (up == c.code) return c.name;
     return std::string(code);
+}
+
+std::vector<std::string> spellClassCodes(std::string_view text) {
+    std::vector<std::string> out;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find(';', at);
+        if (end == std::string_view::npos) end = text.size();
+        std::string_view part = text.substr(at, end - at);
+        at = end + 1;
+        if (const size_t dash = part.find(" - "); dash != std::string_view::npos) part = part.substr(0, dash);
+        while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+        while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+        for (const auto& c : classes())
+            if (part.size() == std::strlen(c.name) &&
+                std::equal(part.begin(), part.end(), c.name, [](char a, char b) { return lowerc(a) == lowerc(b); })) {
+                if (std::find(out.begin(), out.end(), c.code) == out.end()) out.emplace_back(c.code);
+                break;
+            }
+    }
+    return out;
 }
 
 std::string classCode(std::string w) {

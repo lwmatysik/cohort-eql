@@ -108,3 +108,15 @@ TEST(tier_scaling_by_trioforge_rules) {
     CHECK_EQ(v[4].first, "MANA");
     CHECK_EQ(v[4].second, 48);
 }
+
+TEST(kits_spell_class_codes) {
+    auto c = kits::spellClassCodes("Cleric - Level 6; Shadow Knight - Level 12; Necromancer - Level 2; Enchanter - Level 3");
+    CHECK_EQ(c.size(), 4u);
+    CHECK_EQ(c[0], "CLR");
+    CHECK_EQ(c[1], "SHD");
+    CHECK_EQ(c[2], "NEC");
+    CHECK_EQ(c[3], "ENC");
+    CHECK(kits::spellClassCodes("Wizard - Level 49") == std::vector<std::string>{"WIZ"});
+    CHECK(kits::spellClassCodes("This spell is cast by NPCs only.").empty());
+    CHECK(kits::spellClassCodes("").empty());
+}

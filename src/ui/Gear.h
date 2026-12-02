@@ -40,6 +40,12 @@ public:
     std::vector<std::string> guessTrio() const;
     const kits::TrioKits& kits() const { return kits_; }
 
+    // Your classes may have changed (a new life, or a class swapped): what made it look so, and
+    // when - until a /who after it says what they are. 0: no doubt.
+    void suspectClasses(int64_t ts, const std::string& why);
+    int64_t suspectedAt() const { return suspectTs_; }
+    const std::string& suspectWhy() const { return suspectWhy_; }
+
     const std::string& role() const { return role_; }
     void setRole(const std::string& role);
     int tier() const { return tier_; }
@@ -148,9 +154,14 @@ public:
 
 signals:
     void changed();  // trio, kits, role/tier, owned items or the hunt list moved
+    // Your own /who named other classes than the trio Cohort had: it's set to them.
+    void trioFromWho(const QStringList& was, const QStringList& now);
 
 private:
     void loadCharacter();
+    void readWho();  // the last /who's classes: your trio, when it's newer than the trio was set
+    int64_t suspectTs_ = 0;
+    std::string suspectWhy_;
     void loadKits();
     void reloadOwned();
     void reloadHunt();

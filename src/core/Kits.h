@@ -24,6 +24,10 @@ std::string className(std::string_view code);  // "SHD" -> "Shadow Knight" (the 
 // The class a word names ("wiz", "wizard", "wizards", "necro", "sk"), as its code; "" if none.
 std::string classCode(std::string word);
 
+// The classes a spell's wiki entry lists ("Cleric - Level 6; Shadow Knight - Level 12"), as codes
+// ({"CLR", "SHD"}); empty for an NPC-only spell or one the wiki gives no classes.
+std::vector<std::string> spellClassCodes(std::string_view classesText);
+
 // "rog-wiz-enc" -> {"ROG", "WIZ", "ENC"}
 std::vector<std::string> trioCodes(std::string_view trio);
 // The key every spelling and order of a trio resolves to: "trio enc rog wiz".

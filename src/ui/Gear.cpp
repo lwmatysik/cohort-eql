@@ -55,6 +55,7 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
     if (inv && !roleChosen_)
         if (std::string fit = closestRole(); !fit.empty()) role_ = fit;
     if (dbChanged) learnedStale_ = true;  // new kills, perhaps
+    if (dbChanged) readWho();
     if (dbChanged || inv) {
         reloadOwned();
         emit changed();
@@ -219,10 +220,51 @@ void Gear::loadCharacter() {
     }
     role_ = S(cfg.value(charKey(character_, "Role")).toString());
     roleChosen_ = !role_.empty();
+    suspectTs_ = cfg.value(charKey(character_, "ClassDoubtAt"), 0).toLongLong();
+    suspectWhy_ = S(cfg.value(charKey(character_, "ClassDoubt")).toString());
+    readWho();
     tier_ = cfg.value("Kits/Tier", 4).toInt();
     loadKits();
     reloadOwned();
     reloadHunt();
+    emit changed();
+}
+
+void Gear::readWho() {
+    if (character_.empty() || logId_ <= 0) return;
+    const auto w = db_.lastWho(logId_);
+    if (!w || w->classes.empty()) return;
+    QSettings& cfg = settings();
+    const int64_t seen = cfg.value(charKey(character_, "TrioWhoAt"), 0).toLongLong();
+    if (w->ts <= seen) return;  // read already (and a trio picked since stands)
+    cfg.setValue(charKey(character_, "TrioWhoAt"), static_cast<qlonglong>(w->ts));
+    if (suspectTs_ && w->ts >= suspectTs_) {  // the doubt's answered
+        suspectTs_ = 0;
+        suspectWhy_.clear();
+        cfg.remove(charKey(character_, "ClassDoubtAt"));
+        cfg.remove(charKey(character_, "ClassDoubt"));
+    }
+    std::vector<std::string> codes;
+    for (const QString& c : U(w->classes).split('/', Qt::SkipEmptyParts)) codes.push_back(S(c.trimmed().toUpper()));
+    if (codes.size() != 3) return;
+    auto sorted = [](std::vector<std::string> v) {
+        std::sort(v.begin(), v.end());
+        return v;
+    };
+    if (!guessed_ && sorted(codes) == sorted(trio_)) return;  // the same three
+    QStringList was, now;
+    for (const auto& c : trio_) was << U(c);
+    for (const auto& c : codes) now << U(c);
+    setTrio(codes);
+    emit trioFromWho(was, now);
+}
+
+void Gear::suspectClasses(int64_t ts, const std::string& why) {
+    if (character_.empty()) return;
+    suspectTs_ = ts;
+    suspectWhy_ = why;
+    settings().setValue(charKey(character_, "ClassDoubtAt"), static_cast<qlonglong>(ts));
+    settings().setValue(charKey(character_, "ClassDoubt"), U(why));
     emit changed();
 }
 

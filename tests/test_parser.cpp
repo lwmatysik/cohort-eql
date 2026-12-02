@@ -207,6 +207,13 @@ TEST(loot_and_coin) {
     CHECK_EQ(e.kind, Kind::AASpend);
     CHECK_EQ(e.skill, "Spell Casting Reinforcement");
     CHECK_EQ(e.amount, 3);
+    e = P("You have gained the ability \"Class Reincarnation: Shaman\" at a cost of 0 ability points.");
+    CHECK_EQ(e.kind, Kind::AASpend);
+    CHECK_EQ(e.skill, "Class Reincarnation: Shaman");
+    e = P("You have improved Class Reincarnation: Shadow Knight 2 at a cost of 0 ability points.");
+    CHECK_EQ(e.kind, Kind::AASpend);
+    CHECK_EQ(e.skill, "Class Reincarnation: Shadow Knight");
+    CHECK_EQ(e.amount, 2);
     e = P("You have gained the ability to use Kick.");
     CHECK(e.kind != Kind::AASpend);
     e = P("Your Frenzy spell did not take hold. (Blocked by Fury.)");

@@ -264,6 +264,12 @@ private:
     qint64 lastDeathMs_ = 0;
     QHash<QString, QString> resolved_; // shared landing message -> the spell you said it is (per character)
     void checkKeptBuffs(qint64 now);
+    // A spell of yours none of your trio's classes has: your classes have likely changed.
+    void checkClassSpell(const QString& spell, bool memorized, const QString& line);
+    void doubtClasses(const QString& why, const QString& line);
+    std::map<QString, qint64> offTrio_;  // cast lately that your trio can't: spell -> when
+    void onReincarnation(const QString& className, qint64 at);
+    std::vector<std::pair<std::string, qint64>> reborn_;  // "Class Reincarnation" lines just now: class code, when
     bool buffOver(const Buff& b, qint64 now, qint64 grace);
     void saveRuns(const std::string& spell);
     void onReinforcement(int rank);

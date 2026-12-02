@@ -229,6 +229,11 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
     loadReuse();
     auto* tick = new QTimer(this);
     connect(tick, &QTimer::timeout, this, &AlertCenter::tickCountdowns);
+    connect(&gear_, &Gear::trioFromWho, this, [this](const QStringList& was, const QStringList& now) {
+        const QString text = was.isEmpty() ? tr("Your trio is %1, from your /who.").arg(now.join("/"))
+                                           : tr("Your trio is now %1 (it was %2), from your /who.").arg(now.join("/"), was.join("/"));
+        emitFired({nowMs(), tr("Classes"), text, {}, {}});
+    });
     tick->start(250);
 }
 
@@ -341,6 +346,9 @@ void AlertCenter::poll(const Snapshot& s) {
     }
     seq_ = engine_.feedSince(seq_, fresh, 4000);
     zone_ = s.session.zone;
+    // A level well below the last (50, then 2): a new life - your classes may be new too.
+    if (level_ > 2 && s.session.level > 0 && s.session.level < level_ - 1 && U(s.status.character) == character_)
+        doubtClasses(tr("you went from level %1 to %2 - a new life?").arg(level_).arg(s.session.level), {});
     level_ = s.session.level;
     pets_ = s.pets;
     logPath_ = s.status.path;
@@ -515,6 +523,7 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
             break;
         case Kind::AASpend:
             if (f.subject == "Spell Casting Reinforcement") onReinforcement(f.value);
+            else if (f.subject.rfind("Class Reincarnation: ", 0) == 0) onReincarnation(U(f.subject).mid(21), lineMs(f));
             break;
         case Kind::System:
             if (f.subject.empty()) break;
@@ -525,7 +534,10 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
                                    recentCasts_.end());
                 break;
             }
-            if (f.value == 0) know(f.subject);  // "You have finished memorizing X."
+            if (f.value == 0) {  // "You have finished memorizing X."
+                know(f.subject);
+                checkClassSpell(U(f.subject), true, line);
+            }
             else timers_.cooldownMessage(f.subject, f.value, f.ts * 1000LL);  // "...again in ..."
             break;
         case Kind::CastBegin:
@@ -537,6 +549,7 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
                 timers_.wornOffOf(f.subject, f.target);
                 break;
             }
+            if (f.kind == Kind::CastBegin && f.value != 3 && !f.subject.empty()) checkClassSpell(U(f.subject), false, line);
             if (!f.subject.empty()) onSpell(f.kind, U(f.subject), line, lineMs(f));
             break;
         default: break;
@@ -1327,6 +1340,70 @@ void AlertCenter::checkKeptBuffs(qint64 now) {
     emitFired({now, tr("Buff down"), dropped.size() == 1 ? tr("%1 is down").arg(dropped.front()) : tr("Down: %1").arg(dropped.join(", ")), {}, "low"});
     play("low");
     if (warned_.size() > 200) warned_.clear();
+}
+
+void AlertCenter::checkClassSpell(const QString& spell, bool memorized, const QString& line) {
+    if (replayNow_ || gear_.trio().size() != 3 || gear_.trioGuessed()) return;
+    const auto sp = knowledge().spell(S(spell));
+    if (!sp) return;
+    const auto codes = kits::spellClassCodes(sp->classes);
+    if (codes.empty()) return;  // NPC-only, or the wiki doesn't say
+    for (const auto& c : codes)
+        if (std::find(gear_.trio().begin(), gear_.trio().end(), c) != gear_.trio().end()) return;  // one of yours casts it
+    QStringList names;
+    for (const auto& c : codes) names << U(kits::className(c));
+    if (memorized) {  // only your own classes' spells can be memorized: no doubt about it
+        doubtClasses(tr("you memorized %1 (%2)").arg(spell, names.join(", ")), line);
+        return;
+    }
+    // A cast could be an item's click effect (those cast anything): one that isn't, and a second
+    // like it within a day, before saying so.
+    static const std::set<std::string> clicks = [] {
+        std::set<std::string> out;
+        for (const auto& e : knowledge().exaltables())
+            if (e.kind == "click") out.insert(Knowledge::normalize(e.effect));
+        return out;
+    }();
+    if (clicks.count(Knowledge::normalize(sp->name)) || clicks.count(Knowledge::normalize(S(spell)))) return;
+    const qint64 now = clockMs();
+    std::erase_if(offTrio_, [&](const auto& kv) { return now - kv.second > 86400000LL; });
+    offTrio_[spell] = now;
+    if (offTrio_.size() < 2) return;
+    QStringList cast;
+    for (const auto& [s, t] : offTrio_) cast << s;
+    doubtClasses(tr("you cast %1 - not spells of your trio").arg(cast.join(", ")), line);
+}
+
+// A new life: the game grants "Class Reincarnation: <class>" for each of the three you came back
+// as, in the same second. All three: that's your trio now.
+void AlertCenter::onReincarnation(const QString& className, qint64 at) {
+    if (replayNow_) return;  // (one before this run: the next /who says)
+    std::erase_if(reborn_, [&](const auto& r) { return at - r.second > 10000; });
+    const auto codes = kits::spellClassCodes(S(className));
+    if (codes.size() != 1) return;
+    if (std::none_of(reborn_.begin(), reborn_.end(), [&](const auto& r) { return r.first == codes.front(); }))
+        reborn_.emplace_back(codes.front(), at);
+    if (reborn_.size() != 3) return;
+    std::vector<std::string> trio;
+    QStringList names;
+    for (const auto& [code, t] : reborn_) trio.push_back(code), names << U(code);
+    reborn_.clear();
+    gear_.setTrio(trio);
+    offTrio_.clear();
+    emitFired({nowMs(), tr("New life"), tr("A new life as %1: Cohort's set your trio to it.").arg(names.join("/")), {}, "found"});
+    play("found");
+}
+
+void AlertCenter::doubtClasses(const QString& why, const QString& line) {
+    const int64_t now = nowMs() / 1000;
+    if (gear_.suspectedAt() > 0) return;  // said already: waiting on a /who
+    QStringList trio;
+    for (const auto& c : gear_.trio()) trio << U(c);
+    gear_.suspectClasses(now, S(why));
+    const QString text = tr("Your classes may have changed (%1). Type /who so Cohort can update - it thinks you're %2.")
+                             .arg(why, trio.isEmpty() ? tr("unknown") : trio.join("/"));
+    emitFired({nowMs(), tr("Classes changed?"), text, line, "alert"});
+    play("alert");
 }
 
 void AlertCenter::tickCountdowns() {
