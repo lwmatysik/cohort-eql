@@ -15,6 +15,10 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QLabel>
+#include <QTimer>
+#include <QAbstractItemView>
+#include <QEventLoop>
+#include <QCompleter>
 #include <QStyle>
 #include <QIcon>
 #include <QHBoxLayout>
@@ -320,12 +324,13 @@ void MainWindow::buildMenus() {
     searchBox_ = new QLineEdit(corner);
     searchBox_->setPlaceholderText(tr("Search everything  (Ctrl+Shift+F)"));
     searchBox_->setClearButtonEnabled(true);
-    searchBox_->setMinimumWidth(280);
+    searchBox_->setMinimumWidth(380);
     searchBox_->setToolTip(tr("Items, mobs, zones, quests, exaltations, spells and AAs - results on the Search page"));
     searchBox_->addAction(QIcon::fromTheme("edit-find", style()->standardIcon(QStyle::SP_FileDialogContentsView)), QLineEdit::LeadingPosition);
     cl->addWidget(searchBox_);
     tabs_->setCornerWidget(corner, Qt::TopRightCorner);
-    connect(searchBox_, &QLineEdit::returnPressed, this, [this] { runSearch(searchBox_->text()); });
+    searchPage_->attach(searchBox_);  // suggestions as you type; Enter: the results page
+    connect(searchPage_, &SearchPage::searchRequested, this, &MainWindow::runSearch);
 
     QMenu* set = menuBar()->addMenu(tr("&Settings"));
     QAction* follow = set->addAction(tr("&Follow Active Character"), this, [this](bool on) {
@@ -822,6 +827,19 @@ void MainWindow::screenshotTour(const QString& prefix) {
                         grab().save(prefix + "-search-" + q + ".png");
                     }
                     tabs_->setCurrentIndex(was);
+                    // ...and its suggestions as you type
+                    for (const char* q : {"handm", "lich"}) {
+                        searchBox_->setFocus();
+                        searchBox_->setText(QString::fromLatin1(q));
+                        emit searchBox_->textEdited(searchBox_->text());
+                        QEventLoop wait;
+                        QTimer::singleShot(400, &wait, &QEventLoop::quit);
+                        wait.exec();
+                        if (auto* c = searchBox_->findChild<QCompleter*>(); c && c->popup()->isVisible())
+                            c->popup()->grab().save(prefix + "-suggest-" + q + ".png");
+                        if (auto* c = searchBox_->findChild<QCompleter*>()) c->popup()->hide();
+                    }
+                    searchBox_->clear();
                 }
                 {  // the custom overlays' starters, fed what the log has
                     int shot = 0;

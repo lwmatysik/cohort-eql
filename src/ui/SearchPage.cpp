@@ -1,6 +1,13 @@
 #include "ui/SearchPage.h"
 
 #include <QDesktopServices>
+#include <QAbstractItemView>
+#include <QTimer>
+#include <QStyledItemDelegate>
+#include <QStandardItemModel>
+#include <QPainter>
+#include <QCompleter>
+#include <QApplication>
 #include <QElapsedTimer>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -13,6 +20,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <map>
 #include <unordered_map>
 
@@ -27,6 +36,50 @@ namespace eqb::ui {
 
 namespace {
 constexpr int kShown = 6;  // results a section shows before "Show all"
+constexpr int kKindRole = Qt::UserRole + 1, kLinkRole = Qt::UserRole + 2, kKeepRole = Qt::UserRole + 3;
+
+// A drop-down row: its icon and name, and what kind of thing it is on the right, dim.
+class HitDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter* p, const QStyleOptionViewItem& o, const QModelIndex& i) const override {
+        QStyleOptionViewItem opt(o);
+        initStyleOption(&opt, i);
+        const QString name = opt.text, kind = i.data(kKindRole).toString();
+        opt.text.clear();
+        const QStyle* st = opt.widget ? opt.widget->style() : QApplication::style();
+        st->drawControl(QStyle::CE_ItemViewItem, &opt, p, opt.widget);
+        const QRect text = st->subElementRect(QStyle::SE_ItemViewItemText, &opt, opt.widget);
+        const int kw = opt.fontMetrics.horizontalAdvance(kind) + 16;
+        QColor fg = opt.palette.color(opt.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::Text);
+        p->save();
+        p->setPen(fg);
+        p->drawText(text.adjusted(4, 0, -kw, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                    opt.fontMetrics.elidedText(name, Qt::ElideRight, std::max(20, text.width() - kw - 4)));
+        fg.setAlphaF(0.55);
+        p->setPen(fg);
+        p->drawText(text.adjusted(0, 0, -8, 0), Qt::AlignVCenter | Qt::AlignRight, kind);
+        p->restore();
+    }
+    QSize sizeHint(const QStyleOptionViewItem& o, const QModelIndex& i) const override {
+        QSize s = QStyledItemDelegate::sizeHint(o, i);
+        s.setHeight(std::max(s.height(), 26));
+        return s;
+    }
+};
+
+// Runs `f` when the watched widget takes the focus.
+class OnFocus : public QObject {
+public:
+    OnFocus(QObject* parent, std::function<void()> f) : QObject(parent), f_(std::move(f)) {}
+    bool eventFilter(QObject*, QEvent* e) override {
+        if (e->type() == QEvent::FocusIn) QTimer::singleShot(0, this, f_);  // (after the click that focused it)
+        return false;
+    }
+
+private:
+    std::function<void()> f_;
+};
 
 QStringList wordsOf(const QString& q) { return q.simplified().split(' ', Qt::SkipEmptyParts); }
 
@@ -84,6 +137,15 @@ SearchPage::SearchPage(Store& db, Gear& gear, QWidget* parent) : Page(parent), d
     box_->setFont(f);
     auto* go = new QPushButton(tr("Search"), this);
     connect(box_, &QLineEdit::returnPressed, this, [this] { search(box_->text()); });
+    auto* typing = new QTimer(this);  // results as you type (remembered as a search on Enter)
+    typing->setSingleShot(true);
+    typing->setInterval(180);
+    connect(typing, &QTimer::timeout, this, [this] {
+        query_ = box_->text().simplified();
+        expanded_.clear();
+        run();
+    });
+    connect(box_, &QLineEdit::textEdited, typing, qOverload<>(&QTimer::start));
     connect(go, &QPushButton::clicked, this, [this] { search(box_->text()); });
     stats_ = new QLabel(this);
     stats_->setEnabled(false);
@@ -113,23 +175,140 @@ void SearchPage::focusBox() {
 
 void SearchPage::search(const QString& text) {
     query_ = text.simplified();
+    if (query_.size() >= 2) {  // remembered, newest first
+        QStringList r = recent();
+        r.removeIf([&](const QString& x) { return x.compare(query_, Qt::CaseInsensitive) == 0; });
+        r.prepend(query_);
+        settings().setValue("Search/Recent", QStringList(r.mid(0, 8)));
+    }
     if (box_->text() != text) box_->setText(text);
     expanded_.clear();
     run();
 }
 
+QStringList SearchPage::recent() const { return settings().value("Search/Recent").toStringList(); }
+
+std::vector<SearchPage::Hit> SearchPage::suggest(const QString& text, int n) const {
+    std::vector<Hit> out;
+    const QString q = text.simplified();
+    if (q.size() < 2) return out;
+    struct Ranked {
+        const Result* r;
+        QString kind;
+        int section;
+    };
+    const auto sections = gather(q);
+    // Sections in a fixed order for ties: items first, as what's looked for most.
+    static const QStringList kOrder = {"items", "mobs", "zones", "quests", "exalts", "spells", "aas"};
+    const QHash<QString, QString> kKind = {{"items", tr("item")},        {"mobs", tr("mob")},      {"zones", tr("zone")}, {"quests", tr("quest")},
+                                           {"exalts", tr("exaltation")}, {"spells", tr("spell")}, {"aas", tr("AA")}};
+    std::vector<Ranked> all;
+    for (const auto& s : sections)
+        for (const auto& r : s.results) all.push_back({&r, kKind.value(s.key), static_cast<int>(kOrder.indexOf(s.key))});
+    // The best match, then yours (looted, killed), then by kind, then the shorter name.
+    std::stable_sort(all.begin(), all.end(), [](const Ranked& a, const Ranked& b) {
+        if (a.r->score != b.r->score) return a.r->score < b.r->score;
+        if (a.r->yours != b.r->yours) return a.r->yours;
+        if (a.section != b.section) return a.section < b.section;
+        return a.r->title.size() < b.r->title.size();
+    });
+    for (const auto& x : all) {
+        if (static_cast<int>(out.size()) == n) break;
+        out.push_back({x.r->title, x.kind, x.r->link, x.r->icon});
+    }
+    return out;
+}
+
+void SearchPage::open(const QString& l) { clicked(QUrl(l)); }
+
+void SearchPage::attach(QLineEdit* box) {
+    auto* model = new QStandardItemModel(box);
+    auto* c = new QCompleter(model, box);
+    c->setWidget(box);  // (not setCompleter: the box's own text isn't replaced by what's picked)
+    c->setCompletionMode(QCompleter::UnfilteredPopupCompletion);
+    c->setCompletionRole(kKeepRole);
+    c->setMaxVisibleItems(10);
+    c->popup()->setItemDelegate(new HitDelegate(c->popup()));
+    c->popup()->setIconSize(QSize(20, 20));
+    auto show = [c, box] {
+        if (c->completionModel()->rowCount() == 0) {
+            c->popup()->hide();
+            return;
+        }
+        c->complete(QRect(0, 0, std::max(box->width(), 460), box->height()));
+    };
+    auto fill = [this, model, show, box] {
+        model->clear();
+        const QString t = box->text();
+        if (t.trimmed().size() < 2) {
+            if (t.trimmed().isEmpty() && box->hasFocus())  // empty: what you searched lately
+                for (const QString& r : recent()) {
+                    auto* it = new QStandardItem(r);
+                    it->setData(tr("recent"), kKindRole);
+                    it->setData("recent:" + r, kLinkRole);
+                    it->setData(t, kKeepRole);
+                    model->appendRow(it);
+                }
+            show();
+            return;
+        }
+        for (const Hit& h : suggest(t, 8)) {
+            auto* it = new QStandardItem(h.title);
+            it->setData(h.kind, kKindRole);
+            it->setData(h.link, kLinkRole);
+            it->setData(t, kKeepRole);
+            static const QIcon blank = [] {  // (rows without one line up with the rest)
+                QPixmap px(20, 20);
+                px.fill(Qt::transparent);
+                return QIcon(px);
+            }();
+            it->setIcon(h.icon.isEmpty()                ? blank
+                        : h.icon.startsWith("spell:") ? QIcon(abilityIcon(h.icon.mid(6)))
+                                                       : QIcon(itemIcon(S(h.icon))));
+            model->appendRow(it);
+        }
+        show();
+    };
+    auto* typing = new QTimer(box);
+    typing->setSingleShot(true);
+    typing->setInterval(120);
+    connect(typing, &QTimer::timeout, this, fill);
+    connect(box, &QLineEdit::textEdited, typing, qOverload<>(&QTimer::start));
+    box->installEventFilter(new OnFocus(box, [box, fill] {
+        if (box->text().trimmed().isEmpty()) fill();
+    }));
+    // Enter on a picked one opens it; the completer passes the Enter on to the box too, so that
+    // one isn't also a full search.
+    auto picked = std::make_shared<bool>(false);
+    connect(c, qOverload<const QModelIndex&>(&QCompleter::activated), this, [this, box, picked](const QModelIndex& i) {
+        *picked = true;
+        QTimer::singleShot(0, box, [picked] { *picked = false; });
+        const QString l = i.data(kLinkRole).toString();
+        if (l.startsWith("recent:")) {
+            box->setText(l.mid(7));
+            emit searchRequested(l.mid(7));
+        } else {
+            open(l);
+        }
+    });
+    connect(box, &QLineEdit::returnPressed, this, [this, box, picked, c] {
+        if (*picked) return;
+        c->popup()->hide();
+        emit searchRequested(box->text());
+    });
+}
+
 void SearchPage::run() {
     QElapsedTimer t;
     t.start();
-    sections_ = query_.size() >= 2 ? gather() : std::vector<Section>{};
+    sections_ = query_.size() >= 2 ? gather(query_) : std::vector<Section>{};
     size_t n = 0;
     for (const auto& s : sections_) n += s.results.size();
     stats_->setText(query_.isEmpty() ? QString() : tr("%1 results · %2 ms").arg(n).arg(t.elapsed()));
     render();
 }
 
-std::vector<SearchPage::Section> SearchPage::gather() const {
-    const QString q = query_;
+std::vector<SearchPage::Section> SearchPage::gather(const QString& q) const {
     const QStringList words = wordsOf(q);
     // The store's filters take one string: the longest word; the rest are checked here.
     QString longest;
@@ -170,6 +349,8 @@ std::vector<SearchPage::Section> SearchPage::gather() const {
             r.title = shown;
             r.link = link("item", U(name));
             r.score = scoreOf(shown, q);
+            r.yours = yours.count(key) > 0;
+            r.icon = U(name);
             QStringList tags;
             if (gear_.huntEntry(name)) tags << QString::fromUtf8("⚑ ") + tr("on your hunt");
             if (const Gear::Rank rk = gear_.bestRank(name); rk.place == 1)
@@ -213,6 +394,7 @@ std::vector<SearchPage::Section> SearchPage::gather() const {
                 r.title = U(m.mob);
                 r.link = link("mob", U(m.mob));
                 r.score = scoreOf(r.title, q);
+                r.yours = true;
                 r.html = tr("Killed %1 times (%2 by you), last %3 in %4")
                              .arg(m.kills)
                              .arg(m.byYou)
@@ -285,6 +467,7 @@ std::vector<SearchPage::Section> SearchPage::gather() const {
             Result r;
             r.title = U(effect);
             r.link = link("exalt", U(effect));
+            r.icon = U(items.front()->item);
             r.score = scoreOf(r.title, q);
             QStringList names;
             for (const auto* e : items)
@@ -312,6 +495,7 @@ std::vector<SearchPage::Section> SearchPage::gather() const {
             Result r;
             r.title = U(sp.name);
             r.link = wikiLink(U(sp.name));
+            r.icon = "spell:" + U(sp.name);
             r.score = scoreOf(r.title, q);
             QStringList bits;
             if (!sp.classes.empty()) bits << esc(sp.classes);

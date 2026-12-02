@@ -24,7 +24,18 @@ public:
     const QString& query() const { return query_; }
     void focusBox();
 
+    // Type-as-you-go: the best few across every kind for what's typed, for a box's drop-down.
+    struct Hit {
+        QString title, kind, link, icon;
+    };
+    std::vector<Hit> suggest(const QString& text, int n) const;
+    void open(const QString& link);  // a hit picked: where it goes
+    QStringList recent() const;      // searches run lately, newest first
+    // Suggestions under `box` as you type; Enter with none picked runs the full search there.
+    void attach(QLineEdit* box);
+
 signals:
+    void searchRequested(const QString& text);  // a recent search picked from a drop-down
     void openItem(const QString& name);
     void openMob(const QString& mob);                         // the Kills tab
     void showOnMap(const QString& zone, const QString& mob);  // mob empty: the zone
@@ -36,6 +47,8 @@ private:
     struct Result {
         QString title, link, hunt, html;  // html: the lines under the title; hunt: its "+ Hunt" link
         int score = 9;                    // 0 exact, 1 starts with it, 2 a word starts with it, 3 in it
+        bool yours = false;               // in your log: looted, killed
+        QString icon;                     // an item's (or a spell's, "spell:" first) name, for its icon
     };
     struct Section {
         QString key, name;
@@ -45,7 +58,7 @@ private:
     void run();
     void render();
     void clicked(const QUrl& url);
-    std::vector<Section> gather() const;
+    std::vector<Section> gather(const QString& q) const;
 
     Store& db_;
     Gear& gear_;
