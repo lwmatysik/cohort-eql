@@ -111,7 +111,11 @@ QList<Release> newerThan(const QList<Release>& all, const Version& current) {
 }
 
 const Asset* assetFor(const Release& r, const QString& os) {
-    const char* suffix = os == "windows" ? "-windows-x64.zip" : os == "macos" ? "-macos.dmg" : "-x86_64.AppImage";
+    // "deb:debian13": that distribution's package, "Cohort-0.7.0-debian13-amd64.deb".
+    const QString suffix = os.startsWith("deb:")  ? "-" + os.mid(4) + "-amd64.deb"
+                           : os == "windows"      ? "-windows-x64.zip"
+                           : os == "macos"        ? "-macos.dmg"
+                                                  : "-x86_64.AppImage";
     for (const Asset& a : r.assets)
         if (a.name.endsWith(suffix)) return &a;
     return nullptr;

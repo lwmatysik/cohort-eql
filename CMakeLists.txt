@@ -316,3 +316,42 @@ if(EQB_BUILD_TESTS)
     add_test(NAME eqb_wire_tests COMMAND eqb_wire_tests)
   endif()
 endif()
+
+# ---- a Debian/Ubuntu package (cpack), against that distribution's own Qt ----
+# Built per distribution, in its container, by packaging/linux/build-deb.sh: EQB_DEB names it
+# (debian13, ubuntu26.04) - in the package's version and file name, and to the update check, which
+# then points at the same distribution's .deb.
+set(EQB_DEB "" CACHE STRING "Build a .deb for this distribution (debian13, ubuntu26.04); empty for none")
+if(EQB_DEB AND EQB_BUILD_GUI AND UNIX AND NOT APPLE)
+  if(NOT EQB_DEB MATCHES "^[a-z]+[0-9.]+$")
+    message(FATAL_ERROR "EQB_DEB (${EQB_DEB}) should be a distribution and its version, like debian13 or ubuntu26.04")
+  endif()
+  target_compile_definitions(cohort-eql PRIVATE EQB_DEB="${EQB_DEB}")
+  install(FILES LICENSE DESTINATION share/doc/cohort-eql RENAME copyright)  # where Debian looks for it
+  execute_process(COMMAND dpkg --print-architecture OUTPUT_VARIABLE EQB_DEB_ARCH OUTPUT_STRIP_TRAILING_WHITESPACE)
+  set(CPACK_GENERATOR DEB)
+  set(CPACK_PACKAGE_NAME cohort-eql)
+  set(CPACK_PACKAGE_VENDOR "Cohort")
+  set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
+  set(CPACK_STRIP_FILES ON)
+  set(CPACK_DEBIAN_PACKAGE_VERSION ${PROJECT_VERSION})
+  set(CPACK_DEBIAN_PACKAGE_RELEASE "1~${EQB_DEB}")
+  set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE ${EQB_DEB_ARCH})
+  set(CPACK_DEBIAN_FILE_NAME "Cohort-${PROJECT_VERSION}-${EQB_DEB}-${EQB_DEB_ARCH}.deb")
+  set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Lance Matysik <9015082+lwmatysik@users.noreply.github.com>")
+  set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://lwmatysik.github.io/cohort-eql/")
+  set(CPACK_DEBIAN_PACKAGE_SECTION games)
+  set(CPACK_DEBIAN_PACKAGE_PRIORITY optional)
+  set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "companion for EverQuest Legends, read from your log
+ Cohort reads your EverQuest Legends log as you play: a DPS meter, overlays
+ over the game, buff timers, alerts, a leveling tracker, gear kits, maps,
+ loot and treasure hunting, quests and AAs.")
+  # The libraries it links are found by dpkg-shlibdeps; these are the plugins Qt loads by name: the
+  # Wayland platform, layer-shell (the overlays above the game on Wayland) and SVG icons.
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+  set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-wayland, layer-shell-qt, qt6-svg-plugins")
+  # Spoken alerts, and the desktop's own file dialogs and colours.
+  set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-speech-speechd-plugin, speech-dispatcher, qt6-xdgdesktopportal-platformtheme")
+  set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
+  include(CPack)
+endif()

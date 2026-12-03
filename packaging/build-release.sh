@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the release packages for the version in CMakeLists.txt into dist/v<version>/:
 #   Linux  Cohort-<version>-x86_64.AppImage  in a Docker container (packaging/linux)
+#          Cohort-<version>-debian13-amd64.deb, Cohort-<version>-ubuntu26.04-amd64.deb  in each one's container
 #   macOS  Cohort-<version>-macos.dmg        on a Mac over SSH (packaging/macos)
 #   Windows Cohort-<version>-windows-x64.zip on Windows over SSH (packaging/windows)
 # The packages carry data/knowledge.sqlite (build it first with tools/knowledge/build_knowledge.py).
@@ -44,6 +45,18 @@ docker build -q --network=host -t eqb-appimage packaging/linux >/dev/null
 # A low CPU weight: the build yields to whatever else is busy (a game, say), and is no slower when idle.
 docker run --rm --network=host --cpu-shares=256 --user "$(id -u):$(id -g)" -v "$src:/src:ro" -v "$PWD/$out:/out" eqb-appimage \
   bash /src/packaging/linux/build-appimage.sh "$version"
+
+# A .deb for each distribution, built against its own Qt, then installed with apt into a fresh
+# container of it and started, to show it installs and runs.
+for d in "debian:trixie debian13" "ubuntu:26.04 ubuntu26.04"; do
+  read -r base distro <<<"$d"
+  echo "== Linux .deb for $distro (Docker, $base)"
+  docker build -q --network=host --build-arg BASE="$base" -t "eqb-deb-$distro" -f packaging/linux/deb.Dockerfile packaging/linux >/dev/null
+  docker run --rm --network=host --cpu-shares=256 --user "$(id -u):$(id -g)" -v "$src:/src:ro" -v "$PWD/$out:/out" "eqb-deb-$distro" \
+    bash /src/packaging/linux/build-deb.sh "$distro"
+  docker run --rm --network=host -v "$src:/src:ro" -v "$PWD/$out:/out:ro" "$base" \
+    bash /src/packaging/linux/test-deb.sh "Cohort-${version}-${distro}-amd64.deb"
+done
 
 if [ -n "${MAC_HOST:-}" ]; then
   echo "== macOS dmg (on $MAC_HOST)"

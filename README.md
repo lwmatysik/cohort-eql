@@ -14,8 +14,10 @@ automated.
 ## Download
 
 Get the latest release from the project's GitHub **Releases** page (or its site): an AppImage for
-Linux (make it executable and run it), a portable zip for Windows, and a dmg for macOS (not
-notarized yet - right-click the app and choose Open the first time). Then turn on `/log` in game.
+any Linux (make it executable and run it), a .deb for Debian 13 (Trixie) and for Ubuntu 26.04
+(`sudo apt install ./Cohort-<version>-<distro>-amd64.deb`, which brings in Qt from your
+distribution), a portable zip for Windows, and a dmg for macOS (not notarized yet - right-click
+the app and choose Open the first time). Then turn on `/log` in game.
 
 ## Why another one
 
@@ -253,7 +255,10 @@ cmake --build build
 Releases are built locally, by the git hooks, from exactly what's committed:
 
 - **Linux**: an AppImage, built in an Ubuntu 22.04 container (Docker) so it runs on any Linux with
-  glibc 2.35 or newer, not just the machine that built it.
+  glibc 2.35 or newer, not just the machine that built it. And a .deb each for Debian 13 and
+  Ubuntu 26.04, built in that distribution's container against its own Qt and layer-shell-qt
+  (`packaging/linux/deb.Dockerfile`, `cpack`), its tests run there, then installed with apt into a
+  fresh container of it and started (`packaging/linux/test-deb.sh`).
 - **Windows**: a portable zip (unzip and run), built over SSH on a Windows machine or VM with
   MSVC (`WIN_HOST` / `WIN_PORT` in `.eqb-release.env`; one-time setup in
   `packaging/windows/setup.ps1`).

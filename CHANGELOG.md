@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- A .deb for Debian 13 (Trixie) and one for Ubuntu 26.04 LTS, built against each one's own Qt:
+  `sudo apt install ./Cohort-<version>-<distro>-amd64.deb` brings in what it needs, and puts Cohort
+  in your applications menu. Check for Updates then points at the same distribution's next .deb.
+
 ## 0.6.0 - 2026-12-01
 
 - The inventory reminder only asks when a drop beats what you wear in its slot: Cohort already

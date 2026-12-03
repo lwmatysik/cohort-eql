@@ -34,6 +34,8 @@ QString thisOs() {
     return "windows";
 #elif defined(Q_OS_MACOS)
     return "macos";
+#elif defined(EQB_DEB)
+    return QStringLiteral("deb:" EQB_DEB);  // installed from a .deb: the same distribution's next one
 #else
     return "linux";
 #endif
@@ -87,8 +89,13 @@ void showResult(QWidget* parent, const update::Version& current, const QList<upd
         lbl->setWordWrap(true);
         v->addWidget(lbl);
     }
-    auto* note = new QLabel(QObject::tr("Cohort doesn't download or install anything itself. Get the new version from the "
-                                        "release page, check its SHA-256, and replace this one; your data and settings stay."));
+    auto* note = new QLabel(os.startsWith("deb:")
+                                ? QObject::tr("Cohort doesn't download or install anything itself. Get the new .deb from the "
+                                              "release page, check its SHA-256, and install it over this one with\n"
+                                              "  sudo apt install ./%1\nYour data and settings stay.")
+                                      .arg(update::assetFor(latest, os) ? update::assetFor(latest, os)->name : QStringLiteral("Cohort-*.deb"))
+                                : QObject::tr("Cohort doesn't download or install anything itself. Get the new version from the "
+                                              "release page, check its SHA-256, and replace this one; your data and settings stay."));
     note->setWordWrap(true);
     v->addWidget(note);
 

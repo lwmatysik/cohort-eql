@@ -270,7 +270,9 @@ Nothing leaves your computer unless you ask:
   is checked and a bad one stops it), closes the connection, and shows what's changed since your
   version, with your download's SHA-256. Cohort never downloads or installs anything itself:
   **Open the Release Page** takes you there, and you check the file's SHA-256 before running it
-  (`sha256sum` on Linux, `Get-FileHash` on Windows, `shasum -a 256` on macOS).
+  (`sha256sum` on Linux, `Get-FileHash` on Windows, `shasum -a 256` on macOS). Installed from a
+  .deb, it points you at the same distribution's new .deb, to install over this one with
+  `sudo apt install ./<file>`.
 
 One Cohort runs at a time - any version, however it's installed; starting a second says the first
 is already running (two would read your log into the same database twice). On Linux, a new

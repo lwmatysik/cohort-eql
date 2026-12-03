@@ -43,9 +43,9 @@ QList<Release> parseReleases(const QByteArray& json, QString* err);
 // Those newer than `current`, newest first.
 QList<Release> newerThan(const QList<Release>& all, const Version& current);
 
-// The download for this computer among a release's assets: the AppImage, the Windows zip or the
-// macOS dmg. Null if the release has none.
-const Asset* assetFor(const Release& r, const QString& os);  // os: "linux", "windows", "macos"
+// The download for this computer among a release's assets: the AppImage, the Windows zip, the
+// macOS dmg, or a distribution's .deb. Null if the release has none.
+const Asset* assetFor(const Release& r, const QString& os);  // os: "linux", "windows", "macos", "deb:debian13"
 
 // Text from the response made safe to show as plain text: control characters (other than newline
 // and tab) and Unicode direction overrides removed, line endings normalised, at most `max` chars.

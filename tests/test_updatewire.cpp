@@ -48,10 +48,32 @@ TEST(update_releases_parsed_and_checked) {
             CHECK(a->name == "Cohort-0.3.0-x86_64.AppImage");
         }
         CHECK(assetFor(all[0], "windows") == nullptr);
+        CHECK(assetFor(all[0], "deb:debian13") == nullptr);  // only an AppImage in this one
     }
     const auto newer = newerThan(all, {0, 2, 0});
     CHECK_EQ(newer.size(), qsizetype(1));
     CHECK(newerThan(all, {0, 3, 0}).isEmpty());
+}
+
+TEST(update_deb_finds_its_own_distribution) {
+    const char* debs = R"({"name":"Cohort-0.7.0-debian13-amd64.deb","size":1048576,
+        "browser_download_url":"https://github.com/lwmatysik/cohort-eql/releases/download/v0.7.0/Cohort-0.7.0-debian13-amd64.deb",
+        "digest":"sha256:0ea585179ac152a5e541687a1154d3a3a6f1596bb74d3eb197f2530fb590d1c8"},
+        {"name":"Cohort-0.7.0-ubuntu26.04-amd64.deb","size":1048576,
+        "browser_download_url":"https://github.com/lwmatysik/cohort-eql/releases/download/v0.7.0/Cohort-0.7.0-ubuntu26.04-amd64.deb",
+        "digest":"sha256:1ea585179ac152a5e541687a1154d3a3a6f1596bb74d3eb197f2530fb590d1c8"})";
+    QString err;
+    const auto all = parseReleases("[" + release("v0.7.0", "", nullptr, debs) + "]", &err);
+    CHECK(err.isEmpty());
+    CHECK_EQ(all.size(), qsizetype(1));
+    if (all.size() == 1) {
+        const Asset* d = assetFor(all[0], "deb:debian13");
+        const Asset* u = assetFor(all[0], "deb:ubuntu26.04");
+        CHECK(d && d->name == "Cohort-0.7.0-debian13-amd64.deb");
+        CHECK(u && u->name == "Cohort-0.7.0-ubuntu26.04-amd64.deb");
+        CHECK(assetFor(all[0], "deb:debian14") == nullptr);
+        CHECK(assetFor(all[0], "linux") == nullptr);  // an AppImage never picks a .deb
+    }
 }
 
 TEST(update_rejects_what_isnt_ours) {
