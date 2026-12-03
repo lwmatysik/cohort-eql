@@ -6,6 +6,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Bring Cohort up to date no longer asks for `/who` and `/outputfile spellbook` after every level:
+  the log says your level, and spells you scribe now count as you scribe them. It still asks once,
+  and again when your classes may have changed.
 - A .deb for Debian 13 (Trixie) and one for Ubuntu 26.04 LTS, built against each one's own Qt:
   `sudo apt install ./Cohort-<version>-<distro>-amd64.deb` brings in what it needs, and puts Cohort
   in your applications menu. Check for Updates then points at the same distribution's next .deb.

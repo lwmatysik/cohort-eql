@@ -299,6 +299,10 @@ TEST(system_status_and_ability_cooldowns) {
     e = P("Beginning to memorize Vampiric Embrace...");
     CHECK_EQ(e.extra, "memorize");
     CHECK_EQ(e.skill, "Vampiric Embrace");
+    e = P("You have finished scribing Haunting Visage.");  // a new spell in the book: no export needed
+    CHECK(e.kind == Kind::System);
+    CHECK_EQ(e.extra, "scribed");
+    CHECK_EQ(e.skill, "Haunting Visage");
 
     e = P("You are stunned!");
     CHECK(e.kind == Kind::Status);

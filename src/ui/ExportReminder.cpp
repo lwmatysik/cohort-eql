@@ -63,7 +63,6 @@ void ExportReminder::check(const Snapshot& s) {
     if (!logId || s.status.character.empty()) return;
     const QStringList skip = skipped();
     const auto marks = db_.exportMarks(logId);
-    const int level = std::max(marks.level, s.session.level);
     auto add = [&](const QString& id, const QString& command, const QString& why) {
         if (!skip.contains(id)) items_.push_back({id, command, why});
     };
@@ -79,28 +78,25 @@ void ExportReminder::check(const Snapshot& s) {
                 break;
             }
     }
-    // Spellbook: none yet, or you've levelled since (new spells to scribe).
+    // Spellbook: none yet, or your classes may have changed. (Not for a level: the spells you scribe
+    // after one are in the log - "You have finished scribing X.")
     int64_t book = 0;
     for (const auto& [code, t] : gear_.spellbookTimes()) book = std::max(book, t);
     if (!book)
         add("spellbook", "/outputfile spellbook", tr("So Cohort knows the spells you have: your classes, and your timers."));
     else if (gear_.suspectedAt() > book)
         add("spellbook", "/outputfile spellbook", tr("Your classes may have changed since the last one: their spells to count."));
-    else if (marks.levelTs > book)
-        add("spellbook", "/outputfile spellbook", tr("You've reached level %1 since the last one: new spells to count.").arg(level));
     // Achievements: none yet, or you've earned one since.
     const ExportFile ach = findExport(s.status.path, s.status.character, s.status.server, "Achievements");
     if (ach.path.isEmpty())
         add("achievements", "/outputfile achievements", tr("For the Achievements tab: what's done, and how far along the rest are."));
     else if (marks.achievementTs > ach.time)
         add("achievements", "/outputfile achievements", tr("You've earned achievements since the last one (%1).").arg(dateTime(ach.time)));
-    // /who: never seen, or a level behind.
+    // /who: never seen, or your classes may have changed. (Not for a level: the log says that.)
     if (!marks.whoTs)
         add("who", "/who", tr("So Cohort knows your level, classes and race from the game itself."));
     else if (gear_.suspectedAt() > marks.whoTs)  // a new life, or a class swapped: /who says which
         add("who", "/who", tr("Your classes may have changed: %1.").arg(U(gear_.suspectWhy())));
-    else if (level > marks.whoLevel)
-        add("who", "/who", tr("You're level %1 now; the last /who said %2.").arg(level).arg(marks.whoLevel));
 }
 
 void ExportReminder::showForTest(const Snapshot& s) {

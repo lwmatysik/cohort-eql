@@ -192,8 +192,8 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
         case Kind::SpellEmote:  // a spell landing: which (when only one spell says that); `target` says on whom
             f.subject.assign(ev.skill);
             break;
-        case Kind::System:  // an ability's cooldown: which, and how long; a spell memorized: which
-            if (ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "blocked") f.subject.assign(ev.skill);
+        case Kind::System:  // an ability's cooldown: which, and how long; a spell memorized or scribed: which
+            if (ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "scribed" || ev.extra == "blocked") f.subject.assign(ev.skill);
             else f.subject.clear();
             break;
         case Kind::AASpend:  // an AA bought: which (value: its rank now)

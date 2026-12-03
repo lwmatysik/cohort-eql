@@ -31,7 +31,7 @@ bool wanted(const Event& ev) {
         case Kind::Zone:
         case Kind::Login:
         case Kind::Death: return true;
-        case Kind::System: return ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "loading" || ev.extra == "blocked";
+        case Kind::System: return ev.extra == "cooldown" || ev.extra == "memorized" || ev.extra == "scribed" || ev.extra == "loading" || ev.extra == "blocked";
         case Kind::Status: return ev.extra == "awakened";  // a mez broken
         case Kind::Damage: return ev.actor == "You" && ev.dtype != DmgType::Melee;  // your spells and abilities
         case Kind::Chat: return ev.skill == kPetLeaves;  // a pet sent away

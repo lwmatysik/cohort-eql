@@ -343,6 +343,7 @@ bool Parser::system(sv t, Event& ev) const {
     static constexpr Pre kShaped[] = {
         {"Beginning to memorize ", "...", "memorize"},
         {"You have finished memorizing ", ".", "memorized"},
+        {"You have finished scribing ", ".", "scribed"},
         {"You forget ", ".", "forget"},
         {"You activate ", ".", "activate"},
         {"Stand close to and right click on the NPC to attack ", ".", "no-target"},

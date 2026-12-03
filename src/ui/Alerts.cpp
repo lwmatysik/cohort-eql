@@ -534,7 +534,7 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
                                    recentCasts_.end());
                 break;
             }
-            if (f.value == 0) {  // "You have finished memorizing X."
+            if (f.value == 0) {  // "You have finished memorizing X." / "...scribing X.": in your book
                 know(f.subject);
                 checkClassSpell(U(f.subject), true, line);
             }
