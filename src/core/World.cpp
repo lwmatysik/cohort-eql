@@ -1,6 +1,7 @@
 #include "core/World.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <queue>
 #include <set>
@@ -181,6 +182,16 @@ void World::build(const Knowledge& k, const GameData* game,
                   if (slash == std::string::npos) break;
                   start = slash + 1;
               }
+              // A dock that names an ocean among them ("Butcherblock/Ocean of Tears/Qeynos", East
+              // Freeport's) sails into that ocean; the rest are across it - its translocators in
+              // Legends - not a zone line from here.
+              const auto ocean = [](const GameData::Exit& e) {
+                  std::string l = e.target;
+                  for (char& c : l) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                  return l.find("ocean") != std::string::npos;
+              };
+              if (parts.size() > 1 && std::any_of(parts.begin(), parts.end(), ocean))
+                  parts.erase(std::remove_if(parts.begin(), parts.end(), [&](const GameData::Exit& e) { return !ocean(e); }), parts.end());
           }
           for (const auto& ex : parts) {
             int to = find(ex.target);

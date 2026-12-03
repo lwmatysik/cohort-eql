@@ -6,6 +6,12 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Maps: a zone you picked becomes your journey as soon as you zone along the way there - the route
+  no longer vanishes at the first zone line unless you'd pressed Go there.
+- Maps: routes through a dock that names an ocean ("Butcherblock/Ocean of Tears/Qeynos" in East
+  Freeport) go into the ocean and on by its translocators, instead of straight to Butcherblock or
+  Qeynos - East Freeport to Butcherblock is now via Ocean of Tears, as in game.
+
 ## 0.7.0 - 2026-12-02
 
 - **Search everything** (Ctrl+Shift+F, at the end of the tab row): items, mobs, zones, quests,

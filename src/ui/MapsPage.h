@@ -131,7 +131,8 @@ private:
     // Where you're headed: the zone you picked last (not the one you're in). The route runs from
     // wherever you are to it, whatever's shown, until you get there - zoning along the way keeps it.
     int dest_ = -1;
-    int preview_ = -1;  // a zone you picked to look at: its way there drawn, until you zone
+    int preview_ = -1;  // a zone you picked to look at: its way there drawn
+    std::vector<int> previewRoute_;  // ...that way, zone by zone: zone along it and it's your journey
     void setDestination(int zone);  // -1: none
     void viewZone(int zone);        // show a zone's map, the destination kept
     std::string currentName_;

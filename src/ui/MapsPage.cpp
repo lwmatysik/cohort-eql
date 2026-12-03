@@ -1185,6 +1185,7 @@ void MapsPage::fillRoute() {
     std::vector<AtlasView::JourneyRow> rows;  // the route spelled out on the world map
     QString rowsTitle, rowsFoot;
     auto tellAtlas = qScopeGuard([&] {
+        if (!journey && drawn) previewRoute_ = routeZones;
         atlas_->setState(current_, target, drawn ? routeZones : std::vector<int>{});
         atlas_->setJourney(rowsTitle, drawn ? rows : std::vector<AtlasView::JourneyRow>{}, rowsFoot);
     });
@@ -1303,7 +1304,14 @@ void MapsPage::updatePage(const Snapshot& s, bool dbChanged) {
         current_ = world_.find(currentName_);
         if (current_ != was) {
             fillList();
-            preview_ = -1;  // you've moved: the way to what you'd looked at is from somewhere else now
+            // Zoned along the way to a zone you'd picked: you're going there - your journey now,
+            // kept until you arrive. Zoned anywhere else: the way you'd looked at is from
+            // somewhere else now, and goes.
+            if (preview_ >= 0 && dest_ < 0 && current_ >= 0 &&
+                std::find(previewRoute_.begin() + (previewRoute_.empty() ? 0 : 1), previewRoute_.end(), current_) != previewRoute_.end())
+                setDestination(preview_);
+            preview_ = -1;
+            previewRoute_.clear();
         }
         if (follow_->isChecked() && current_ >= 0) {
             loadZone(current_, true);

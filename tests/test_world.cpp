@@ -71,7 +71,9 @@ struct Fixture {
         fs::remove_all(root);
         fs::create_directories(root / "maps");
         std::ofstream(root / "maps" / "alpha.txt") << "L 0, 0, 0, 100, 0, 0, 0, 0, 0\nP 90, 0, 0, 150, 0, 200, 3, to_Beta_Woods\n";
-        std::ofstream(root / "maps" / "beta.txt") << "L 0, 0, 0, 0, 100, 0, 0, 0, 0\nP 0, 5, 0, 150, 0, 200, 3, to_Alpha_Plains\n";
+        std::ofstream(root / "maps" / "beta.txt") << "L 0, 0, 0, 0, 100, 0, 0, 0, 0\nP 0, 5, 0, 150, 0, 200, 3, to_Alpha_Plains\n"
+                                                     // a dock: into the ocean, not straight to Alpha
+                                                     << "P 50, 50, 0, 150, 0, 200, 3, to_Alpha_Plains/Ocean_of_Glass\n";
         install = root.string();
         knowledge = (root / "k.sqlite").string();
         sqlite3* db = nullptr;
@@ -84,8 +86,9 @@ CREATE TABLE zones(id INTEGER PRIMARY KEY, name TEXT NOT NULL, page TEXT, short_
 CREATE TABLE zone_aliases(key TEXT NOT NULL, zone_id INTEGER NOT NULL, PRIMARY KEY(key, zone_id)) WITHOUT ROWID;
 CREATE TABLE zone_links(from_key TEXT NOT NULL, to_key TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, note TEXT);
 CREATE TABLE zone_notes(zone_key TEXT NOT NULL, source TEXT NOT NULL, levels TEXT, zem TEXT, url TEXT);
-INSERT INTO zones(id, name, short_name) VALUES(1, 'Alpha Plains', 'alpha'), (2, 'Beta Woods', 'beta'), (3, 'Gamma Keep', 'gamma');
-INSERT INTO zone_aliases VALUES('alpha plains', 1), ('alpha', 1), ('beta woods', 2), ('beta', 2), ('gamma keep', 3);
+INSERT INTO zones(id, name, short_name) VALUES(1, 'Alpha Plains', 'alpha'), (2, 'Beta Woods', 'beta'), (3, 'Gamma Keep', 'gamma'),
+  (4, 'Ocean of Glass', 'glass');
+INSERT INTO zone_aliases VALUES('alpha plains', 1), ('alpha', 1), ('beta woods', 2), ('beta', 2), ('gamma keep', 3), ('ocean of glass', 4);
 INSERT INTO zone_links VALUES('alpha plains', 'beta woods', 'walk', 'eqlwiki', NULL), ('beta woods', 'gamma keep', 'walk', 'eqlwiki', NULL),
   ('gamma keep', 'alpha plains', 'translocator', 'eqlwiki', 'Translocator Bob');
 )SQL",
@@ -119,6 +122,16 @@ TEST(world_merges_game_exits_with_wiki_links) {
         }
     CHECK(found);
     CHECK_EQ(w.stats().walkWikiOnly, 1);  // B -> C
+    // B's dock names Alpha and an ocean: it sails into the ocean, and its Alpha part adds nothing.
+    const int o = w.find("Ocean of Glass");
+    bool toOcean = false;
+    size_t alphaSpots = 0;
+    for (const auto& e : w.edges(b)) {
+        if (e.to == o && e.kind == World::Kind::Walk) toOcean = true;
+        if (e.to == a && e.kind == World::Kind::Walk) alphaSpots = e.exits.size();
+    }
+    CHECK(toOcean);
+    CHECK_EQ(alphaSpots, size_t(1));  // only its own zone line, not the dock
     // Walking A -> C goes through B; the translocator only runs C -> A.
     auto r = w.route(a, c, {});
     CHECK_EQ(r.size(), size_t(3));

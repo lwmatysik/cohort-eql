@@ -82,10 +82,10 @@ empty box for the searches you ran lately.
   makes them ("never in 14 kills: under 16%"). Double-click an item for its page.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
-  Pick a zone to look at it: the way there from where you are is listed and drawn on the world map,
-  until you next zone. **Go there** makes it your journey: the route stays locked on it as you zone
-  through the ones between ("To Plane of Hate · clear"), and clears itself when you arrive. Just
-  looking at a zone never starts one. The world map's corner spells the route out - **Your journey
+  Pick a zone to look at it: the way there from where you are is listed and drawn on the world map.
+  Zone along that way and it becomes your journey (or make it one at once with **Go there**): the
+  route stays locked on it as you zone through the ones between ("To Plane of Hate · clear"), and
+  clears itself when you arrive. Zone anywhere else and the way you'd only looked at goes. The world map's corner spells the route out - **Your journey
   to ...** - a line per zone with how far across it to the next zone line, and the total on foot:
   straight lines between zone lines on the game's own maps, in game units, from your last `/loc`
   in the zone you're in. A **?** is a stretch the maps can't tell: a zone line they don't mark, or
