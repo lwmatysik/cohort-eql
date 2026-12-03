@@ -314,7 +314,7 @@ void MainWindow::buildMenus() {
             searchBox_->selectAll();
             return;
         }
-        // Hidden (the window too narrow for it): the Search page's own box.
+        // Hidden (on the Search tab, or the window too narrow for it): the Search page's own box.
         tabs_->setTabVisible(tabs_->indexOf(searchPage_), true);
         tabs_->setCurrentWidget(searchPage_);
         searchPage_->focusBox();
@@ -333,6 +333,8 @@ void MainWindow::buildMenus() {
     searchBox_->addAction(QIcon::fromTheme("edit-find", style()->standardIcon(QStyle::SP_FileDialogContentsView)), QLineEdit::LeadingPosition);
     cl->addWidget(searchBox_);
     tabs_->setCornerWidget(corner, Qt::TopRightCorner);
+    // Not on the Search tab, which has a box of its own (Ctrl+Shift+F goes to that one there).
+    connect(tabs_, &QTabWidget::currentChanged, corner, [this, corner](int i) { corner->setVisible(tabs_->widget(i) != searchPage_); });
     searchPage_->attach(searchBox_);  // suggestions as you type; Enter: the results page
     connect(searchPage_, &SearchPage::searchRequested, this, &MainWindow::runSearch);
 
@@ -920,6 +922,8 @@ void MainWindow::screenshotTour(const QString& prefix) {
                         runSearch(QString::fromLatin1(q));
                         grab().save(prefix + "-search-" + q + ".png");
                     }
+                    std::fprintf(stderr, "tour: corner search box on the Search tab: %s\n",
+                                 tabs_->cornerWidget(Qt::TopRightCorner)->isVisible() ? "SHOWN (should be hidden)" : "hidden");
                     tabs_->setCurrentIndex(was);
                     // ...and its suggestions as you type
                     for (const char* q : {"handm", "lich"}) {
