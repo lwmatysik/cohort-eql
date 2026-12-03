@@ -3,15 +3,21 @@
 Cohort, a companion for EverQuest Legends (called EQ Legends Buddy up to 0.1.1), reads the log
 file the game writes and turns it into meters, checklists, alerts and answers. It never touches the game itself: nothing is injected, nothing is automated.
 
+Search this help with the box at the top (**Ctrl+F**; Enter and Shift+Enter step through the
+matches), or jump to a section from the list beside it.
+
 ## Getting started
 
-1. **Turn logging on in game**: type `/log on` (it stays on between sessions).
-2. **Start the app.** It finds your logs by itself - a Windows install, or Wine, Lutris, Steam
+1. **Install it.** From the Releases page (or the website): the AppImage runs on any Linux, the
+   .deb installs on Debian 13 or Ubuntu 26.04 (`sudo apt install ./Cohort-<version>-<distro>-amd64.deb`
+   brings in what it needs), the zip runs on Windows as it is, and the dmg is for macOS.
+2. **Turn logging on in game**: type `/log on` (it stays on between sessions).
+3. **Start the app.** It finds your logs by itself - a Windows install, or Wine, Lutris, Steam
    Proton and Bottles prefixes on Linux, CrossOver on macOS - and follows whichever character
    you're playing. If it can't find yours, use **File > Open Log File**.
-3. The first time it reads a log it imports the whole history (a large log takes a few seconds).
+4. The first time it reads a log it imports the whole history (a large log takes a few seconds).
    After that it only reads what's new.
-4. Optional but worth it: type `/outputfile inventory` in game now and then. The app picks the
+5. Optional but worth it: type `/outputfile inventory` in game now and then. The app picks the
    file up by itself and the **Kits** tab then knows what you're wearing and what you own.
    `/outputfile spellbook` tells it which spells you have, so the buffs overlay can name the buffs
    Quick Buff casts (it reads every class's you've exported). `/outputfile achievements` fills the
@@ -23,10 +29,19 @@ file the game writes and turns it into meters, checklists, alerts and answers. I
    spellbook and `/who` once each, then only when your classes may have changed (a reincarnation,
    or spells of a class not in your trio). Levelling up doesn't need either: the log says your new
    level, and every spell you scribe ("You have finished scribing...") counts as soon as you do.
-   Click a command to copy it, then paste it into the game's chat. Each line goes when Cohort
-   sees it done, and the list when it's empty. Right-click > Hide
+   Click a command to copy it, then paste it into the game's chat. Each line goes as soon as the
+   game says the file's written (or the `/who` comes back), and the list when it's empty. Right-click > Hide
    puts it away until your next login, the × on a line skips that one for good, and Never Show
    This turns it off (**Settings > Export Reminders** brings it back, every line with it).
+
+The window's title says who's playing: **Cohort - Brannock 50 [SHD/SHM/NEC]** - your level from
+the log, your classes from your last `/who` (one, two or three) or the trio you picked on the Kits
+tab. A **?** after them means they're guessed, or may have changed since: type `/who`.
+
+**Your classes changing** - a reincarnation, or swapping a class without one - is noticed from the
+log: the game's "Class Reincarnation" lines, or spells of a class that isn't in your trio. The
+alerts overlay then asks you to type `/who`, and the reminder list asks for a new
+`/outputfile spellbook`; the `/who` sets your trio.
 
 The status bar shows the log being read, how many lines a minute are arriving, how long since the
 last one (it keeps climbing if `/log` is off), how much of the log the app understood, and the
@@ -35,6 +50,15 @@ app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
 Cohort follows your system's light or dark theme. **Settings > Appearance** picks light or dark
 for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a
 dark look of Cohort's own.
+
+## Searching everything
+
+The box at the top right of the window (**Ctrl+Shift+F**, or **View > Search Everything**) searches
+the whole app at once: items (yours and the wiki's), mobs, zones, quests, exaltations, spells and
+AAs. Suggestions drop down as you type - pick one to go straight to it, or press Enter for the
+**Search** page, laid out like a web search, with a line or two about each result and links to
+where it lives: an item's page, a mob's kills, a zone on the map, a quest, an AA. Click into the
+empty box for the searches you ran lately.
 
 ## The tabs
 
@@ -47,7 +71,9 @@ dark look of Cohort's own.
   as your pet.
 - **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest
-  for you, and what it's for.
+  for you, and what it's for. The **Exaltation** column (and the item's page and card) shows the
+  effect the item can give up as an exaltation - its focus, click, worn effect or proc - green
+  when it's new to you or better than yours.
 - **Kills** - kills per mob, and **Your deaths**: each one with who and what hit you in the last
   15 seconds. Pick a mob for **what it drops for you, and how often**: each item with the kills it
   dropped in ("8 of 175"), the rate (5%), and the range the real rate most likely lies in (3% - 8%,
@@ -56,6 +82,8 @@ dark look of Cohort's own.
   makes them ("never in 14 kills: under 16%"). Double-click an item for its page.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
+  Pick a zone to see the way there; the route stays locked on it as you zone through the ones
+  between ("To Plane of Hate · clear"), and clears itself when you arrive.
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
   trusts the places you stood; bind /loc to a key you press often for a good trail.
   - **Spawn points** (Display > Spawn points): a kill right after one of your /locs happened about
@@ -74,7 +102,8 @@ dark look of Cohort's own.
     Your hunt (⚑) and your kit come first. Hover an item for its card at its tier and your history
     with it; right-click to **add it to your treasure hunt** (or take it off), open its **item
     page**, **show its mob on the map**, copy its name or open its wiki page. Filter by name or mob,
-    or show only your kit, your hunt, what you've never looted, or what you've looted here.
+    or show only your kit, your hunt, what you've never looted, what you've looted here, or the
+    exaltations new to you.
 - **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
   they die. Correct the list yourself (right-click) and the app remembers.
 - **Leveling** - how you level, from your log. The top line compares this run with an earlier one
@@ -107,6 +136,12 @@ dark look of Cohort's own.
   quests, crafting), how often you've killed what drops it and when that's back up, and for quest
   rewards the parts you hand in (ticked have/need) with **Hunt the parts**. **Where to go** ranks
   zones by how many of your items drop there. Looting a hunted item plays a fanfare.
+  - **Exaltations**: an item's focus, click, worn effect or proc can be taken out and set into
+    another item (one at +1 takes a focus, +2 a click, +3 a worn effect, +4 a proc; the effect
+    keeps its item's classes). **Find Exaltations...** searches every one the wiki knows, by effect
+    or item, narrowed to what your trio can use and what's new to you or better than yours
+    (from `/outputfile inventory`, exaltation storage included). **Hunt it** puts its item on your
+    hunt, for that exaltation; the **Exaltation** column shows it.
 - **Quests** - every quest on the wiki. Search names, items (ones you need or want), quest givers
   and zones; show only your classes' (from your trio) or any class's; sorted by how many zones away
   each starts, with the way there by the wiki's zone connections (walking and translocators).
@@ -143,8 +178,11 @@ dark look of Cohort's own.
 ## Overlays
 
 Small always-on-top panels to park over the game. Drag to move, drag the corner to resize,
-right-click for opacity, lock (click-through) and their own options. On Wayland desktops with
+right-click for opacity, lock and their own options. On Wayland desktops with
 layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
+
+**View > Overlays Click Through to the Game** lets the mouse pass through every overlay to the game
+beneath - turn it off again to move one or use its menu.
 
 | Overlay | Opens with | Shows |
 |---|---|---|
@@ -156,7 +194,8 @@ layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
 | Your own | View > Custom Overlays | the widgets you pick, stacked |
 
 **Custom overlays** are yours to put together. **View > Custom Overlays > New Overlay** starts from
-a ready-made one - *Grinding*, *Group fight*, *Camping a named*, *Caster*, *Currency*, *Session* - or an empty
+a ready-made one - *Grinding*, *Group fight*, *Camping a named*, *Caster*, *Currency*, *Session*,
+*Loot hunting* - or an empty
 one, and **Edit Overlays** (or right-click an overlay > **Edit This Overlay**) adds, orders and sets
 up its widgets. Changes show on the overlay as you make them. The widgets:
 
@@ -173,6 +212,7 @@ up its widgets. Changes show on the overlay as you make them. The widgets:
 | Location | the zone and your last `/loc` |
 | Line counter | how often a line containing your text has shown up since you started counting ("You have been slain", a named's emote) |
 | Recent loot | what you looted last |
+| Target's drops | what the mob you're fighting (or last `/con`sidered) drops: how often it has for you, and what the wiki lists - your hunt items marked ⚑, upgrades ▲ |
 | Plat and motes | the platinum you've made this session or today - looted, sold on the spot, from items - with plat an hour, and the Motes of Potential (and fragments) you've looted, by tier |
 | Note | your own text: a reminder, a list, a camp's rotation |
 
@@ -191,6 +231,19 @@ Buff casts without a word - the tile shows the likeliest: one your classes cast 
 memorized or in your spellbook (`/outputfile spellbook`). Starting the app brings back what's on
 you from the log; time logged out or zoning doesn't count, as in game.
 
+- **The tiles**: a shade draws down over each icon as its time runs out, and the time turns amber
+  then red over its last minute. One that just ended lingers greyed for a moment. A **?** means
+  one of yours has run longer than Cohort expected - it keeps it until the fade message, and
+  learns the longer time.
+- **Which spell is this?** - right-click a tile Cohort had to guess and say which it was; it
+  remembers for that character, so the same landing message is that spell from then on.
+- **Keep it up** - right-click a buff > **Keep ... up**. While it's off you, it waits greyed on the
+  overlay; with **Warn before a kept buff ends** (and the built-in alert on) you hear about it
+  before it ends and when it drops.
+- **Show your buffs on others** - your buffs on your group and pets, a small row per person.
+- A new rank of a buff replaces the old rank's tile.
+- A buff that **didn't take hold** ("Blocked by ...") never shows, and the built-in alert says so.
+
 ## Triggers and alerts
 
 A trigger watches for a line - text it contains, or a regular expression - and can show text on
@@ -205,7 +258,9 @@ someone else's with **Paste share code** or **Import**.
 
 Built-in alerts, each with its own switch: kit upgrades looted, treasure hunt items looted, hunt
 items that drop in the zone you just entered, named mobs going down (with when they're back),
-spell & ability timers, and mez timers.
+spell & ability timers, mez timers, buffs that were blocked, and the buffs you keep up (before they
+end, and when they drop). Your classes changing - or a `/who` that changes your trio - is always
+said on the alerts overlay.
 
 **Mez timers** count down every mez on a mob until it wakes - yours, and the ones you see your group
 cast ("Mez: Dazzle (Gameogre)") - numbering mobs of the same name, "a gnoll (2)". Yours ding a tick
@@ -250,7 +305,8 @@ the old one. Or choose **Save a merged copy** to leave your log alone.
 | Ctrl+K | choose character |
 | Ctrl+O | open a log file |
 | Ctrl+M / Ctrl+L / Ctrl+J / Ctrl+B / Ctrl+E | floating meter / crawl checklist / alerts / buffs / leveling overlay |
-| Ctrl+F | search the live feed (on that tab) |
+| Ctrl+Shift+F | search everything |
+| Ctrl+F | search the live feed (on that tab), or this help (in it) |
 | Enter / Shift+Enter | send / new line, in the assistant |
 | Ctrl+Q | quit |
 
@@ -308,8 +364,13 @@ settings aren't in the AppImage, so they carry over.
 - **No sounds** - check the volume on the Triggers tab and that the trigger has a sound. Builds
   without Qt Multimedia can only beep.
 - **"Say" is greyed out** - no text-to-speech voice is installed (on Linux: speech-dispatcher).
-- **The Kits tab doesn't know what you wear** - type `/outputfile inventory` in game; the file
-  appears in the game folder and the app reads it within a few seconds.
+- **The Kits tab doesn't know what you wear** - type `/outputfile inventory` in game; Cohort reads
+  the file as soon as the game says it's written.
+- **The overlays won't move, or their menus don't open** - **View > Overlays Click Through to the
+  Game** is on: turn it off.
+- **Cohort feels slow** - start it with `EQB_PROFILE=1` (from a terminal) and it prints, every 30
+  seconds, what each part of its work costs, and once, how long each tab takes to refresh. Those
+  lines are what to send with a bug report.
 
 ## About the data
 

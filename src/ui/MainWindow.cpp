@@ -984,6 +984,12 @@ void MainWindow::screenshotTour(const QString& prefix) {
                     dlg->show();
                     QApplication::processEvents();
                     dlg->grab().save(QString("%1-doc%2.png").arg(prefix).arg(docNo++));
+                    if (title == "Help")  // searched: the matches marked, the sections narrowed to theirs
+                        if (auto* box = dlg->findChild<QLineEdit*>()) {
+                            box->setText("exaltation");
+                            QApplication::processEvents();
+                            dlg->grab().save(prefix + "-doc-search.png");
+                        }
                     dlg->close();
                 }
             }

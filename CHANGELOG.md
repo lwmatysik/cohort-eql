@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Help has a search (Ctrl+F: every match marked, Enter / Shift+Enter to step through) and a list
+  of its sections to jump to, narrowed while you search to the ones that match - the changelog and
+  licence windows too. The help itself covers everything new: searching everything, exaltations,
+  the buffs overlay's new tiles and menus, the Target's drops widget, click-through overlays, the
+  locked map route, the title bar, class changes and installing the .deb.
 - An `/outputfile` shows up in Cohort at once (the game says when it's written), not up to 10
   seconds later.
 - Lighter and smoother: the first alert sound no longer loads hardware video decoding (~60 MB of
