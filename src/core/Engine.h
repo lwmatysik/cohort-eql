@@ -59,6 +59,7 @@ struct EngineStatus {
     bool missing = false;        // log file not found
     double importMBps = 0;
     uint64_t commits = 0;        // bumps whenever new rows hit the database
+    uint64_t exports = 0;        // bumps when the game says an /outputfile is written ("Outputfile Complete")
     std::string error;
 };
 

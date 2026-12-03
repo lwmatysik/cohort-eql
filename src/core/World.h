@@ -1,6 +1,9 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -57,7 +60,7 @@ public:
     const std::vector<Edge>& edges(int zone) const;
     const std::vector<PortTo>& portsTo(int zone) const;
     // A zone by any name the log or a map label uses. -1 if unknown.
-    int find(std::string_view name) const;
+    int find(std::string_view name) const;  // (remembered: the same name, the same answer, until the next build)
     int findByMap(std::string_view mapName) const;
     const Stats& stats() const { return stats_; }
 
@@ -76,8 +79,16 @@ private:
     std::vector<Zone> zones_;
     std::vector<std::vector<Edge>> edges_;
     std::vector<std::vector<PortTo>> portsTo_;
+    int findUncached(std::string_view name) const;
     std::map<int64_t, int> byKnowledge_;
     std::map<std::string, int> byMap_;
+    // find()'s answers, by the name asked: each a knowledge query or two, and the Maps tab asks for
+    // every kill in your history. A new one for each build (the zones it points at change).
+    struct FindCache {
+        std::mutex m;
+        std::unordered_map<std::string, int> found;
+    };
+    std::shared_ptr<FindCache> findCache_ = std::make_shared<FindCache>();
     Stats stats_;
 };
 

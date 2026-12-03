@@ -43,8 +43,10 @@ void ExportReminder::update(const Snapshot& s, bool dbChanged) {
         dismissed_ = false;
     }
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
-    if (!dbChanged && now - checked_ < 5 && !isVisible()) return;
-    if (!dbChanged && now - checked_ < 2) return;
+    const bool exported = s.status.exports != exports_;  // the game just wrote one: its line goes now
+    exports_ = s.status.exports;
+    if (!dbChanged && !exported && now - checked_ < 5 && !isVisible()) return;
+    if (!dbChanged && !exported && now - checked_ < 2) return;
     checked_ = now;
     check(s);
     const bool want = enabled() && !dismissed_ && !items_.empty() && !s.status.catchingUp && !std::getenv("EQB_SCREENSHOT");

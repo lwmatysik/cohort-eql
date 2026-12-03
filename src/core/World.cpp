@@ -83,6 +83,18 @@ int World::findByMap(std::string_view mapName) const {
 
 int World::find(std::string_view name) const {
     if (!k_ || name.empty()) return -1;
+    const std::shared_ptr<FindCache> cache = findCache_;
+    {
+        std::lock_guard lk(cache->m);
+        if (auto it = cache->found.find(std::string(name)); it != cache->found.end()) return it->second;
+    }
+    const int z = findUncached(name);
+    std::lock_guard lk(cache->m);
+    cache->found.emplace(std::string(name), z);
+    return z;
+}
+
+int World::findUncached(std::string_view name) const {
     for (const std::string& n : {std::string(name), compassForm(std::string(name))}) {
         for (int64_t id : k_->zonesFor(n)) {
             auto it = byKnowledge_.find(id);
@@ -103,6 +115,7 @@ void World::build(const Knowledge& k, const GameData* game,
     portsTo_.clear();
     byKnowledge_.clear();
     byMap_.clear();
+    findCache_ = std::make_shared<FindCache>();
     stats_ = {};
 
     // 1. Zones the wiki knows, each tied to its map file when the install has one.

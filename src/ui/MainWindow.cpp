@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 
 #include <cstdio>
+#include <map>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -17,6 +18,7 @@
 #include <QLabel>
 #include <QTimer>
 #include <QAbstractItemView>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFocusEvent>
 #include <QCompleter>
@@ -652,7 +654,69 @@ void MainWindow::updateTitle() {
     if (windowTitle() != t) setWindowTitle(t);
 }
 
+namespace {
+// EQB_PROFILE=1: what each part of the UI's tick costs, printed every 30 s (mean and worst), and
+// once, every tab's full refresh. For finding what makes the app heavy; off, it costs nothing.
+struct TickProfile {
+    struct Stat { double total = 0, worst = 0; int n = 0; };
+    std::map<QString, Stat> stats;
+    QElapsedTimer since;
+    bool on = std::getenv("EQB_PROFILE") != nullptr;
+    template <class F> void time(const QString& what, F&& f) {
+        if (!on) return f();
+        QElapsedTimer t;
+        t.start();
+        f();
+        Stat& s = stats[what];
+        const double ms = static_cast<double>(t.nsecsElapsed()) / 1e6;
+        s.total += ms, s.worst = std::max(s.worst, ms), ++s.n;
+    }
+    void report() {
+        if (!on) return;
+        if (!since.isValid()) since.start();
+        if (since.elapsed() < 30000) return;
+        since.restart();
+        std::fprintf(stderr, "profile: the last 30 s of ticks (ms: mean / worst / count)\n");
+        for (const auto& [what, s] : stats)
+            std::fprintf(stderr, "  %-28s %7.2f %8.2f %5d\n", qPrintable(what), s.total / s.n, s.worst, s.n);
+        stats.clear();
+    }
+};
+TickProfile& tickProfile() {
+    static TickProfile p;
+    return p;
+}
+}  // namespace
+
+void MainWindow::profileTabs() {
+    const Snapshot s = engine_.snapshot();
+    const int was = tabs_->currentIndex();
+    std::fprintf(stderr, "profile: each tab's full refresh (ms: first / again)\n");
+    for (int i = 0; i < tabs_->count() && i < static_cast<int>(pages_.size()); ++i) {
+        Page* p = pages_[static_cast<size_t>(i)];
+        if (!p) continue;
+        tabs_->setCurrentIndex(i);
+        double ms[2];
+        for (double& m : ms) {
+            QElapsedTimer t;
+            t.start();
+            p->updatePage(s, true);
+            QApplication::processEvents();  // (its layout and paint too)
+            m = static_cast<double>(t.nsecsElapsed()) / 1e6;
+        }
+        std::fprintf(stderr, "  %-22s %8.1f %8.1f\n", qPrintable(tabs_->tabText(i).remove('&')), ms[0], ms[1]);
+    }
+    tabs_->setCurrentIndex(was);
+}
+
 void MainWindow::onTimer() {
+    auto& prof = tickProfile();
+    prof.report();
+    if (prof.on && !profiledTabs_ && profileClock_.isValid() && profileClock_.elapsed() > 15000) {
+        profiledTabs_ = true;
+        profileTabs();
+    }
+    if (prof.on && !profileClock_.isValid()) profileClock_.start();
     const uint64_t v = engine_.version();
     const int tab = tabs_->currentIndex();
     if (v == lastVersion_ && tab == lastTab_) return;
@@ -660,7 +724,8 @@ void MainWindow::onTimer() {
     const bool tabChanged = tab != lastTab_;
     lastTab_ = tab;
 
-    const Snapshot s = engine_.snapshot();
+    Snapshot s;
+    prof.time("snapshot", [&] { s = engine_.snapshot(); });
     const bool dbChanged = s.status.commits != lastCommits_ || s.status.logId != lastLogId_;
     lastCommits_ = s.status.commits;
     lastLogId_ = s.status.logId;
@@ -677,8 +742,8 @@ void MainWindow::onTimer() {
     statusChar_->setText(st.character.empty() ? QString() : U(st.character) + " @ " + U(st.server));
     statusZone_->setText(U(s.session.zone));
 
-    crawl_->update(s, dbChanged);  // the crawl overlay follows along whichever tab is up
-    gear_->update(s, dbChanged);
+    prof.time("crawl overlay", [&] { crawl_->update(s, dbChanged); });  // it follows along whichever tab is up
+    prof.time(dbChanged ? "gear (db changed)" : "gear", [&] { gear_->update(s, dbChanged); });
     if (dbChanged || U(st.character) != titleChar_ || s.session.level != titleSessionLevel_) {
         titleChar_ = U(st.character);
         titleSessionLevel_ = s.session.level;
@@ -688,24 +753,28 @@ void MainWindow::onTimer() {
         if (s.session.level && m.levelTs >= m.whoTs) titleLevel_ = s.session.level;  // (live, before it's saved)
         updateTitle();
     }
-    alerts_->poll(s);
+    prof.time("alerts", [&] { alerts_->poll(s); });
 
     // Only the visible tab does work - and none while the window's minimized (the overlays over the
     // game carry on; restoring it brings the tab up to date). The feed also keeps up while hidden,
     // or its ring would lap it.
     Page* visible = (tab >= 0 && tab < static_cast<int>(pages_.size())) ? pages_[static_cast<size_t>(tab)] : nullptr;
     if (isMinimized()) staleWhileMinimized_ = true;
-    else if (visible) visible->updatePage(s, dbChanged || tabChanged || std::exchange(staleWhileMinimized_, false));
-    else if (tabs_->currentWidget() == meter_) meter_->updateFrom(s);
-    for (Page* p : pages_)
-        if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
-    if (levelingOverlay_->isVisible()) levelingOverlay_->updateFrom(s, dbChanged);
-    customs_->update(s, dbChanged);
-    exportReminder_->update(s, dbChanged);
-    if (overlay_->isVisible()) {
+    else if (visible) {
+        const bool full = dbChanged || tabChanged || std::exchange(staleWhileMinimized_, false);
+        prof.time("tab " + tabs_->tabText(tab).remove('&') + (full ? " (full)" : ""), [&] { visible->updatePage(s, full); });
+    } else if (tabs_->currentWidget() == meter_) prof.time("tab meter", [&] { meter_->updateFrom(s); });
+    prof.time("feed pages", [&] {
+        for (Page* p : pages_)
+            if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
+    });
+    if (levelingOverlay_->isVisible()) prof.time("leveling overlay", [&] { levelingOverlay_->updateFrom(s, dbChanged); });
+    prof.time("custom overlays", [&] { customs_->update(s, dbChanged); });
+    prof.time("export reminder", [&] { exportReminder_->update(s, dbChanged); });
+    if (overlay_->isVisible()) prof.time("meter overlay", [&] {
         overlay_->setMergePets(meter_->mergePets());
         overlay_->updateFrom(s);
-    }
+    });
 }
 
 void MainWindow::changeEvent(QEvent* e) {

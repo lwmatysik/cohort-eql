@@ -191,6 +191,7 @@ private:
     std::set<std::string> spellbook_;
     std::map<std::string, std::pair<std::string, int64_t>> books_;  // class code -> spellbook file, its time
     int64_t invTime_ = 0, invChecked_ = 0;
+    uint64_t exports_ = 0;  // EngineStatus::exports when last looked
     std::vector<Store::HuntRow> hunt_;
     std::vector<std::string> exaltStore_;  // Inventory > Storage > Exaltation
     mutable bool effectsStale_ = true;
@@ -203,6 +204,14 @@ private:
     mutable std::map<std::pair<std::string, std::string>, LearnedRespawn> learned_;
     mutable bool learnedStale_ = true;
     void relearn() const;
+    // What relearn() has read so far, so the next one reads only what's new (and works out again
+    // only the mobs with new kills): every kill's time by (zone key, mob key), and zone changes.
+    mutable std::map<std::pair<std::string, std::string>, std::vector<int64_t>> killTimes_;
+    mutable std::vector<int64_t> zoneChanges_;
+    mutable int64_t learnedLog_ = 0, learnedUpTo_ = 0;
+    mutable size_t killsAtEdge_ = 0;  // kills at learnedUpTo_'s second already read
+    uint64_t lastOffset_ = 0;         // the log's read position: going back means it's read again
+    int64_t lootMark_ = -1;           // Store::lootMark() when what you own was last read
     // Placeholders: (zone key, placeholder key) -> the named it stands in for.
     mutable std::map<std::pair<std::string, std::string>, std::vector<std::string>> placeholders_;
     mutable bool placeholdersLoaded_ = false;

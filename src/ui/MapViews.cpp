@@ -113,8 +113,11 @@ MapView2D::MapView2D(QWidget* parent) : QWidget(parent) {
 }
 
 void MapView2D::setContent(const MapContent& c, bool refit) {
+    // The lines only when they'd differ: new kills, your position and markers are drawn as they
+    // are each paint, and every save while you fight would otherwise re-sort the whole map.
+    const bool sameLines = c_.map == c.map && c_.layers == c.layers && c_.zMin == c.zMin && c_.zMax == c.zMax;
     c_ = c;
-    rebuild();
+    if (!sameLines) rebuild();
     if (refit || !fitted_) fit();
     update();
 }
@@ -440,8 +443,16 @@ void WireView::setFloors(bool on) { floors_ = on, update(); }
 
 void WireView::setContent(const MapContent& c, bool reset, const QString& title) {
     ++look_;  // a picture from before is of something else now
+    // The walls, grid and floors (up to 70 ms) only when they'd differ - the map, its layers and
+    // slice, or the /loc trail the floors are grown from - not for every kill or marker.
+    const bool sameShape = c_.map == c.map && c_.layers == c.layers && c_.zMin == c.zMin && c_.zMax == c.zMax && c_.crumbs == c.crumbs;
     c_ = c;
     title_ = title;
+    if (sameShape) {
+        if (reset) resetView();
+        update();
+        return;
+    }
     segs_.clear();
     grid_.clear();
     bool first = true;

@@ -126,6 +126,7 @@ public:
         bool mine = false;          // one of your spells: lasts your extended time (buffFactor)
         QString line;               // a shared landing message: the line it came with (to settle which)
         QStringList choices;        // ...and every spell that says it
+        QString ownFade, fadeOf;    // the spell's own fade message, and the spell it was looked up for
     };
     const std::vector<Buff>& buffs() const { return buffs_; }
 

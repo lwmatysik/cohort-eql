@@ -149,8 +149,10 @@ QuestsPage::QuestsPage(Gear& gear, QWidget* parent) : Page(parent), gear_(gear) 
 
     connect(&gear_, &Gear::changed, this, [this] {
         if (!loaded_) return;
-        recount();
-        refilter();
+        whenShown([this] {
+            recount();
+            refilter();
+        });
     });
 }
 

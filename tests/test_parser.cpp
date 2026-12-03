@@ -299,6 +299,10 @@ TEST(system_status_and_ability_cooldowns) {
     e = P("Beginning to memorize Vampiric Embrace...");
     CHECK_EQ(e.extra, "memorize");
     CHECK_EQ(e.skill, "Vampiric Embrace");
+    e = P("Outputfile Complete: Brannock_freeport-SHD-Spellbook.txt");  // read it now, not at the next look
+    CHECK(e.kind == Kind::System);
+    CHECK_EQ(e.extra, "outputfile");
+    CHECK_EQ(e.skill, "Brannock_freeport-SHD-Spellbook");
     e = P("You have finished scribing Haunting Visage.");  // a new spell in the book: no export needed
     CHECK(e.kind == Kind::System);
     CHECK_EQ(e.extra, "scribed");

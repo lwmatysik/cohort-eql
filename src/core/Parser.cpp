@@ -344,6 +344,7 @@ bool Parser::system(sv t, Event& ev) const {
         {"Beginning to memorize ", "...", "memorize"},
         {"You have finished memorizing ", ".", "memorized"},
         {"You have finished scribing ", ".", "scribed"},
+        {"Outputfile Complete: ", ".txt", "outputfile"},  // an /outputfile written: its name, less ".txt"
         {"You forget ", ".", "forget"},
         {"You activate ", ".", "activate"},
         {"Stand close to and right click on the NPC to attack ", ".", "no-target"},

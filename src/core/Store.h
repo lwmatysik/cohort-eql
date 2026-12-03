@@ -254,6 +254,9 @@ public:
         std::vector<std::pair<int64_t, std::string>> instances;    // ts, zone (no instance number)
     };
     CrawlEvents crawlEvents(int64_t logId, int64_t since);
+    // Moves whenever a loot row is added or removed (the newest row's id): instant, so what you own
+    // is worked out again only when there's new loot, not on every save.
+    int64_t lootMark();
 
     // Your own Dungeon Crawl rare-list corrections (kept across re-imports): zone key -> (name, include).
     std::vector<std::tuple<std::string, std::string, bool>> crawlOverrides();

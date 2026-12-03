@@ -9,6 +9,7 @@
 #include <QSettings>
 
 #include <algorithm>
+#include <set>
 #include <ctime>
 #include <map>
 
@@ -51,15 +52,33 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
         loadCharacter();
         return;
     }
+    if (s.status.exports != exports_) {  // the game just wrote an /outputfile: look now, not in up to 10 s
+        exports_ = s.status.exports;
+        invChecked_ = 0;
+    }
     const bool inv = reloadInventory();
     if (inv && !roleChosen_)
         if (std::string fit = closestRole(); !fit.empty()) role_ = fit;
     if (dbChanged) learnedStale_ = true;  // new kills, perhaps
-    if (dbChanged) readWho();
-    if (dbChanged || inv) {
-        reloadOwned();
-        emit changed();
+    if (s.status.offset < lastOffset_) learnedLog_ = 0;  // read again from the start: learn it all again
+    lastOffset_ = s.status.offset;
+    bool moved = inv;
+    if (dbChanged) {
+        const int64_t whoWas = whoTs_;
+        readWho();
+        moved = moved || whoTs_ != whoWas;
     }
+    // What you own, again only when there's new loot (or a new inventory): every save while you
+    // fight would otherwise re-read all of it, and wake every page that shows it.
+    if (dbChanged || inv) {
+        const int64_t mark = db_.lootMark();
+        if (inv || mark != lootMark_) {
+            lootMark_ = mark;
+            reloadOwned();
+            moved = true;
+        }
+    }
+    if (moved) emit changed();
 }
 
 // "/outputfile spellbook" writes <Character>_<server>-<CLASS>-Spellbook.txt beside the inventory
@@ -225,6 +244,7 @@ void Gear::loadCharacter() {
     readWho();
     tier_ = cfg.value("Kits/Tier", 4).toInt();
     loadKits();
+    lootMark_ = db_.lootMark();
     reloadOwned();
     reloadHunt();
     emit changed();
@@ -548,18 +568,37 @@ std::string Gear::respawnText(std::string_view mob, std::string_view zone) const
 // what learnedRespawn needs. Worked out again only after new kills, and only when asked.
 void Gear::relearn() const {
     learnedStale_ = false;
-    learned_.clear();
+    if (logId_ != learnedLog_) {  // another log (or the same one read again): from the start
+        learned_.clear();
+        killTimes_.clear();
+        zoneChanges_.clear();
+        learnedLog_ = logId_;
+        learnedUpTo_ = 0;
+        killsAtEdge_ = 0;
+    }
     if (logId_ <= 0) return;
-    const Store::CrawlEvents ev = db_.crawlEvents(logId_, 0);
-    std::vector<int64_t> zoneChanges;
-    zoneChanges.reserve(ev.zoneIns.size());
-    for (const auto& [ts, zone] : ev.zoneIns) zoneChanges.push_back(ts);
-    std::sort(zoneChanges.begin(), zoneChanges.end());
-    std::map<std::pair<std::string, std::string>, std::vector<int64_t>> kills;
-    for (const auto& k : ev.kills) kills[{Knowledge::zoneKey(k.zone), Knowledge::normalize(k.mob)}].push_back(k.ts);
-    for (auto& [key, times] : kills)
-        if (times.size() >= 3)
-            if (const auto l = learnedRespawn(std::move(times), zoneChanges)) learned_[key] = *l;
+    // From the last second read on (rows can still arrive in it); those of it already read skipped.
+    const int64_t edge = learnedUpTo_;
+    const Store::CrawlEvents ev = db_.crawlEvents(logId_, edge > 0 ? edge - 1 : 0);
+    for (const auto& [ts, zone] : ev.zoneIns)
+        if (ts > edge || zoneChanges_.empty() || zoneChanges_.back() != ts) zoneChanges_.push_back(ts);
+    std::sort(zoneChanges_.begin(), zoneChanges_.end());
+    std::set<std::pair<std::string, std::string>> touched;
+    size_t atEdge = 0;
+    for (const auto& k : ev.kills) {
+        if (k.ts == edge && atEdge++ < killsAtEdge_) continue;  // read last time
+        auto key = std::make_pair(Knowledge::zoneKey(k.zone), Knowledge::normalize(k.mob));
+        killTimes_[key].push_back(k.ts);
+        touched.insert(std::move(key));
+        if (k.ts > learnedUpTo_) learnedUpTo_ = k.ts, killsAtEdge_ = 0;
+        if (k.ts == learnedUpTo_) ++killsAtEdge_;
+    }
+    for (const auto& key : touched) {
+        const auto& times = killTimes_[key];
+        if (times.size() < 3) continue;
+        if (const auto l = learnedRespawn(times, zoneChanges_)) learned_[key] = *l;
+        else learned_.erase(key);
+    }
 }
 
 std::optional<Gear::RespawnInfo> Gear::respawnFor(std::string_view mob, std::string_view zone) const {

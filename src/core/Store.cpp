@@ -1049,6 +1049,11 @@ std::unordered_map<std::string, int64_t> Store::killCounts(int64_t logId) {
     return out;
 }
 
+int64_t Store::lootMark() {
+    Stmt q(prep("SELECT coalesce(max(rowid), 0) FROM loot"));
+    return q.step() ? q.i64(0) : 0;
+}
+
 Store::CrawlEvents Store::crawlEvents(int64_t logId, int64_t since) {
     CrawlEvents out;
     {

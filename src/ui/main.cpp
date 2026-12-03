@@ -6,7 +6,9 @@
 #include <QLockFile>
 #include <QMessageBox>
 #include <QStandardPaths>
+#include <QTimer>
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -53,7 +55,18 @@ void moveFromOldName() {
 
 }  // namespace
 
+namespace {
+// EQB_PROFILE: how long each step of starting up takes (to stderr).
+void startupMark(const char* what) {
+    static const bool on = std::getenv("EQB_PROFILE") != nullptr;
+    static const auto t0 = std::chrono::steady_clock::now();
+    if (on) std::fprintf(stderr, "startup: %-22s %6lld ms\n", what,
+                         static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count()));
+}
+}  // namespace
+
 int main(int argc, char** argv) {
+    startupMark("main");
     // For packaging and bug reports, without starting the app (or needing a display).
     for (int i = 1; i < argc; ++i)
         if (!std::strcmp(argv[i], "--version") || !std::strcmp(argv[i], "-v")) {
@@ -65,11 +78,18 @@ int main(int argc, char** argv) {
     // desktops without layer-shell (GNOME) where the floating meter can't stay on top natively.
     if (const char* f = std::getenv("EQB_FORCE_X11"); f && *f && *f != '0') qputenv("QT_QPA_PLATFORM", "xcb");
 
+    // Alert sounds go through Qt Multimedia's FFmpeg backend, which by default readies hardware
+    // video decoding the first time it loads - Mesa's driver and LLVM, ~60 MB, for a beep. Cohort
+    // never plays video. (Unless you've set these yourself.)
+    for (const char* v : {"QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "QT_FFMPEG_ENCODING_HW_DEVICE_TYPES"})
+        if (!qEnvironmentVariableIsSet(v)) qputenv(v, "none");
+
     // Set before QApplication so QStandardPaths and the Wayland app_id pick them up.
     QCoreApplication::setApplicationName("cohort-eql");
     QCoreApplication::setApplicationVersion(EQB_VERSION);
     QGuiApplication::setDesktopFileName("cohort-eql");
     QApplication app(argc, argv);
+    startupMark("QApplication");
     QApplication::setWindowIcon(QIcon(":/icons/cohort-eql.png"));
 
     // ~/.local/share/cohort-eql on Linux, %APPDATA%\cohort-eql on Windows,
@@ -96,6 +116,7 @@ int main(int argc, char** argv) {
     // A database a crash or power cut damaged: moved aside and the last good backup put back (the
     // log fills in since); a healthy one backed up once a day. Only while this is the one Cohort.
     const Store::Health health = Store::protect(dbPath, static_cast<int64_t>(std::time(nullptr)));
+    startupMark("database checked");
 
     // Item knowledge: optional; without it items just have no wiki facts or icons.
 #ifdef EQB_DEV_DATA_DIR
@@ -115,6 +136,7 @@ int main(int argc, char** argv) {
     opt.dbPath = dbPath;
     opt.encounterTimeout = cfg.value("EncounterTimeout", 15).toInt();
     opt.autoFollow = cfg.value("AutoFollow", true).toBool();
+    startupMark("knowledge opened");
     Engine engine(opt);
 
     Store uiDb;
@@ -152,9 +174,13 @@ int main(int argc, char** argv) {
         // An AppImage's first run: add it to the applications menu? Asked before the window shows:
         // on Wayland a window's icon comes from its entry, looked up when the window first appears.
         ui::desktop::offerOnce(nullptr);
+        startupMark("engine started");
         ui::MainWindow w(engine, uiDb);
+        startupMark("window built");
         w.show();
         w.chooseInitialLog();
+        startupMark("shown");
+        QTimer::singleShot(0, [] { startupMark("first event loop"); });
         rc = app.exec();
     }
     engine.stop();  // flushes the in-progress fight and the checkpoint

@@ -1,5 +1,6 @@
 #pragma once
 #include <QMainWindow>
+#include <QElapsedTimer>
 #include <QTimer>
 
 #include <vector>
@@ -106,6 +107,10 @@ private:
     QString titleChar_;
     int titleLevel_ = 0;
     int titleSessionLevel_ = 0;  // the log's, when the title was last worked out
+    // EQB_PROFILE: every tab's full refresh timed once, after the start settles.
+    void profileTabs();
+    QElapsedTimer profileClock_;
+    bool profiledTabs_ = false;
 };
 
 }  // namespace eqb::ui

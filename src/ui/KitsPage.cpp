@@ -219,8 +219,10 @@ KitsPage::KitsPage(Gear& gear, QWidget* parent) : Page(parent), gear_(gear) {
     v->addWidget(credit);
 
     connect(&gear_, &Gear::changed, this, [this] {
-        syncControls();
-        rebuild();
+        whenShown([this] {
+            syncControls();
+            rebuild();
+        });
     });
     syncControls();
     rebuild();

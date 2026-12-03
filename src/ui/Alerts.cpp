@@ -479,12 +479,18 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
         emit buffsChanged();
     }
     if (!buffs_.empty()) {  // a buff's own fade message ("Your speed returns to normal.")
+        // Every line against every buff (a week's replay is 100k+ lines): the length first, which
+        // rules out nearly all of them; the buff's fade text kept on it, looked up again only if
+        // its spell changed.
+        auto same = [&](const QString& fade) { return fade.size() == line.size() && fade.compare(line, Qt::CaseInsensitive) == 0; };
         for (size_t i = 0; i < buffs_.size(); ++i) {
-            const Buff& b = buffs_[i];
-            const bool ownFade = !spellInfo(b.spell).fades.isEmpty() &&
-                                 spellInfo(b.spell).fades.compare(line, Qt::CaseInsensitive) == 0;
-            const bool familyFade = std::any_of(b.fades.begin(), b.fades.end(),
-                                                [&](const QString& fd) { return fd.compare(line, Qt::CaseInsensitive) == 0; });
+            Buff& b = buffs_[i];
+            if (b.fadeOf != b.spell) {
+                b.fadeOf = b.spell;
+                b.ownFade = spellInfo(b.spell).fades;
+            }
+            const bool ownFade = !b.ownFade.isEmpty() && same(b.ownFade);
+            const bool familyFade = std::any_of(b.fades.begin(), b.fades.end(), same);
             const bool ends = b.candidates.isEmpty() ? ownFade || familyFade : familyFade;
             if (ends) {
                 dropBuff(b.spell, ownFade);  // its own fade: it ran its course (or was clicked off)

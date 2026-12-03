@@ -6,6 +6,14 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- An `/outputfile` shows up in Cohort at once (the game says when it's written), not up to 10
+  seconds later.
+- Lighter and smoother: the first alert sound no longer loads hardware video decoding (~60 MB of
+  graphics driver and LLVM for a beep); the Maps tab no longer stalls ~40 ms on every save while
+  you fight (zone lookups remembered, the map's shape rebuilt only when it changes); tabs you
+  aren't looking at wait until you are to rebuild; what you own and the respawns your kills
+  teach are worked out from what's new, not the whole log, each time; and the buff replay at
+  startup is faster.
 - Your database is protected from crashes and power cuts: every save is all or nothing, a save
   that fails (a full disk) is tried again instead of lost, and Cohort keeps a daily backup. If
   it ever finds the database damaged, it puts the backup back, keeps your treasure hunt list, and

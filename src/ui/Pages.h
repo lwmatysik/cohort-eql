@@ -26,6 +26,25 @@ class Page : public QWidget {
 public:
     using QWidget::QWidget;
     virtual void updatePage(const Snapshot& s, bool dbChanged) = 0;
+
+protected:
+    // `f` now if the page is showing, else once it's next shown (a later call replaces it): a tab
+    // nobody's looking at doesn't rebuild for every save while you fight.
+    void whenShown(std::function<void()> f) {
+        if (isVisible()) {
+            pending_ = {};
+            f();
+        } else {
+            pending_ = std::move(f);
+        }
+    }
+    void showEvent(QShowEvent* e) override {
+        QWidget::showEvent(e);
+        if (auto f = std::exchange(pending_, {})) f();
+    }
+
+private:
+    std::function<void()> pending_;
 };
 
 class Gear;

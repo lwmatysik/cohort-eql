@@ -210,6 +210,7 @@ void Engine::onLine(std::string_view line, uint64_t endOffset) {
     tracker_.setPosition(start, endOffset);
     tracker_.apply(ev_);
     ++status_.lines;
+    if (ev_.kind == Kind::System && ev_.extra == "outputfile" && !status_.catchingUp) ++status_.exports;  // (live only)
 
     FeedItem& f = ring_[(++feedSeq_) % kRingSize];
     f.seq = feedSeq_;

@@ -53,6 +53,7 @@ private:
     Gear& gear_;
     std::vector<Item> items_;
     int64_t checked_ = 0, session_ = 0;
+    uint64_t exports_ = 0;  // EngineStatus::exports when last checked
     bool dismissed_ = false;  // closed: back at the next login
     int hover_ = -1, hoverCmd_ = -1, copied_ = -1;  // rows: over its ×, over its command, just copied
 };

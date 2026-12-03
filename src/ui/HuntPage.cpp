@@ -195,7 +195,7 @@ HuntPage::HuntPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_
     v->addLayout(top);
     v->addWidget(split, 1);
 
-    connect(&gear_, &Gear::changed, this, &HuntPage::rebuild);
+    connect(&gear_, &Gear::changed, this, [this] { whenShown([this] { rebuild(); }); });
     rebuild();
 }
 
