@@ -6,6 +6,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- The window's title says who's playing: "Cohort - Brannock 50 [SHD/SHM/NEC]" - your level from
+  the log, your classes from /who (one, two or three) or the trio you chose; a "?" when they're
+  guessed or may have changed since.
 - Bring Cohort up to date no longer asks for `/who` and `/outputfile spellbook` after every level:
   the log says your level, and spells you scribe now count as you scribe them. It still asks once,
   and again when your classes may have changed.

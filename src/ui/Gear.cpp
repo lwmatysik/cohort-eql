@@ -230,10 +230,26 @@ void Gear::loadCharacter() {
     emit changed();
 }
 
+std::vector<std::string> Gear::classes() const {
+    if (trio_.size() == 3 && !guessed_) return trio_;
+    if (!whoClasses_.empty()) return whoClasses_;
+    return trio_;
+}
+
+bool Gear::classesUnsure() const {
+    if (trio_.size() == 3 && !guessed_) return suspectTs_ > 0;
+    if (!whoClasses_.empty()) return suspectTs_ > whoTs_;
+    return guessed_;
+}
+
 void Gear::readWho() {
+    whoClasses_.clear();
+    whoTs_ = 0;
     if (character_.empty() || logId_ <= 0) return;
     const auto w = db_.lastWho(logId_);
     if (!w || w->classes.empty()) return;
+    for (const QString& c : U(w->classes).split('/', Qt::SkipEmptyParts)) whoClasses_.push_back(S(c.trimmed().toUpper()));
+    whoTs_ = w->ts;
     QSettings& cfg = settings();
     const int64_t seen = cfg.value(charKey(character_, "TrioWhoAt"), 0).toLongLong();
     if (w->ts <= seen) return;  // read already (and a trio picked since stands)
@@ -244,9 +260,8 @@ void Gear::readWho() {
         cfg.remove(charKey(character_, "ClassDoubtAt"));
         cfg.remove(charKey(character_, "ClassDoubt"));
     }
-    std::vector<std::string> codes;
-    for (const QString& c : U(w->classes).split('/', Qt::SkipEmptyParts)) codes.push_back(S(c.trimmed().toUpper()));
-    if (codes.size() != 3) return;
+    const std::vector<std::string> codes = whoClasses_;
+    if (codes.size() != 3) return;  // one or two (a new character): no trio's kits yet; classes() shows them
     auto sorted = [](std::vector<std::string> v) {
         std::sort(v.begin(), v.end());
         return v;

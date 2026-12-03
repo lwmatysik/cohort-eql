@@ -35,6 +35,11 @@ public:
     const std::vector<std::string>& trio() const { return trio_; }
     bool trioGuessed() const { return guessed_; }  // not chosen yet: guessed from your spells
     void setTrio(std::vector<std::string> codes);
+    // What you are, to show: the trio you've chosen; else your last /who's classes, however many (a
+    // new character may have one or two); else the guessed trio. Unsure: guessed, or your classes
+    // may have changed since.
+    std::vector<std::string> classes() const;
+    bool classesUnsure() const;
     // A trio from the spells you've hit things with over the last week (most-used classes first);
     // empty if there's too little to go on.
     std::vector<std::string> guessTrio() const;
@@ -161,6 +166,8 @@ private:
     void loadCharacter();
     void readWho();  // the last /who's classes: your trio, when it's newer than the trio was set
     int64_t suspectTs_ = 0;
+    std::vector<std::string> whoClasses_;  // your last /who's, in its order
+    int64_t whoTs_ = 0;
     std::string suspectWhy_;
     void loadKits();
     void reloadOwned();

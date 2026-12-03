@@ -120,6 +120,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
 
     // Gear (kits, what you've looted, the treasure hunt) and alerts follow the log whichever tab is up.
     gear_ = new Gear(db_, this);
+    connect(gear_, &Gear::changed, this, &MainWindow::updateTitle);  // classes picked, or read from /who
     alerts_ = new AlertCenter(engine_, *gear_, this);
     alertOverlay_ = new AlertOverlay(*alerts_);
     buffsOverlay_ = new BuffsOverlay(*alerts_);
@@ -637,6 +638,20 @@ void MainWindow::openItem(const QString& name) {
     lootPage_->showItem(S(name), [this, from] { tabs_->setCurrentIndex(from); }, tabs_->tabText(from).remove('&'));
 }
 
+void MainWindow::updateTitle() {
+    QString t = "Cohort";
+    if (!titleChar_.isEmpty()) {
+        t += " - " + titleChar_;
+        if (titleLevel_ > 0) t += ' ' + QString::number(titleLevel_);
+        if (const auto classes = gear_->classes(); !classes.empty()) {  // one, two or three
+            QStringList codes;
+            for (const std::string& c : classes) codes << U(c);
+            t += " [" + codes.join('/') + (gear_->classesUnsure() ? "?" : "") + ']';  // ?: guessed, or may have changed
+        }
+    }
+    if (windowTitle() != t) setWindowTitle(t);
+}
+
 void MainWindow::onTimer() {
     const uint64_t v = engine_.version();
     const int tab = tabs_->currentIndex();
@@ -661,10 +676,18 @@ void MainWindow::onTimer() {
     statusMain_->setToolTip(U(st.path));
     statusChar_->setText(st.character.empty() ? QString() : U(st.character) + " @ " + U(st.server));
     statusZone_->setText(U(s.session.zone));
-    setWindowTitle(st.character.empty() ? QString("Cohort") : "Cohort - " + U(st.character));
 
     crawl_->update(s, dbChanged);  // the crawl overlay follows along whichever tab is up
     gear_->update(s, dbChanged);
+    if (dbChanged || U(st.character) != titleChar_ || s.session.level != titleSessionLevel_) {
+        titleChar_ = U(st.character);
+        titleSessionLevel_ = s.session.level;
+        // Your level: the newer of the last level-up and the last /who (a new life starts over).
+        const auto m = st.logId ? db_.exportMarks(st.logId) : Store::ExportMarks{};
+        titleLevel_ = m.whoTs > m.levelTs ? m.whoLevel : m.level;
+        if (s.session.level && m.levelTs >= m.whoTs) titleLevel_ = s.session.level;  // (live, before it's saved)
+        updateTitle();
+    }
     alerts_->poll(s);
 
     // Only the visible tab does work - and none while the window's minimized (the overlays over the
@@ -721,6 +744,7 @@ void MainWindow::screenshotTour(const QString& prefix) {
         if (i == 0) {
             // Settle: let the first import and refresh land before capturing.
         } else if (i <= n * 2) {
+            if (i == 1) std::fprintf(stderr, "tour: title: %s\n", qPrintable(windowTitle()));
             const int tab = (i - 1) / 2;
             auto* assistant = qobject_cast<AssistantPage*>(tabs_->widget(tab));
             if ((i - 1) % 2 == 0) {

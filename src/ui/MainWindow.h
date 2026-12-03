@@ -101,6 +101,11 @@ private:
     bool staleWhileMinimized_ = false;  // the visible tab skipped updates while minimized
     int64_t lastLogId_ = -1;
     int lastTab_ = -1;
+    // The title: "Cohort - Brannock 50 [SHD/SHM/NEC]".
+    void updateTitle();
+    QString titleChar_;
+    int titleLevel_ = 0;
+    int titleSessionLevel_ = 0;  // the log's, when the title was last worked out
 };
 
 }  // namespace eqb::ui
