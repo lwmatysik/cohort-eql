@@ -6,39 +6,63 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
-- Maps: the world map spells your route out in its corner - "Your journey to ..." with each zone
-  on the way and how far across it to the next zone line (from your /loc in the first), and the
-  total on foot.
-- Maps: looking at a zone no longer makes it your journey. A zone you pick still shows the way
-  there, drawn on the world map until you next zone; **Go there** makes it your journey, kept as
-  you zone along it until you arrive.
-- Help has a search (Ctrl+F: every match marked, Enter / Shift+Enter to step through) and a list
-  of its sections to jump to, narrowed while you search to the ones that match - the changelog and
-  licence windows too. The help itself covers everything new: searching everything, exaltations,
-  the buffs overlay's new tiles and menus, the Target's drops widget, click-through overlays, the
-  locked map route, the title bar, class changes and installing the .deb.
-- An `/outputfile` shows up in Cohort at once (the game says when it's written), not up to 10
-  seconds later.
-- Lighter and smoother: the first alert sound no longer loads hardware video decoding (~60 MB of
-  graphics driver and LLVM for a beep); the Maps tab no longer stalls ~40 ms on every save while
-  you fight (zone lookups remembered, the map's shape rebuilt only when it changes); tabs you
-  aren't looking at wait until you are to rebuild; what you own and the respawns your kills
-  teach are worked out from what's new, not the whole log, each time; and the buff replay at
-  startup is faster.
-- Your database is protected from crashes and power cuts: every save is all or nothing, a save
-  that fails (a full disk) is tried again instead of lost, and Cohort keeps a daily backup. If
-  it ever finds the database damaged, it puts the backup back, keeps your treasure hunt list, and
+## 0.7.0 - 2026-12-02
+
+- **Search everything** (Ctrl+Shift+F, at the end of the tab row): items, mobs, zones, quests,
+  exaltations, spells and AAs at once. Suggestions drop down as you type; Enter opens a results
+  page laid out like a web search, each result linking to where it lives in the app. Click into
+  the empty box for your recent searches.
+- **Exaltations**: an item's page, its card and the Loot, Treasure Hunt and zone Loot lists show
+  the effect it can give up - its focus, click, worn effect or proc - green when it's new to you or
+  better than yours (exaltation storage from `/outputfile inventory` counts). **Find
+  Exaltations...** on the Treasure Hunt tab searches every one the wiki knows, narrowed to what your
+  trio can use and what you don't have, and **Hunt it** puts its item on your hunt.
+- **Buffs overlay**:
+  - Clearer tiles: a shade draws down as the time goes, amber to red over the last minute, and an
+    ended buff lingers a moment.
+  - Your own buffs last as long as they do for you. They stay until they fade, even past the time
+    Cohort expected (a "?"), and it learns the longer time - more ranks of Spell Casting
+    Reinforcement are picked up as you buy them.
+  - **Which spell is this?** settles a landing message several spells share, remembered per
+    character.
+  - **Keep it up**: a buff you keep up waits greyed while it's off you, with a warning before it
+    ends and when it drops.
+  - **Show your buffs on others**: yours on your group and pets.
+  - A new rank replaces the old rank's tile, and a buff that was blocked ("did not take hold")
+    never shows - a built-in alert says so.
+- **Target's drops**, a custom overlay widget: what the mob you're fighting (or last
+  considered) drops - how often for you, the wiki's list, your hunt items and upgrades marked -
+  and a *Loot hunting* starter overlay with it.
+- **View > Overlays Click Through to the Game**: the mouse passes through every overlay.
+- **Maps**: the world map spells your route out in its corner - each zone on the way with how far
+  across it to the next zone line (from your /loc in the first) and the total on foot. A zone you
+  pick has its way there drawn until you next zone; **Go there** makes it your journey, kept as you
+  zone along it until you arrive.
+- **Your classes**: a reincarnation, or a class swapped without one, is noticed from the log - you're
+  asked for a `/who`, and the `/who` sets your trio. The window's title says who's playing: "Cohort -
+  Brannock 50 [SHD/SHM/NEC]" - your level, and your classes from /who (one, two or three) or the
+  trio you chose, with a "?" while they're guessed or may have changed.
+- Bring Cohort up to date no longer asks for `/who` and `/outputfile spellbook` after every level:
+  the log says your level, and spells you scribe count as you scribe them. It still asks once, and
+  again when your classes may have changed. An `/outputfile` shows up in Cohort at once (the game
+  says when it's written), not up to 10 seconds later.
+- **A .deb for Debian 13 (Trixie) and Ubuntu 26.04 LTS**, built against each one's own Qt:
+  `sudo apt install ./Cohort-<version>-<distro>-amd64.deb` brings in what it needs and puts Cohort
+  in your applications menu. Check for Updates then points at the same distribution's next .deb.
+- **Your database is protected from crashes and power cuts**: every save is all or nothing, a save
+  that fails (a full disk) is tried again instead of lost, and Cohort keeps a daily backup. If it
+  ever finds the database damaged, it puts the backup back, keeps your treasure hunt list, and
   catches up from your log - and says so. Your triggers file can't be half-written by a crash
   either.
-- The window's title says who's playing: "Cohort - Brannock 50 [SHD/SHM/NEC]" - your level from
-  the log, your classes from /who (one, two or three) or the trio you chose; a "?" when they're
-  guessed or may have changed since.
-- Bring Cohort up to date no longer asks for `/who` and `/outputfile spellbook` after every level:
-  the log says your level, and spells you scribe now count as you scribe them. It still asks once,
-  and again when your classes may have changed.
-- A .deb for Debian 13 (Trixie) and one for Ubuntu 26.04 LTS, built against each one's own Qt:
-  `sudo apt install ./Cohort-<version>-<distro>-amd64.deb` brings in what it needs, and puts Cohort
-  in your applications menu. Check for Updates then points at the same distribution's next .deb.
+- **Lighter and smoother**: the first alert sound no longer loads hardware video decoding (~60 MB
+  of graphics driver and LLVM for a beep); the Maps tab no longer stalls ~40 ms on every save while
+  you fight; tabs you aren't looking at wait until you are to rebuild; what you own and the
+  respawns your kills teach are worked out from what's new, not the whole log; and the buff replay
+  at startup is faster. `EQB_PROFILE=1` prints what each part costs.
+- **Help** has a search (Ctrl+F: every match marked, Enter / Shift+Enter to step through) and a list
+  of its sections, narrowed while you search to the ones that match - the changelog and licence
+  windows too - and covers everything above.
+- The website shows a picture when its link is shared (Teams, Discord, Messenger, Slack...).
 
 ## 0.6.0 - 2026-12-01
 

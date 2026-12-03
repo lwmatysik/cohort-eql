@@ -33,7 +33,7 @@ files=("$out"/Cohort-"$version"-*)
 notes=$(mktemp)
 trap 'rm -f "$notes"' EXIT
 git show "$commit:CHANGELOG.md" | awk -v v="$version" '$0 ~ "^## "v"( |$)" {on=1; next} on && /^## / {exit} on' > "$notes"
-printf '\n---\nDownloads: the AppImage for Linux (make it executable and run it); the zip for Windows (unzip it and run cohort-eql.exe); the dmg for macOS (not notarized yet: right-click the app and choose Open the first time).\n' >> "$notes"
+printf '\n---\nDownloads: the AppImage for any Linux (make it executable and run it); the .deb for Debian 13 or Ubuntu 26.04 (sudo apt install ./Cohort-%s-<distro>-amd64.deb); the zip for Windows (unzip it and run cohort-eql.exe); the dmg for macOS (not notarized yet: right-click the app and choose Open the first time).\n' "$version" >> "$notes"
 if gh release view "$tag" >/dev/null 2>&1; then
   gh release upload "$tag" "${files[@]}" --clobber
   gh release edit "$tag" --notes-file "$notes"

@@ -22,23 +22,28 @@ the app and choose Open the first time). Then turn on `/log` in game.
 ## Why another one
 
 EQ Legends Companion and EQ Zera are Electron apps. This does the same core job, and a good deal
-more, in a ~6 MB native binary (sound packs and help included) that idles at ~0.1% CPU in about
-86 MB of RAM, most of it the GUI toolkit.
+more, in a ~6 MB native binary (sound packs and help included) that idles at well under 1% CPU in
+about 100 MB of RAM, most of it the GUI toolkit.
 
 Two design choices make that possible:
 
 - **History is parsed once.** The byte offset of the last complete line is stored in SQLite in the
   same transaction as the data parsed from it. A relaunch resumes from that offset, so only new
-  bytes are ever read. A 146 MB / 1.8M-line log imports in under two seconds, the first time only.
+  bytes are ever read. A 162 MB / 2M-line log imports in about half a second, the first time only.
 - **No regex in the hot path.** Each line family is recognised by cheap anchors (a prefix, a suffix,
-  a distinctive infix) and split with `string_view::find`, about 400 MB/s, understanding ~99% of a
-  real log.
+  a distinctive infix) and split with `string_view::find`, about 300 MB/s with the SQLite writes,
+  understanding ~99% of a real log.
 
 The database holds *results* (encounters with per-actor/per-skill totals, kills, loot, coin, XP),
-not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
+not raw combat lines, so it stays small (about 19 MB for a 162 MB log). Every save is one
+transaction with the log offset in it, and the database is checked and backed up daily, so a
+crash or power cut can't cost anything the log doesn't still have.
 
 ## Features
 
+- **Search everything** (Ctrl+Shift+F): one box for items, mobs, zones, quests, exaltations, spells
+  and AAs - suggestions as you type, Enter for a results page laid out like a web search, each
+  result linking to where it lives in the app.
 - **Player breakdown**: click a player in a fight for their DPS, total, biggest hit, hit and crit
   rates, how their damage splits across abilities, and their own DPS line. Abilities show their
   spell icons; click one for the spell's card (wiki description, mana, cast/recast, duration,
@@ -79,7 +84,9 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   An upgraded item ("Fine Steel Rapier +4") shows its stats at that tier by TrioForge's measured
   rules - a stat gains the larger of a point and a tenth of its base each tier, weapon damage 10%
   a tier, weight 9% less, negatives shrink toward zero; attack and delay stay put - with the
-  wiki's base values in brackets, and which sockets are open.
+  wiki's base values in brackets, and which sockets are open. Its **exaltation** - the focus,
+  click, worn effect or proc it can give up - shows on the page, the card and the Loot tab, green
+  when it's new to you or better than yours.
 - **Maps**: every zone map in your own game folder, drawn top-down (pan, zoom, map layers,
   height slices for dungeons with stacked floors, labels, clickable zone exits, the wiki's succor
   point, named mobs or every NPC with a spawn point on the wiki - level, respawn, spawn chance and
@@ -90,7 +97,10 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   idle orbit, and green, amber or white phosphor. Drawn in device pixels, so it stays sharp at
   fractional display scaling. A **World** view shows every Legends zone as a floating miniature
   of its own map, joined by zone-line and translocator arcs, brighter where you've spent time,
-  with the route to the picked zone lit up. Beside the map: the zone's levels, ZEM, respawn and notable NPCs
+  with the route to the picked zone lit up and spelled out in its corner: each zone on the way with
+  how far across it to the next zone line (straight lines between the game's own zone-line marks,
+  from your `/loc`) and the total on foot. **Go there** makes it your journey, kept as you zone
+  along it until you arrive. Beside the map: the zone's levels, ZEM, respawn and notable NPCs
   (wiki), EQL Source's survey for the dungeons it covers, your visits and kills there, every
   connection with **where it's known from** (the game's own map exits, the wiki, or both),
   translocators, druid and wizard ports that land there (from the game's spell file, with class
@@ -146,7 +156,10 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   how often you've killed what drops it and when that's back up; "Where to go" ranks zones by how
   many of your items drop there. Quest rewards list what you hand in, each part ticked have/need
   with who drops it and where (every class's Plane of Sky tests included), and "Hunt the parts"
-  puts the missing ones on the list. Looting one ticks it off with a fanfare.
+  puts the missing ones on the list. Looting one ticks it off with a fanfare. **Exaltations** too:
+  **Find Exaltations** searches every focus, click, worn effect and proc the wiki knows, by effect
+  or item, narrowed to what your trio can use and what's new to you or better than yours
+  (exaltation storage from the inventory file included), and hunts the item for it.
 - **Triggers and alerts**: watch the log for any line (plain text or a regular expression) and
   show text on the alerts overlay, play a sound, say something, pop a desktop notification and/or
   start a countdown (with a warning before it ends). Starter triggers cover tells, deaths, charm
@@ -154,23 +167,34 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   the Unparsed tab. Six sound packs: Day shift, Night shift, Starship day watch, Starship night watch, Faire,
   Crystal overdrive. Share triggers as a one-line code (`COH1:...`) or a file. Built in, each
   switchable: kit upgrades and hunt items looted, "your hunt items drop here" when you zone in,
-  named mobs going down (with their respawn), and spell and ability timers - your spells with a
-  duration count down from the moment they land until they wear off, and an ability on cooldown
-  ("You can use the ability Harm Touch again in 19 minute(s)...") counts down to ready. Only live lines fire; history never
-  does.
+  named mobs going down (with their respawn), mez timers (yours and your group's, numbered per mob),
+  buffs that didn't take hold ("Blocked by ..."), the buffs you keep up (a warning before they end,
+  and when they drop), and spell and ability timers - your spells with a duration count down from
+  the moment they land until they wear off, and an ability on cooldown ("You can use the ability
+  Harm Touch again in 19 minute(s)...") counts down to ready. Only live lines fire; history never
+  does. Your classes changing - a reincarnation, or a class swapped without one - is noticed from
+  the log, and you're asked for a `/who`.
 - **Alerts overlay**: like the meter, floating over the game: what just fired (fading after a
   while) and every countdown, draining, spell timers with their icons.
 - **Buffs overlay** (View > Buffs Overlay, Ctrl+B): every spell on you as an icon tile with the time
   it has left - yours or anyone's, read from each spell's landing and fade messages, durations from
   the item knowledge. Beneficial first (soonest to run out leading), detrimental in red, then your
-  abilities' cooldowns. When several spells land with the same message ("You feel stronger."), the
-  one you just cast is it; otherwise the tile names the family and shows "?" for the time, and goes
-  when any of their fade messages appears. Tile size, names and cooldowns on the right-click menu.
+  abilities' cooldowns. A shade draws down over each tile as its time goes, amber to red over the
+  last minute; an ended one lingers a moment. Your own buffs last as long as they do for you (focus
+  effects and AAs), learned from when they fade - one that runs longer than expected shows "?" and
+  teaches the longer time. When several spells land with the same message ("You feel stronger."),
+  the one you just cast is it, else the likeliest your classes cast at your level; right-click >
+  **Which spell is this?** settles it for good. **Keep it up** marks a buff you keep up (greyed
+  while it's off you, warned before it ends); **Show your buffs on others** adds your buffs on your
+  group and pets; a new rank replaces the old one's tile. Tile size, names and cooldowns on the
+  right-click menu.
 - **Custom overlays** (View > Custom Overlays): your own, put together from widgets - numbers
   (DPS, kills or experience an hour, time to level, coin...), a damage meter, the experience bar,
   countdowns, buffs, the fight, a DPS graph, a clock, your location, a line counter, recent loot,
-  plat and Motes of Potential, and notes. Start from a ready-made one (grinding, group fight,
-  camping a named, caster, currency, session) and share yours as one line of text.
+  plat and Motes of Potential, notes, and **your target's drops** (how often for you, the wiki's
+  list, your hunt items and upgrades marked). Start from a ready-made one (grinding, group fight,
+  camping a named, caster, currency, session, loot hunting) and share yours as one line of text.
+  **View > Overlays Click Through to the Game** lets the mouse through every overlay.
 - **Timers**: those countdowns, plus every named mob you've seen die with when the wiki says it's
   back up (generic names like "a skeleton" only match their own zone's entry), and the tasks the
   game assigned you, weekly ones with how far into the week they are.
@@ -180,6 +204,8 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
   when Cohort's copy is missing or out of date, and ticks each off as you do it.
 - **Factions**: every faction change the log reported, summed per faction for the session and
   all time, with each hit. The game prints changes, not standings, and the tab says so.
+- **Title bar**: who's playing - "Cohort - Brannock 50 [SHD/SHM/NEC]", the classes from `/who` (one,
+  two or three) or your chosen trio, "?" while they're guessed or may have changed.
 - **Status bar**: log size, lines a minute, time since the last log line (it keeps climbing if
   `/log` is off), how much of the log the parser understood, database size, and the app's own
   CPU and memory - each on or off under Settings > Status Bar.
@@ -194,8 +220,8 @@ not raw combat lines, so it stays small (about 18 MB for a 146 MB log).
 
 ## Help, version and licence
 
-- **Help > Help Documentation** (F1) is the user guide ([docs/HELP.md](docs/HELP.md)); **What's
-  New** shows [CHANGELOG.md](CHANGELOG.md); **License** shows the licence and every third-party
+- **Help > Help Documentation** (F1) is the user guide ([docs/HELP.md](docs/HELP.md)), searchable
+  (Ctrl+F) with a list of its sections; **What's New** shows [CHANGELOG.md](CHANGELOG.md); **License** shows the licence and every third-party
   notice; **About** gives the version, Qt and display details and the data credits. All of it is
   built into the app, so it works offline. `cohort-eql --version` prints the version.
 - One version number for everything: `project(Cohort VERSION x.y.z)` in CMakeLists.txt.
