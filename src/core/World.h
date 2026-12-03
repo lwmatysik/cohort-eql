@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <string>
 #include <string_view>
@@ -70,6 +71,15 @@ public:
     };
     // Fewest-steps route, walking preferred on ties. Empty if unreachable; [from] if from == to.
     std::vector<Step> route(int from, int to, RouteOptions opt) const;
+    // How far across each zone of a route: from where you come in - the zone line from the one
+    // before, or `start` (map coordinates: a /loc's (-X, -Y)) in the first - to the zone line on to
+    // the next, as the crow flies on the game's maps (the shortest such pair when a zone has several).
+    // -1 where it can't be told: a translocator or port on either side (their spots aren't on the
+    // maps), a connection the map doesn't mark, the first zone without `start`, and the last zone.
+    struct Point {
+        float x, y;
+    };
+    std::vector<double> legs(const std::vector<Step>& steps, std::optional<Point> start) const;
 
 private:
     int addZone(Zone z);

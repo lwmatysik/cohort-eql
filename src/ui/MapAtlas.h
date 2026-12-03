@@ -38,6 +38,13 @@ public:
     void setVisits(const std::vector<int>& visitsByIndex);
     // `route` is World zone indices, in order.
     void setState(int currentZone, int selectedZone, const std::vector<int>& route);
+    // The route spelled out in the bottom-right corner: a title, a line per zone (its name, then
+    // how far across it and where to), and a total. No rows: nothing shown.
+    struct JourneyRow {
+        QString zone, detail;
+        bool here = false;  // the zone you're in
+    };
+    void setJourney(const QString& title, std::vector<JourneyRow> rows, const QString& foot);
     void setPhosphor(Phosphor p);
     void setSmooth(bool on);
     void setScanlines(bool on);
@@ -65,6 +72,8 @@ private:
     std::vector<AtlasLink> links_;
     int current_ = -1, selected_ = -1, hover_ = -1;  // indices into zones_
     std::vector<int> route_;                          // indices into zones_
+    QString journeyTitle_, journeyFoot_;
+    std::vector<JourneyRow> journey_;
     Phosphor phosphor_ = Phosphor::Green;
     bool smooth_ = false, scan_ = false;
     QPointF target_;

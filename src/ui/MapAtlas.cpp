@@ -161,6 +161,13 @@ void AtlasView::setState(int currentZone, int selectedZone, const std::vector<in
     update();
 }
 
+void AtlasView::setJourney(const QString& title, std::vector<JourneyRow> rows, const QString& foot) {
+    journeyTitle_ = title;
+    journey_ = std::move(rows);
+    journeyFoot_ = foot;
+    update();
+}
+
 void AtlasView::setPhosphor(Phosphor p) { phosphor_ = p, update(); }
 void AtlasView::setSmooth(bool on) { smooth_ = on, update(); }
 void AtlasView::setScanlines(bool on) { scan_ = on, update(); }
@@ -348,6 +355,41 @@ void AtlasView::paintEvent(QPaintEvent*) {
     p.setPen(depthShade(base, 2, kBuckets));
     p.drawText(QPointF(width() - 14 - fm.horizontalAdvance(help), 14 + fm.ascent()), help);
     p.drawText(QPointF(14, height() - 14), tr("BRIGHTER = VISITED MORE  ·  DASHED = TRANSLOCATOR  ·  AMBER = ROUTE"));
+
+    // The route, spelled out in the corner: a line per zone, how far across it and on to where.
+    if (!journey_.empty()) {
+        const qreal pad = 10, gap = 18, lineH = fm.height() + 3;
+        qreal nameW = 0, detailW = 0;
+        for (const JourneyRow& r : journey_) {
+            nameW = std::max(nameW, fm.horizontalAdvance(QStringLiteral("• ") + r.zone.toUpper()));
+            detailW = std::max(detailW, fm.horizontalAdvance(r.detail.toUpper()));
+        }
+        const qreal boxW = std::min<qreal>(width() * 0.6,
+                                        std::max({nameW + gap + detailW, fm.horizontalAdvance(journeyTitle_.toUpper()),
+                                                  fm.horizontalAdvance(journeyFoot_.toUpper())}) + 2 * pad);
+        const qreal boxH = pad * 2 + lineH * (static_cast<qreal>(journey_.size()) + 1.5) + (journeyFoot_.isEmpty() ? 0 : lineH * 1.3);
+        const QRectF box(width() - 14 - boxW, height() - 34 - boxH, boxW, boxH);
+        p.fillRect(box, QColor(bg.red(), bg.green(), bg.blue(), 225));
+        p.setPen(depthShade(base, 2, kBuckets));
+        p.drawRect(box);
+        qreal y = box.top() + pad + fm.ascent();
+        p.setPen(amber);
+        p.drawText(QPointF(box.left() + pad, y), fm.elidedText(journeyTitle_.toUpper(), Qt::ElideRight, boxW - 2 * pad));
+        y += lineH * 1.5;
+        for (const JourneyRow& r : journey_) {
+            p.setPen(r.here ? you : base);
+            const QString name = fm.elidedText(QStringLiteral("• ") + r.zone.toUpper(), Qt::ElideRight, boxW - 2 * pad - detailW - gap);
+            p.drawText(QPointF(box.left() + pad, y), name);
+            p.setPen(depthShade(base, 1, kBuckets));
+            const QString detail = r.detail.toUpper();
+            p.drawText(QPointF(box.right() - pad - fm.horizontalAdvance(detail), y), detail);
+            y += lineH;
+        }
+        if (!journeyFoot_.isEmpty()) {
+            p.setPen(depthShade(base, 2, kBuckets));
+            p.drawText(QPointF(box.left() + pad, y + lineH * 0.3), fm.elidedText(journeyFoot_.toUpper(), Qt::ElideRight, boxW - 2 * pad));
+        }
+    }
 }
 
 int AtlasView::hitTest(QPointF pos) const {

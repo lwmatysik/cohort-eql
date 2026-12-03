@@ -16,6 +16,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLocale>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -29,6 +30,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <cmath>
 
@@ -1180,7 +1182,12 @@ void MapsPage::fillRoute() {
     const int target = journey ? dest_ : zone_;
     const bool drawn = journey || (preview_ >= 0 && preview_ == zone_);
     std::vector<int> routeZones;
-    auto tellAtlas = qScopeGuard([&] { atlas_->setState(current_, target, drawn ? routeZones : std::vector<int>{}); });
+    std::vector<AtlasView::JourneyRow> rows;  // the route spelled out on the world map
+    QString rowsTitle, rowsFoot;
+    auto tellAtlas = qScopeGuard([&] {
+        atlas_->setState(current_, target, drawn ? routeZones : std::vector<int>{});
+        atlas_->setJourney(rowsTitle, drawn ? rows : std::vector<AtlasView::JourneyRow>{}, rowsFoot);
+    });
     const auto dim = [](const QString& t) { return QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>").arg(t); };
     if (current_ < 0) {
         route_->setText(dim(tr("Zone into somewhere and the route from there shows up here.")));
@@ -1203,6 +1210,52 @@ void MapsPage::fillRoute() {
         route_->setText(head + dim(tr("No known way from %1.").arg(U(world_.zones()[static_cast<size_t>(current_)].name).toHtmlEscaped())));
         return;
     }
+    // Each zone on it, how far across (from your /loc in the first, if you have one there) and on
+    // to where: on the world map's corner.
+    {
+        std::optional<World::Point> start;
+        Store::LocRow last{0, {}, 0, 0, 0};
+        if (!locs_.empty()) last = locs_.back();
+        if (liveLoc_.ts > last.ts) last = {liveLoc_.ts, liveLoc_.zone, liveLoc_.x, liveLoc_.y, liveLoc_.z};
+        if (last.ts && world_.find(last.zone) == current_)
+            start = World::Point{static_cast<float>(-last.x), static_cast<float>(-last.y)};  // a /loc (Y, X) is map (-X, -Y)
+        const std::vector<double> legs = world_.legs(steps, start);
+        const QLocale here;
+        double total = 0;
+        int lines = 0, unknown = 0;
+        for (size_t i = 0; i < steps.size(); ++i) {
+            AtlasView::JourneyRow r;
+            r.zone = U(world_.zones()[static_cast<size_t>(steps[i].zone)].name);
+            r.here = steps[i].zone == current_;
+            if (i + 1 == steps.size()) {
+                r.detail = journey ? tr("journey's end") : tr("there");
+            } else {
+                const auto& next = steps[i + 1];
+                const QString to = U(world_.zones()[static_cast<size_t>(next.zone)].name);
+                if (next.kind == World::Kind::Translocator) {
+                    r.detail = tr("translocator → %1").arg(to);
+                } else if (next.kind == World::Kind::Port) {
+                    r.detail = tr("cast %1 → %2").arg(U(next.note), to);
+                } else {
+                    ++lines;
+                    if (legs[i] >= 0) {
+                        total += legs[i];
+                        r.detail = tr("%1 → %2").arg(here.toString(qRound64(legs[i])), to);
+                    } else {
+                        ++unknown;
+                        r.detail = tr("? → %1").arg(to);
+                    }
+                }
+            }
+            rows.push_back(std::move(r));
+        }
+        rowsTitle = journey ? tr("Your journey to %1").arg(U(world_.zones()[static_cast<size_t>(target)].name))
+                            : tr("The way to %1").arg(U(world_.zones()[static_cast<size_t>(target)].name));
+        rowsFoot = tr("≈ %1 units on foot · %n zone line(s)", nullptr, lines).arg(here.toString(qRound64(total)));
+        if (unknown) rowsFoot += tr(" · %n not on the maps", nullptr, unknown);
+        if (!start) rowsFoot += tr(" · /loc for the first");
+    }
+
     QString html = head + "<ol style='margin-left:-20px'>";
     for (size_t i = 0; i < steps.size(); ++i) {
         const auto& st = steps[i];

@@ -128,4 +128,23 @@ TEST(world_merges_game_exits_with_wiki_links) {
     if (r.size() == 2) CHECK(r[1].kind == World::Kind::Translocator);
     r = w.route(c, a, {false, false});  // without translocators there's no way back from C
     CHECK(r.empty());
+
+    // How far across each zone: A from where you stand (10, 0) to its line to B at (90, 0); B's way
+    // on to C isn't on its map, and C is where it ends.
+    r = w.route(a, c, {});
+    auto legs = w.legs(r, World::Point{10, 0});
+    CHECK_EQ(legs.size(), size_t(3));
+    if (legs.size() == 3) {
+        CHECK(legs[0] > 79.9 && legs[0] < 80.1);
+        CHECK(legs[1] < 0);
+        CHECK(legs[2] < 0);
+    }
+    CHECK(w.legs(r, std::nullopt)[0] < 0);  // no /loc: where you start isn't known
+    // Through B both ways: in at its line from A (0, 5), out at the same line - a zone you'd cross.
+    const std::vector<World::Step> there{{a, World::Kind::Walk, {}}, {b, World::Kind::Walk, {}}, {a, World::Kind::Walk, {}}};
+    legs = w.legs(there, std::nullopt);
+    CHECK(legs.size() == 3 && legs[1] == 0);
+    // Arriving by translocator: where you come in isn't known.
+    const std::vector<World::Step> ported{{c, World::Kind::Walk, {}}, {a, World::Kind::Translocator, "Bob"}, {b, World::Kind::Walk, {}}};
+    CHECK(w.legs(ported, World::Point{0, 0})[1] < 0);
 }

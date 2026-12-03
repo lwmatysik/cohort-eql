@@ -6,6 +6,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Maps: the world map spells your route out in its corner - "Your journey to ..." with each zone
+  on the way and how far across it to the next zone line (from your /loc in the first), and the
+  total on foot.
 - Maps: looking at a zone no longer makes it your journey. A zone you pick still shows the way
   there, drawn on the world map until you next zone; **Go there** makes it your journey, kept as
   you zone along it until you arrive.

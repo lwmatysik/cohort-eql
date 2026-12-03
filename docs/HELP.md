@@ -85,7 +85,11 @@ empty box for the searches you ran lately.
   Pick a zone to look at it: the way there from where you are is listed and drawn on the world map,
   until you next zone. **Go there** makes it your journey: the route stays locked on it as you zone
   through the ones between ("To Plane of Hate · clear"), and clears itself when you arrive. Just
-  looking at a zone never starts one.
+  looking at a zone never starts one. The world map's corner spells the route out - **Your journey
+  to ...** - a line per zone with how far across it to the next zone line, and the total on foot:
+  straight lines between zone lines on the game's own maps, in game units, from your last `/loc`
+  in the zone you're in. A **?** is a stretch the maps can't tell: a zone line they don't mark, or
+  a translocator or port (shown as such).
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
   trusts the places you stood; bind /loc to a key you press often for a good trail.
   - **Spawn points** (Display > Spawn points): a kill right after one of your /locs happened about

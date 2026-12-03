@@ -1,6 +1,7 @@
 #include "core/World.h"
 
 #include <algorithm>
+#include <cmath>
 #include <queue>
 #include <set>
 
@@ -266,6 +267,36 @@ void World::build(const Knowledge& k, const GameData* game,
                 ++stats_.walkWikiOnly;
             }
         }
+}
+
+std::vector<double> World::legs(const std::vector<Step>& steps, std::optional<Point> start) const {
+    std::vector<double> out(steps.size(), -1);
+    // Where zone `in`'s map marks the zone line to `to`, walking.
+    auto linesTo = [&](int in, int to) {
+        std::vector<Point> pts;
+        for (const Edge& e : edges(in))
+            if (e.to == to && e.kind == Kind::Walk)
+                for (const auto& x : e.exits) pts.push_back({x.x, x.y});
+        return pts;
+    };
+    for (size_t i = 0; i + 1 < steps.size(); ++i) {
+        if (steps[i + 1].kind != Kind::Walk) continue;  // left by a translocator or port: no spot to run to
+        const std::vector<Point> outs = linesTo(steps[i].zone, steps[i + 1].zone);
+        std::vector<Point> ins;
+        if (i == 0) {
+            if (start) ins.push_back(*start);
+        } else if (steps[i].kind == Kind::Walk) {
+            ins = linesTo(steps[i].zone, steps[i - 1].zone);  // you come in where the line back is
+        }
+        double best = -1;
+        for (const Point& a : ins)
+            for (const Point& b : outs) {
+                const double d = std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y));
+                if (best < 0 || d < best) best = d;
+            }
+        out[i] = best;
+    }
+    return out;
 }
 
 std::vector<World::Step> World::route(int from, int to, RouteOptions opt) const {
