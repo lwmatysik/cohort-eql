@@ -1048,9 +1048,13 @@ void MapsPage::pushContent(bool refit) {
     wire_->setContent(c, refit, U(world_.zones()[static_cast<size_t>(zone_)].name));
 }
 
-// A zone picked - in the list, on the world map, an exit, a search: shown, with the way there.
-// Looking isn't heading there: only "Go there" makes it your journey.
-void MapsPage::showZone(int zone) { viewZone(zone); }
+// A zone picked - in the list, on the world map, an exit, a search: shown, with the way there
+// drawn on the world map until you next zone. Looking isn't heading there: only "Go there" makes
+// it your journey, kept as you zone along it.
+void MapsPage::showZone(int zone) {
+    preview_ = zone;
+    viewZone(zone);
+}
 
 void MapsPage::viewZone(int zone) {
     if (zone < 0 || zone >= static_cast<int>(world_.zones().size())) return;
@@ -1169,12 +1173,14 @@ void MapsPage::fillRoute() {
     // Arrived where you were headed: that's done.
     const bool arrived = dest_ >= 0 && dest_ == current_;
     if (arrived) setDestination(-1);
-    // Your journey (Go there), or just the zone you're looking at: the way there either way, but
-    // only a journey is lit up on the world map and kept as you zone along it.
+    // Your journey (Go there), or the zone you're looking at: the way there either way. A journey's
+    // is drawn on the world map and kept as you zone along it; one you picked to look at, until you
+    // zone; one the map is only still showing (you've moved on since), not at all.
     const bool journey = dest_ >= 0;
     const int target = journey ? dest_ : zone_;
+    const bool drawn = journey || (preview_ >= 0 && preview_ == zone_);
     std::vector<int> routeZones;
-    auto tellAtlas = qScopeGuard([&] { atlas_->setState(current_, target, journey ? routeZones : std::vector<int>{}); });
+    auto tellAtlas = qScopeGuard([&] { atlas_->setState(current_, target, drawn ? routeZones : std::vector<int>{}); });
     const auto dim = [](const QString& t) { return QStringLiteral("<span style='color:palette(placeholder-text)'>%1</span>").arg(t); };
     if (current_ < 0) {
         route_->setText(dim(tr("Zone into somewhere and the route from there shows up here.")));
@@ -1242,7 +1248,10 @@ void MapsPage::updatePage(const Snapshot& s, bool dbChanged) {
         currentName_ = s.session.zone;
         const int was = current_;
         current_ = world_.find(currentName_);
-        if (current_ != was) fillList();
+        if (current_ != was) {
+            fillList();
+            preview_ = -1;  // you've moved: the way to what you'd looked at is from somewhere else now
+        }
         if (follow_->isChecked() && current_ >= 0) {
             loadZone(current_, true);
             return;
