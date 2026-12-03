@@ -9,6 +9,7 @@
 #include <QCompleter>
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -68,17 +69,42 @@ public:
     }
 };
 
-// Runs `f` when the watched widget takes the focus.
+// Runs `f` when you put the focus in the watched widget: a click in it, Tab, or a shortcut. Not when
+// the focus only comes back to it - from a pop-up closing (its own suggestions: reopening them then
+// would trap every click, as a Wayland pop-up takes all input until it's dismissed) or from
+// switching back to the window.
 class OnFocus : public QObject {
 public:
     OnFocus(QObject* parent, std::function<void()> f) : QObject(parent), f_(std::move(f)) {}
     bool eventFilter(QObject*, QEvent* e) override {
-        if (e->type() == QEvent::FocusIn) QTimer::singleShot(0, this, f_);  // (after the click that focused it)
+        if (e->type() != QEvent::FocusIn) return false;
+        switch (static_cast<QFocusEvent*>(e)->reason()) {
+            case Qt::MouseFocusReason:
+            case Qt::TabFocusReason:
+            case Qt::BacktabFocusReason:
+            case Qt::ShortcutFocusReason:
+            case Qt::OtherFocusReason:  // (setFocus(): the menu's Search Everything)
+                QTimer::singleShot(0, this, f_);  // (after the click that focused it)
+                break;
+            default:  // PopupFocusReason, ActiveWindowFocusReason, MenuBarFocusReason, NoFocusReason
+                break;
+        }
         return false;
     }
 
 private:
     std::function<void()> f_;
+};
+
+// When the watched pop-up last closed.
+class OnHide : public QObject {
+public:
+    explicit OnHide(QObject* parent) : QObject(parent) { since.start(); }
+    bool eventFilter(QObject*, QEvent* e) override {
+        if (e->type() == QEvent::Hide) since.restart();
+        return false;
+    }
+    QElapsedTimer since;
 };
 
 QStringList wordsOf(const QString& q) { return q.simplified().split(' ', Qt::SkipEmptyParts); }
@@ -230,6 +256,8 @@ void SearchPage::attach(QLineEdit* box) {
     c->setMaxVisibleItems(10);
     c->popup()->setItemDelegate(new HitDelegate(c->popup()));
     c->popup()->setIconSize(QSize(20, 20));
+    auto* hidden = new OnHide(c->popup());
+    c->popup()->installEventFilter(hidden);
     auto show = [c, box] {
         if (c->completionModel()->rowCount() == 0) {
             c->popup()->hide();
@@ -274,8 +302,11 @@ void SearchPage::attach(QLineEdit* box) {
     typing->setInterval(120);
     connect(typing, &QTimer::timeout, this, fill);
     connect(box, &QLineEdit::textEdited, typing, qOverload<>(&QTimer::start));
-    box->installEventFilter(new OnFocus(box, [box, fill] {
-        if (box->text().trimmed().isEmpty()) fill();
+    box->installEventFilter(new OnFocus(box, [box, fill, hidden] {
+        // Not straight back after it closed: whatever closed it (a click, Escape) wasn't asking for it.
+        // And only into the window you're using.
+        if (box->text().trimmed().isEmpty() && hidden->since.elapsed() > 500 && QApplication::activeWindow() == box->window())
+            fill();
     }));
     // Enter on a picked one opens it; the completer passes the Enter on to the box too, so that
     // one isn't also a full search.

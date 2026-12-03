@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QAbstractItemView>
 #include <QEventLoop>
+#include <QFocusEvent>
 #include <QCompleter>
 #include <QStyle>
 #include <QIcon>
@@ -840,6 +841,29 @@ void MainWindow::screenshotTour(const QString& prefix) {
                         if (auto* c = searchBox_->findChild<QCompleter*>()) c->popup()->hide();
                     }
                     searchBox_->clear();
+                    // The empty box's recent searches: a click opens them; their closing must never
+                    // open them again (on Wayland that loop took every click on the desktop).
+                    if (auto* c = searchBox_->findChild<QCompleter*>()) {
+                        auto settle = [] {
+                            QEventLoop w;
+                            QTimer::singleShot(600, &w, &QEventLoop::quit);
+                            w.exec();
+                        };
+                        activateWindow();
+                        searchBox_->clearFocus();
+                        settle();
+                        searchBox_->setFocus(Qt::MouseFocusReason);
+                        settle();
+                        const bool opened = c->popup()->isVisible();
+                        c->popup()->hide();  // a click outside, or Escape
+                        QFocusEvent back(QEvent::FocusIn, Qt::PopupFocusReason);
+                        QApplication::sendEvent(searchBox_, &back);
+                        settle();
+                        const bool reopened = c->popup()->isVisible();
+                        std::fprintf(stderr, "tour: search box - recent searches open on a click: %s; reopen when closed: %s\n",
+                                     opened ? "yes" : "no", reopened ? "YES (trap)" : "no");
+                        c->popup()->hide();
+                    }
                 }
                 {  // the custom overlays' starters, fed what the log has
                     int shot = 0;
