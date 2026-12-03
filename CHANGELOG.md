@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Maps: looking at a zone no longer makes it your journey. The way there still shows; **Go there**
+  makes it one - lit up on the world map and kept as you zone along it until you arrive.
 - Help has a search (Ctrl+F: every match marked, Enter / Shift+Enter to step through) and a list
   of its sections to jump to, narrowed while you search to the ones that match - the changelog and
   licence windows too. The help itself covers everything new: searching everything, exaltations,

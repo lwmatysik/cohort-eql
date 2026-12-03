@@ -82,8 +82,10 @@ empty box for the searches you ran lately.
   makes them ("never in 14 kills: under 16%"). Double-click an item for its page.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
-  Pick a zone to see the way there; the route stays locked on it as you zone through the ones
-  between ("To Plane of Hate · clear"), and clears itself when you arrive.
+  Pick a zone to look at it and see the way there from where you are. **Go there** makes it your
+  journey: the route lights up on the world map and stays locked on it as you zone through the
+  ones between ("To Plane of Hate · clear"), and clears itself when you arrive. Just looking at a
+  zone never starts one.
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
   trusts the places you stood; bind /loc to a key you press often for a good trail.
   - **Spawn points** (Display > Spawn points): a kill right after one of your /locs happened about
