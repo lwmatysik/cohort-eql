@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Your database is protected from crashes and power cuts: every save is all or nothing, a save
+  that fails (a full disk) is tried again instead of lost, and Cohort keeps a daily backup. If
+  it ever finds the database damaged, it puts the backup back, keeps your treasure hunt list, and
+  catches up from your log - and says so. Your triggers file can't be half-written by a crash
+  either.
 - The window's title says who's playing: "Cohort - Brannock 50 [SHD/SHM/NEC]" - your level from
   the log, your classes from /who (one, two or three) or the trio you chose; a "?" when they're
   guessed or may have changed since.

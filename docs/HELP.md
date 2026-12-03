@@ -263,6 +263,14 @@ your treasure hunt and your corrections:
 - Windows: `%APPDATA%\cohort-eql\`
 - macOS: `~/Library/Application Support/cohort-eql/`
 
+A crash or power cut can't leave it half-written: each save is all or nothing, and one that
+fails (a full disk) is tried again rather than skipped. Once a day, when Cohort starts, it
+checks the database and keeps a copy beside it (`cohort.sqlite.backup-1`, and the day before's
+as `-2`). If it ever finds the database damaged, it moves it aside (`cohort.sqlite.damaged-...`),
+puts the last good copy back, copies your treasure hunt list over from the damaged one if it
+still reads, and reads your log from there to catch up - and tells you it did. Your triggers
+and settings are saved the same way: a new file written in full, then put in place of the old.
+
 Nothing leaves your computer unless you ask:
 
 - **The assistant**, with a hosted model: the question, the game notes it found and (if allowed)

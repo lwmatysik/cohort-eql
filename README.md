@@ -389,6 +389,12 @@ are greyed and routes go around them.
   rebuilt by itself whenever the item knowledge changes), settings in `~/.config/cohort-eql/settings.ini`,
   triggers in `~/.config/cohort-eql/triggers.json`. Your treasure hunt lives in the database
   and survives a re-import.
+- Crash safety: WAL, every commit one transaction with the log's offset in it (a failed write
+  rolls the whole batch back; the engine retries it before anything newer), the hand-entered
+  tables on a `synchronous=FULL` connection. At startup `Store::protect` runs SQLite's
+  `quick_check`; a healthy database is backed up daily with `VACUUM INTO` (`.backup-1`, `-2`), a
+  damaged one is moved aside and the newest good backup restored, the hunt list salvaged from
+  the damaged file, and the log re-read from the backup's offset. Triggers save via `QSaveFile`.
 - Windows: `%APPDATA%\cohort-eql\`
 - macOS: `~/Library/Application Support/cohort-eql/`
 

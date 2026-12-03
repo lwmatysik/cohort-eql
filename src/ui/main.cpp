@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QIcon>
+#include <QLocale>
 #include <QLockFile>
 #include <QMessageBox>
 #include <QStandardPaths>
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 #include "core/Engine.h"
 #include "core/Knowledge.h"
@@ -91,6 +93,10 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // A database a crash or power cut damaged: moved aside and the last good backup put back (the
+    // log fills in since); a healthy one backed up once a day. Only while this is the one Cohort.
+    const Store::Health health = Store::protect(dbPath, static_cast<int64_t>(std::time(nullptr)));
+
     // Item knowledge: optional; without it items just have no wiki facts or icons.
 #ifdef EQB_DEV_DATA_DIR
     const std::string devData = EQB_DEV_DATA_DIR;
@@ -117,6 +123,24 @@ int main(int argc, char** argv) {
         QMessageBox::critical(nullptr, "Cohort",
                               QObject::tr("Could not open the database at\n%1\n\n%2").arg(ui::U(dbPath), ui::U(err)));
         return 1;
+    }
+    uiDb.setDurable();  // what you enter by hand (the hunt list) is on the disk once it's saved
+    if (health.state != Store::Health::State::Ok) {
+        const QString moved = QObject::tr("The damaged copy is kept as\n%1").arg(ui::U(health.damaged));
+        const QString yours = health.salvaged ? QObject::tr("Your treasure hunt list and crawl rares were copied over from it.")
+                                              : QObject::tr("Your treasure hunt list couldn't be read from it.");
+        const QString what =
+            health.state == Store::Health::State::Restored
+                ? QObject::tr("Cohort's database was damaged - most likely by a crash or power cut while it was writing.\n\n"
+                              "It's been put back from its last backup (%1), and Cohort is reading your log from there to "
+                              "catch up: nothing the log has is lost. %2\n\n%3")
+                      .arg(QLocale().toString(QFileInfo(ui::U(health.backup)).lastModified(), QLocale::ShortFormat), yours, moved)
+                : QObject::tr("Cohort's database was damaged - most likely by a crash or power cut while it was writing - "
+                              "and there was no good backup.\n\nIt's starting over and reading your logs again, which takes a "
+                              "few minutes: fights, loot and the rest all come back from them. %1\n\n%2")
+                      .arg(yours, moved);
+        if (std::getenv("EQB_SCREENSHOT")) std::fprintf(stderr, "Cohort: %s\n", qPrintable(what));  // (a test run: no one to click)
+        else QMessageBox::warning(nullptr, "Cohort", what);
     }
 
     if (std::getenv("EQB_VERBOSE"))

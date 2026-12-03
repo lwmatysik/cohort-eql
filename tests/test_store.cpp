@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <climits>
 #include <cstdio>
 
@@ -341,4 +342,147 @@ TEST(store_zone_loot_and_kills) {
     CHECK_EQ(kills.at("Alexa Everling"), 2);  // the instance's two, not the Gardens'
     CHECK_EQ(kills.at("a cellar rat"), 1);
     for (const char* sfx : {"", "-wal", "-shm"}) std::remove((path + sfx).c_str());
+}
+
+namespace {
+std::string freshDb(const char* name) {
+    const auto path = (std::filesystem::temp_directory_path() / name).string();
+    for (const char* sfx : {"", "-wal", "-shm", ".backup-1", ".backup-2", ".backup-1.tmp"}) std::remove((path + sfx).c_str());
+    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::temp_directory_path()))
+        if (e.path().filename().string().rfind(std::string(name) + ".damaged-", 0) == 0) std::filesystem::remove(e.path());
+    return path;
+}
+
+// Garbage over `bytes` at `at` (negative: from the end) - the kind of damage a write cut short leaves.
+void scribble(const std::string& path, int64_t at, size_t bytes) {
+    std::FILE* f = std::fopen(path.c_str(), "r+b");
+    CHECK(f != nullptr);
+    if (!f) return;
+    std::fseek(f, 0, SEEK_END);
+    const int64_t size = std::ftell(f);
+    std::fseek(f, static_cast<long>(at < 0 ? size + at : at), SEEK_SET);
+    const std::string junk(bytes, '\x5a');
+    std::fwrite(junk.data(), 1, junk.size(), f);
+    std::fclose(f);
+}
+
+int64_t rows(const std::string& path, const char* table) {
+    sqlite3* db = nullptr;
+    int64_t n = -1;
+    if (sqlite3_open(path.c_str(), &db) == SQLITE_OK) {
+        sqlite3_stmt* st = nullptr;
+        if (sqlite3_prepare_v2(db, (std::string("SELECT count(*) FROM ") + table).c_str(), -1, &st, nullptr) == SQLITE_OK &&
+            sqlite3_step(st) == SQLITE_ROW)
+            n = sqlite3_column_int64(st, 0);
+        sqlite3_finalize(st);
+    }
+    sqlite3_close(db);
+    return n;
+}
+
+std::vector<std::string> huntItems(const std::string& path) {
+    Store s;
+    std::vector<std::string> out;
+    if (!s.open(path)) return out;
+    for (const auto& h : s.hunt("Hunter")) out.push_back(h.item);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+}  // namespace
+
+TEST(store_commit_is_all_or_nothing) {
+    const auto path = freshDb("eqb_test_atomic.sqlite");
+    Pending p;
+    p.kills.push_back({100, "Befallen", "a skeleton", "You", true});
+    p.loot.push_back({101, "Befallen", "Bone Chips", "a skeleton", "looted", 1, ""});
+    {
+        Store s;
+        CHECK(s.open(path));
+        const auto row = s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport");
+        // A write that fails part-way (here a trigger refuses the loot; really a full disk or an I/O
+        // error): nothing of the batch is kept, and the offset doesn't move past it.
+        sqlite3* raw = nullptr;
+        CHECK(sqlite3_open(path.c_str(), &raw) == SQLITE_OK);
+        CHECK(sqlite3_exec(raw, "CREATE TRIGGER refuse BEFORE INSERT ON loot BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+                           nullptr, nullptr, nullptr) == SQLITE_OK);
+        CHECK(!s.commit(row.id, 500, "sig", p));
+        CHECK(s.lastError().find("disk full") != std::string::npos);
+        CHECK_EQ(s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport").offset, uint64_t(0));
+        CHECK_EQ(rows(path, "kills"), int64_t(0));
+        // The disk has room again: the same batch, tried again, goes in whole.
+        CHECK(sqlite3_exec(raw, "DROP TRIGGER refuse;", nullptr, nullptr, nullptr) == SQLITE_OK);
+        sqlite3_close(raw);
+        CHECK(s.commit(row.id, 500, "sig", p));
+        CHECK_EQ(s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport").offset, uint64_t(500));
+        CHECK_EQ(rows(path, "kills"), int64_t(1));
+        CHECK_EQ(rows(path, "loot"), int64_t(1));
+    }
+}
+
+TEST(store_protect_backs_up_and_restores) {
+    const auto path = freshDb("eqb_test_protect.sqlite");
+    const int64_t day = 24 * 3600, t0 = 1'800'000'000;
+    CHECK(Store::protect(path, t0).state == Store::Health::State::Ok);  // nothing yet: nothing to do
+    {
+        Store s;
+        CHECK(s.open(path));
+        s.addHunt("Hunter", {"Ring of the Ancients", "Fingers", "", "", t0});
+        // Plenty of log-derived rows, so the end of the file is theirs, not the hunt list's.
+        const auto row = s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport");
+        Pending p;
+        for (int i = 0; i < 4000; ++i) p.kills.push_back({t0 + i, "Befallen", "a skeleton number " + std::to_string(i), "You", true});
+        CHECK(s.commit(row.id, 1000, "sig", p));
+    }
+    auto h = Store::protect(path, t0);
+    CHECK(h.state == Store::Health::State::Ok);
+    CHECK(h.backedUp);
+    CHECK(std::filesystem::exists(path + ".backup-1"));
+    CHECK(!Store::protect(path, t0 + 3600).backedUp);  // once a day
+    {
+        Store s;
+        CHECK(s.open(path));
+        s.addHunt("Hunter", {"Cloak of Shadows", "Back", "", "", t0 + 3600});  // after the backup
+    }
+
+    // Damaged where the log's rows are: put back from the backup, the hunt list from the damaged one.
+    scribble(path, -4096, 4096);
+    h = Store::protect(path, t0 + 7200);
+    CHECK(h.state == Store::Health::State::Restored);
+    CHECK_EQ(h.backup, path + ".backup-1");
+    CHECK(std::filesystem::exists(h.damaged));
+    CHECK(h.salvaged);
+    CHECK(huntItems(path) == (std::vector<std::string>{"Cloak of Shadows", "Ring of the Ancients"}));
+    {
+        Store s;
+        CHECK(s.open(path));
+        CHECK_EQ(s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport").offset, uint64_t(1000));  // reads on from there
+    }
+
+    // A day on: backed up again, the older one kept as -2.
+    h = Store::protect(path, t0 + day + 7200);
+    CHECK(h.backedUp);
+    CHECK(std::filesystem::exists(path + ".backup-2"));
+
+    // The header gone (nothing reads): the backup, and no hunt list to salvage beyond it.
+    scribble(path, 0, 100);
+    h = Store::protect(path, t0 + 2 * day);
+    CHECK(h.state == Store::Health::State::Restored);
+    CHECK(!h.salvaged);
+    CHECK(huntItems(path) == (std::vector<std::string>{"Cloak of Shadows", "Ring of the Ancients"}));
+}
+
+TEST(store_protect_starts_over_without_a_backup) {
+    const auto path = freshDb("eqb_test_nobackup.sqlite");
+    {
+        Store s;
+        CHECK(s.open(path));
+        s.addHunt("Hunter", {"Ring of the Ancients", "Fingers", "", "", 1});
+    }
+    scribble(path, 0, 100);
+    const auto h = Store::protect(path, 1'800'000'000);
+    CHECK(h.state == Store::Health::State::Fresh);
+    CHECK(std::filesystem::exists(h.damaged));
+    Store s;
+    CHECK(s.open(path));  // a new one, the logs to read again
+    CHECK(s.hunt("Hunter").empty());
 }

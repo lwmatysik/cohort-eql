@@ -237,13 +237,26 @@ void Engine::commitPending() {
         logId = status_.logId;
     }
     if (logId == 0) return;
-    if (!store_.commit(logId, offset, headSig_, batch)) {
-        std::lock_guard lk(m_);
-        status_.error = "database write failed: " + store_.lastError();
-        return;
+    unsaved_.push_back({std::move(batch), offset, logId, headSig_});
+    bool saved = false, failedBefore = unsaved_.size() > 1;
+    while (!unsaved_.empty()) {
+        Unsaved& u = unsaved_.front();
+        if (!store_.commit(u.logId, u.offset, u.headSig, u.batch)) {
+            // Kept to try again. A very long outage drops the oldest - the offset saved before it
+            // stays put meanwhile, so a restart reads it all from the log again anyway.
+            constexpr size_t kMaxUnsaved = 20000;
+            if (unsaved_.size() > kMaxUnsaved) unsaved_.pop_front();
+            std::lock_guard lk(m_);
+            status_.error = "database write failed: " + store_.lastError() + " - will retry";
+            version_++;
+            return;
+        }
+        saved = saved || !u.batch.empty();
+        unsaved_.pop_front();
     }
-    if (!batch.empty()) {
+    if (saved || failedBefore) {
         std::lock_guard lk(m_);
+        if (failedBefore && status_.error.rfind("database write failed", 0) == 0) status_.error.clear();
         ++status_.commits;
         version_++;
     }
@@ -256,6 +269,9 @@ void Engine::switchLog(const std::string& path, bool reset) {
         tracker_.flush();
     }
     commitPending();
+    // What still wouldn't save belongs to the log left behind: its offset never moved past it, so
+    // coming back to that log reads it again.
+    unsaved_.clear();
 
     LogInfo info = describeLog(path);
     Store::LogRow row = store_.logFor(path, info.character, info.server);

@@ -2,6 +2,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -143,6 +144,15 @@ private:
     Event ev_;
     EngineStatus status_;
     std::string headSig_;
+    // Batches the database wouldn't take (disk full, an I/O error), oldest first: tried again
+    // before anything newer, so a later commit never moves the offset past one that wasn't saved.
+    struct Unsaved {
+        Pending batch;
+        uint64_t offset;
+        int64_t logId;
+        std::string headSig;
+    };
+    std::deque<Unsaved> unsaved_;
     int64_t lastFollowCheck_ = 0;
     uint64_t lineStart_ = 0;  // file offset where the next line begins
     int64_t lastLineTs_ = 0;  // the previous line's time (a login says how long since)

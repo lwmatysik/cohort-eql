@@ -1,11 +1,14 @@
 #include "core/Store.h"
 
 #include "core/Knowledge.h"
+#include "core/Paths.h"
 
 #include <sqlite3.h>
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
+#include <string_view>
 #include <sstream>
 #include <ctime>
 #include <map>
@@ -88,6 +91,11 @@ CREATE TABLE IF NOT EXISTS hunt(character TEXT NOT NULL, item TEXT NOT NULL, slo
 CREATE INDEX IF NOT EXISTS logins_log_ts ON logins(log_id, ts);
 )SQL";
 
+// Writes that failed on this thread since a commit began: any, and that commit is rolled back, so
+// the log's offset never moves past something that wasn't saved.
+thread_local int tFailedWrites = 0;
+thread_local std::string tFirstFailure;  // why the first of them failed
+
 // RAII statement reset; statements are cached and reused.
 struct Stmt {
     sqlite3_stmt* s;
@@ -120,7 +128,9 @@ struct Stmt {
     bool step() { return sqlite3_step(s) == SQLITE_ROW; }
     bool run() {
         int rc = sqlite3_step(s);
-        return rc == SQLITE_DONE || rc == SQLITE_ROW;
+        const bool ok = rc == SQLITE_DONE || rc == SQLITE_ROW;
+        if (!ok && tFailedWrites++ == 0) tFirstFailure = sqlite3_errmsg(sqlite3_db_handle(s));
+        return ok;
     }
     int64_t i64(int c) const { return sqlite3_column_int64(s, c); }
     double dbl(int c) const { return sqlite3_column_double(s, c); }
@@ -176,7 +186,10 @@ void Store::close() {
     db_ = nullptr;
 }
 
-std::string Store::lastError() const { return db_ ? sqlite3_errmsg(db_) : "database not open"; }
+std::string Store::lastError() const {
+    if (!failed_.empty()) return failed_;  // (the ROLLBACK after it reset sqlite's)
+    return db_ ? sqlite3_errmsg(db_) : "database not open";
+}
 
 bool Store::exec(const char* sql) {
     char* msg = nullptr;
@@ -362,6 +375,7 @@ void Store::insertEncounter(int64_t logId, const Encounter& e) {
 
 bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p) {
     if (!exec("BEGIN")) return false;
+    tFailedWrites = 0;
     for (const auto& e : p.encounters) insertEncounter(logId, *e);
     for (const auto& k : p.kills)
         Stmt(prep("INSERT INTO kills(log_id, ts, zone, mob, killer, by_you) VALUES(?,?,?,?,?,?)"))
@@ -421,10 +435,19 @@ bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, c
     Stmt(prep("UPDATE logs SET offset = ?, head_sig = ?, updated_at = ? WHERE id = ?"))
         .b(1, static_cast<int64_t>(offset)).b(2, headSig).b(3, static_cast<int64_t>(std::time(nullptr))).b(4, logId)
         .run();
-    if (!exec("COMMIT")) {
+    // All of it or none: a write that failed (disk full, an I/O error) takes the rest back with it,
+    // offset included, and the engine tries the batch again.
+    if (tFailedWrites > 0) {
+        failed_ = tFirstFailure;
         exec("ROLLBACK");
         return false;
     }
+    if (!exec("COMMIT")) {
+        failed_ = sqlite3_errmsg(db_);
+        exec("ROLLBACK");
+        return false;
+    }
+    failed_.clear();
     return true;
 }
 
@@ -1182,6 +1205,152 @@ void Store::setCrawlOverride(const std::string& zoneKey, const std::string& name
 
 void Store::clearCrawlOverride(const std::string& zoneKey, const std::string& nameKey) {
     Stmt(prep("DELETE FROM crawl_rares WHERE zone_key = ? AND name_key = ?")).b(1, zoneKey).b(2, nameKey).run();
+}
+
+void Store::setDurable() { exec("PRAGMA synchronous=FULL;"); }
+
+// ---- keeping the database safe ----
+
+namespace {
+
+// What you entered by hand, not read from a log: copied over from a damaged database.
+const char* kYourTables[] = {"hunt", "crawl_rares"};
+
+enum class Check { Good, Damaged, Unknown };
+
+// Opening runs SQLite's own recovery (a crash's half-written WAL is rolled back), then a quick
+// check of every page. Damaged only on SQLite's word; anything else (locked, no permission) isn't
+// a reason to move it.
+Check checkDb(const std::string& path) {
+    sqlite3* db = nullptr;
+    Check r = Check::Unknown;
+    int rc = sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr);
+    if (rc == SQLITE_OK) {
+        sqlite3_busy_timeout(db, 5000);
+        sqlite3_stmt* st = nullptr;
+        rc = sqlite3_prepare_v2(db, "PRAGMA quick_check(1)", -1, &st, nullptr);
+        if (rc == SQLITE_OK) {
+            rc = sqlite3_step(st);
+            if (rc == SQLITE_ROW) {
+                const auto* t = reinterpret_cast<const char*>(sqlite3_column_text(st, 0));
+                r = t && std::string_view(t) == "ok" ? Check::Good : Check::Damaged;
+            }
+        }
+        sqlite3_finalize(st);
+    }
+    if (r == Check::Unknown && ((rc & 0xff) == SQLITE_CORRUPT || (rc & 0xff) == SQLITE_NOTADB)) r = Check::Damaged;
+    sqlite3_close(db);
+    return r;
+}
+
+int64_t metaInt(sqlite3* db, const char* key) {
+    sqlite3_stmt* st = nullptr;
+    int64_t v = 0;
+    if (sqlite3_prepare_v2(db, "SELECT value FROM meta WHERE key = ?", -1, &st, nullptr) == SQLITE_OK) {
+        sqlite3_bind_text(st, 1, key, -1, SQLITE_STATIC);
+        if (sqlite3_step(st) == SQLITE_ROW) v = sqlite3_column_int64(st, 0);
+    }
+    sqlite3_finalize(st);
+    return v;
+}
+
+// A consistent copy (VACUUM INTO: one transaction's view), written beside and then renamed into
+// place, so a crash while it's written never leaves a half backup under the backup's name.
+bool backupTo(sqlite3* db, const std::string& out) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const std::string tmp = out + ".tmp";
+    fs::remove(toPath(tmp), ec);
+    sqlite3_stmt* st = nullptr;
+    bool ok = sqlite3_prepare_v2(db, "VACUUM INTO ?", -1, &st, nullptr) == SQLITE_OK;
+    if (ok) {
+        sqlite3_bind_text(st, 1, tmp.c_str(), -1, SQLITE_TRANSIENT);
+        ok = sqlite3_step(st) == SQLITE_DONE;
+    }
+    sqlite3_finalize(st);
+    if (ok) fs::rename(toPath(tmp), toPath(out), ec), ok = !ec;
+    if (!ok) fs::remove(toPath(tmp), ec);
+    return ok;
+}
+
+std::string stamp(int64_t now) {
+    const std::time_t t = static_cast<std::time_t>(now);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y%m%d-%H%M%S", &tm);
+    return buf;
+}
+
+}  // namespace
+
+Store::Health Store::protect(const std::string& path, int64_t now) {
+    namespace fs = std::filesystem;
+    Health h;
+    std::error_code ec;
+    if (!fs::exists(toPath(path), ec)) return h;  // a first run: nothing to protect yet
+    const std::string newer = path + ".backup-1", older = path + ".backup-2";
+
+    const Check c = checkDb(path);
+    if (c == Check::Unknown) return h;  // can't tell (locked?): leave it be, and open as always
+    if (c == Check::Good) {
+        // Backed up within the last day? Else now (the older one shifts down).
+        sqlite3* db = nullptr;
+        if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE, nullptr) == SQLITE_OK) {
+            sqlite3_busy_timeout(db, 5000);
+            const int64_t last = metaInt(db, "backup_at");
+            if (now - last >= 20 * 3600 || !fs::exists(toPath(newer), ec)) {
+                if (fs::exists(toPath(newer), ec)) fs::rename(toPath(newer), toPath(older), ec);
+                if (backupTo(db, newer)) {
+                    h.backedUp = true;
+                    const std::string sql = "INSERT OR REPLACE INTO meta(key, value) VALUES('backup_at', '" + std::to_string(now) + "')";
+                    sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+                }
+            }
+        }
+        sqlite3_close(db);
+        return h;
+    }
+
+    // Damaged: aside, with its WAL and shared memory (they belong to it), under today's date.
+    h.damaged = path + ".damaged-" + stamp(now);
+    for (const char* suffix : {"", "-wal", "-shm"})
+        if (fs::exists(toPath(path + suffix), ec)) fs::rename(toPath(path + suffix), toPath(h.damaged + suffix), ec);
+    if (fs::exists(toPath(path), ec)) {  // couldn't move it: open it as it is, as before
+        h.damaged.clear();
+        return h;
+    }
+    h.state = Health::State::Fresh;
+    for (const std::string& b : {newer, older})
+        if (fs::exists(toPath(b), ec) && checkDb(b) == Check::Good && fs::copy_file(toPath(b), toPath(path), ec)) {
+            h.state = Health::State::Restored;
+            h.backup = b;
+            break;
+        }
+    // What you entered by hand since the backup (or ever, starting over): from the damaged one, if
+    // its tables still read. Each in one go - all of a table's rows, or none of them.
+    Store s;
+    if (s.open(path)) {
+        const std::string attach = "ATTACH DATABASE '" + [&] {
+            std::string q;
+            for (char ch : h.damaged) q += ch == '\'' ? std::string("''") : std::string(1, ch);
+            return q;
+        }() + "' AS damaged";
+        if (s.exec(attach.c_str())) {
+            for (const char* t : kYourTables) {
+                const std::string copy = std::string("BEGIN; DELETE FROM main.") + t + "; INSERT INTO main." + t + " SELECT * FROM damaged." + t +
+                                         "; COMMIT;";
+                if (s.exec(copy.c_str())) h.salvaged = true;
+                else s.exec("ROLLBACK");
+            }
+            s.exec("DETACH DATABASE damaged");
+        }
+    }
+    return h;
 }
 
 }  // namespace eqb

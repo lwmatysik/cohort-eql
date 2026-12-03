@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QDateTime>
+#include <QSaveFile>
 #include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
@@ -247,7 +248,20 @@ void AlertCenter::load() {
         return;
     }
     triggers_.clear();
-    const QJsonArray a = QJsonDocument::fromJson(f.readAll()).object().value("triggers").toArray();
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
+    if (doc.isNull()) {
+        // Unreadable (from before saves were atomic, or a disk problem): kept aside for you, not
+        // overwritten by the next save, and the built-in triggers used meanwhile.
+        f.close();
+        const QString aside = triggersPath() + ".unreadable-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss");
+        QFile::rename(triggersPath(), aside);
+        std::fprintf(stderr, "Cohort: your triggers file didn't read (%s); kept as %s\n", qPrintable(pe.errorString()), qPrintable(aside));
+        triggers_ = defaults();
+        compile();
+        return;
+    }
+    const QJsonArray a = doc.object().value("triggers").toArray();
     for (const auto& v : a) triggers_.push_back(Trigger::fromJson(v.toObject()));
     compile();
 }
@@ -256,9 +270,13 @@ void AlertCenter::save() const {
     QJsonArray a;
     for (const auto& t : triggers_) a.append(t.toJson());
     QDir().mkpath(QFileInfo(triggersPath()).absolutePath());
-    QFile f(triggersPath());
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    // Written beside and renamed over it once it's all on the disk: a crash mid-save leaves the old
+    // triggers, never half of the new ones.
+    QSaveFile f(triggersPath());
+    if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(QJsonObject{{"version", 1}, {"triggers", a}}).toJson(QJsonDocument::Indented));
+        if (!f.commit()) std::fprintf(stderr, "Cohort: couldn't save your triggers: %s\n", qPrintable(f.errorString()));
+    }
 }
 
 void AlertCenter::setTriggers(std::vector<Trigger> t) {

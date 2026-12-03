@@ -29,6 +29,24 @@ public:
     Store& operator=(const Store&) = delete;
 
     bool open(const std::string& path, std::string* err = nullptr);
+    // Every commit on this connection reaches the disk before it returns (synchronous=FULL), not
+    // just the next checkpoint: for what you enter by hand (the hunt list), which a power cut
+    // shouldn't take back. The log's import doesn't need it: what's lost is read again.
+    void setDurable();
+
+    // Before the database is opened. A damaged one (a power cut or crash mid-write, a failing
+    // disk) is moved aside and the newest good backup put in its place - or a new one started,
+    // and the logs read again; what you entered by hand (hunt list, crawl rares) is copied over
+    // from the damaged one if it still reads. A healthy one is backed up, at most once a day (two
+    // kept: <path>.backup-1, the newer, and -2).
+    struct Health {
+        enum class State { Ok, Restored, Fresh } state = State::Ok;
+        std::string damaged;     // where the damaged one went
+        std::string backup;      // the backup put in its place (Restored)
+        bool salvaged = false;   // your hunt list etc. copied over from the damaged one
+        bool backedUp = false;   // a backup made just now
+    };
+    static Health protect(const std::string& path, int64_t now);
     const std::string& path() const { return path_; }  // as given to open()
     void close();
     bool isOpen() const { return db_ != nullptr; }
@@ -261,6 +279,7 @@ private:
     sqlite3* db_ = nullptr;
     std::string path_;
     bool rebuilt_ = false;
+    std::string failed_;  // why the last commit failed
     std::vector<std::pair<const char*, sqlite3_stmt*>> cache_;
 };
 
