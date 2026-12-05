@@ -3,6 +3,7 @@
 #include <QFontDatabase>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QVariantAnimation>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -126,6 +127,13 @@ std::vector<QPointF> atlasLayout(int n, const std::vector<std::pair<int, int>>& 
 AtlasView::AtlasView(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setMinimumSize(200, 200);
+    glide_ = new QVariantAnimation(this);
+    glide_->setDuration(450);
+    glide_->setEasingCurve(QEasingCurve::OutCubic);
+    connect(glide_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
+        target_ = v.toPointF();
+        update();
+    });
 }
 
 void AtlasView::setWorld(std::vector<AtlasZone> zones, std::vector<AtlasLink> links) {
@@ -172,7 +180,17 @@ void AtlasView::setPhosphor(Phosphor p) { phosphor_ = p, update(); }
 void AtlasView::setSmooth(bool on) { smooth_ = on, update(); }
 void AtlasView::setScanlines(bool on) { scan_ = on, update(); }
 
+void AtlasView::centerOn(int zone) {
+    const int i = indexOfZone(zone);
+    if (i < 0) return;
+    glide_->stop();
+    glide_->setStartValue(target_);
+    glide_->setEndValue(zones_[static_cast<size_t>(i)].pos);
+    glide_->start();
+}
+
 void AtlasView::resetView() {
+    glide_->stop();
     double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
     for (const auto& z : zones_) {
         x0 = std::min(x0, z.pos.x()), y0 = std::min(y0, z.pos.y());
@@ -188,7 +206,7 @@ void AtlasView::resetView() {
 
 void AtlasView::paintEvent(QPaintEvent*) {
     QPainter p(this);
-    const QColor bg = screenColour(), base = phosphorInk(phosphor_);
+    const QColor bg = screenColour(), base = phosphorInk(phosphor_), words = phosphorText(phosphor_);  // lines; the words on them
     const QColor amber(255, 200, 90), you(255, 210, 90);
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     mono.setPointSizeF(std::max(8.0, mono.pointSizeF() * 0.9));
@@ -204,7 +222,7 @@ void AtlasView::paintEvent(QPaintEvent*) {
     if (zones_.empty()) {
         frame_.setDevicePixelRatio(dpr);
         p.drawImage(QPointF(0, 0), frame_);
-        p.setPen(base);
+        p.setPen(words);
         p.drawText(rect(), Qt::AlignCenter, tr("NO ZONES TO SHOW"));
         return;
     }
@@ -344,19 +362,20 @@ void AtlasView::paintEvent(QPaintEvent*) {
         if (!rect().intersects(r.toRect())) continue;
         if (std::any_of(taken.begin(), taken.end(), [&](const QRectF& o) { return o.intersects(r.adjusted(-4, -1, 4, 1)); })) continue;
         taken.push_back(r);
-        const QColor col = i == current_ ? you : (i == selected_ || i == hover_ || rank(i) == 3) ? amber : base;
+        const QColor col = i == current_ ? you : (i == selected_ || i == hover_ || rank(i) == 3) ? amber : words;
         p.fillRect(r.adjusted(-3, 0, 3, 0), QColor(bg.red(), bg.green(), bg.blue(), 215));
         p.setPen(depthShade(col, rank(i) < 4 ? 0 : std::min(kBuckets - 1, bucket(c.z) + (z.visits ? 0 : 2)), kBuckets));
         p.drawText(r, Qt::AlignCenter, text);
     }
-    p.setPen(base);
+    p.setPen(words);
     p.drawText(QPointF(14, 14 + fm.ascent()), tr("NORRATH"));
     const QString help = tr("CLICK PICK  ·  DOUBLE-CLICK OPEN  ·  DRAG TURN  ·  RIGHT-DRAG MOVE  ·  WHEEL ZOOM");
-    p.setPen(depthShade(base, 2, kBuckets));
+    p.setPen(depthShade(words, 2, kBuckets));
     p.drawText(QPointF(width() - 14 - fm.horizontalAdvance(help), 14 + fm.ascent()), help);
     p.drawText(QPointF(14, height() - 14), tr("BRIGHTER = VISITED MORE  ·  DASHED = TRANSLOCATOR  ·  AMBER = ROUTE"));
 
     // The route, spelled out in the corner: a line per zone, how far across it and on to where.
+    journeyBox_ = closeBox_ = QRectF();
     if (!journey_.empty()) {
         const qreal pad = 10, gap = 18, lineH = fm.height() + 3;
         qreal nameW = 0, detailW = 0;
@@ -364,35 +383,42 @@ void AtlasView::paintEvent(QPaintEvent*) {
             nameW = std::max(nameW, fm.horizontalAdvance(QStringLiteral("• ") + r.zone.toUpper()));
             detailW = std::max(detailW, fm.horizontalAdvance(r.detail.toUpper()));
         }
+        const QString close = QStringLiteral("[X]");
+        const qreal closeW = fm.horizontalAdvance(close);
         const qreal boxW = std::min<qreal>(width() * 0.6,
-                                        std::max({nameW + gap + detailW, fm.horizontalAdvance(journeyTitle_.toUpper()),
+                                        std::max({nameW + gap + detailW, fm.horizontalAdvance(journeyTitle_.toUpper()) + gap + closeW,
                                                   fm.horizontalAdvance(journeyFoot_.toUpper())}) + 2 * pad);
         const qreal boxH = pad * 2 + lineH * (static_cast<qreal>(journey_.size()) + 1.5) + (journeyFoot_.isEmpty() ? 0 : lineH * 1.3);
         const QRectF box(width() - 14 - boxW, height() - 34 - boxH, boxW, boxH);
         p.fillRect(box, QColor(bg.red(), bg.green(), bg.blue(), 225));
         p.setPen(depthShade(base, 2, kBuckets));
         p.drawRect(box);
+        journeyBox_ = box;
         qreal y = box.top() + pad + fm.ascent();
+        closeBox_ = QRectF(box.right() - pad - closeW - 4, box.top() + pad - 4, closeW + 8, fm.height() + 8);
+        p.setPen(closeHover_ ? amber : depthShade(words, 1, kBuckets));
+        p.drawText(QPointF(box.right() - pad - closeW, y), close);
         p.setPen(amber);
-        p.drawText(QPointF(box.left() + pad, y), fm.elidedText(journeyTitle_.toUpper(), Qt::ElideRight, boxW - 2 * pad));
+        p.drawText(QPointF(box.left() + pad, y), fm.elidedText(journeyTitle_.toUpper(), Qt::ElideRight, boxW - 2 * pad - gap - closeW));
         y += lineH * 1.5;
         for (const JourneyRow& r : journey_) {
-            p.setPen(r.here ? you : base);
+            p.setPen(r.here ? you : words);
             const QString name = fm.elidedText(QStringLiteral("• ") + r.zone.toUpper(), Qt::ElideRight, boxW - 2 * pad - detailW - gap);
             p.drawText(QPointF(box.left() + pad, y), name);
-            p.setPen(depthShade(base, 1, kBuckets));
+            p.setPen(depthShade(words, 1, kBuckets));
             const QString detail = r.detail.toUpper();
             p.drawText(QPointF(box.right() - pad - fm.horizontalAdvance(detail), y), detail);
             y += lineH;
         }
         if (!journeyFoot_.isEmpty()) {
-            p.setPen(depthShade(base, 2, kBuckets));
+            p.setPen(depthShade(words, 2, kBuckets));
             p.drawText(QPointF(box.left() + pad, y + lineH * 0.3), fm.elidedText(journeyFoot_.toUpper(), Qt::ElideRight, boxW - 2 * pad));
         }
     }
 }
 
 int AtlasView::hitTest(QPointF pos) const {
+    if (journeyBox_.contains(pos)) return -1;  // the route's box covers what's behind it
     // Smallest box wins: plates overlap on screen at a shallow angle.
     int best = -1;
     double area = 1e18;
@@ -410,15 +436,19 @@ void AtlasView::wheelEvent(QWheelEvent* e) {
 }
 
 void AtlasView::mousePressEvent(QMouseEvent* e) {
+    glide_->stop();  // you've taken the wheel
     last_ = pressAt_ = e->pos();
     button_ = e->button();
 }
 
 void AtlasView::mouseMoveEvent(QMouseEvent* e) {
     const int h = hitTest(e->position());
-    if (h != hover_) {
+    const bool onClose = closeBox_.contains(e->position());
+    if (h != hover_ || onClose != closeHover_) {
         hover_ = h;
-        setCursor(h >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        closeHover_ = onClose;
+        setCursor(h >= 0 || onClose ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        setToolTip(onClose ? tr("Drop this route") : QString());
         update();
     }
     if (button_ == Qt::NoButton) return;
@@ -439,6 +469,10 @@ void AtlasView::mouseReleaseEvent(QMouseEvent* e) {
     const bool click = (e->pos() - pressAt_).manhattanLength() < 4 && button_ == Qt::LeftButton;
     button_ = Qt::NoButton;
     if (!click) return;
+    if (closeBox_.contains(e->position())) {
+        emit journeyClosed();
+        return;
+    }
     const int h = hitTest(e->position());
     if (h >= 0) emit zoneSelected(zones_[static_cast<size_t>(h)].zone);
 }

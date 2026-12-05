@@ -4,6 +4,8 @@
 #include <QPointF>
 #include <QWidget>
 
+class QVariantAnimation;
+
 #include <vector>
 
 #include "ui/MapViews.h"
@@ -28,7 +30,8 @@ struct AtlasLink {
 std::vector<QPointF> atlasLayout(int n, const std::vector<std::pair<int, int>>& edges);
 
 // Norrath as floating map plates joined by zone-line arcs, in the same vector style as the 3D
-// map. Orbit with the mouse; click a plate to pick it, double-click to open its map.
+// map. Orbit with the mouse; click a plate to pick it, double-click to open its map. The route's
+// box in the corner has an [X] to drop it.
 class AtlasView : public QWidget {
     Q_OBJECT
 public:
@@ -49,6 +52,7 @@ public:
     void setSmooth(bool on);
     void setScanlines(bool on);
     void resetView();
+    void centerOn(int zone);  // glide the view over a zone (a World zone index), at the same zoom
     int indexOfZone(int zone) const;
     int count() const { return static_cast<int>(zones_.size()); }
     int zoneAt(int index) const { return zones_[static_cast<size_t>(index)].zone; }
@@ -56,6 +60,7 @@ public:
 signals:
     void zoneSelected(int zone);
     void zoneOpened(int zone);
+    void journeyClosed();  // the [X] on the route's box
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -83,6 +88,9 @@ private:
     QImage frame_;
     struct Hit { QRectF rect; int index; };
     std::vector<Hit> hits_;
+    QRectF journeyBox_, closeBox_;  // where the route's box and its [X] were drawn
+    bool closeHover_ = false;
+    QVariantAnimation* glide_ = nullptr;
 };
 
 }  // namespace eqb::ui

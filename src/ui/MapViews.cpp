@@ -380,11 +380,14 @@ QColor phosphorInk(Phosphor p) {
     switch (p) {
         case Phosphor::Amber: return QColor(245, 175, 60);
         case Phosphor::White: return QColor(212, 218, 226);
+        case Phosphor::Red: return QColor(240, 72, 60);
         case Phosphor::Green:
         case Phosphor::MapColours: break;
     }
     return QColor(96, 226, 132);
 }
+
+QColor phosphorText(Phosphor p) { return p == Phosphor::Red ? QColor(236, 236, 236) : phosphorInk(p); }
 
 QColor depthShade(const QColor& c, int bucket, int buckets) {
     const QColor bg = screenColour();
@@ -726,14 +729,15 @@ void WireView::paintEvent(QPaintEvent*) {
     }
     const QColor bg = screenColour();
     hits_.clear();
-    const QColor base = ink();
+    const QColor base = ink(), words = phosphorText(phosphor_);  // lines, and the words on them
+    const bool red = phosphor_ == Phosphor::Red;
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     mono.setPointSizeF(std::max(8.0, mono.pointSizeF() * 0.95));
     p.setFont(mono);
     const QFontMetricsF fm(mono);
     if (segs_.empty()) {
         p.fillRect(rect(), bg);
-        p.setPen(base);
+        p.setPen(words);
         p.drawText(rect(), Qt::AlignCenter, c_.map ? tr("NOTHING TO DRAW AT THIS HEIGHT") : tr("NO MAP IN YOUR GAME FOLDER"));
         return;
     }
@@ -1023,7 +1027,8 @@ void WireView::paintEvent(QPaintEvent*) {
         const QPointF s = toScreen(pin.c) / dpr;
         if (!rect().contains(s.toPoint())) continue;
         const QColor col = depthShade(m.kind == MapMarker::You    ? QColor(255, 210, 90)
-                                      : m.kind == MapMarker::Exit ? base
+                                      : m.kind == MapMarker::Exit ? words
+                                      : red                       ? QColor(255, 175, 160)  // a named mob, off the red lines
                                                                   : QColor(240, 120, 120),
                                       bucketOf(pin.c.z), kBuckets);
         if (m.kind == MapMarker::Npc) {  // common mobs: a dot, no words
@@ -1048,7 +1053,7 @@ void WireView::paintEvent(QPaintEvent*) {
     }
 
     // Readout.
-    p.setPen(base);
+    p.setPen(words);
     const V3 at = cam.pos;
     float heading = 90 - yaw_ * 180 / kPi;  // compass: 0 = north
     heading = std::fmod(std::fmod(heading, 360.0f) + 360.0f, 360.0f);
@@ -1063,7 +1068,7 @@ void WireView::paintEvent(QPaintEvent*) {
     p.drawText(QPointF(14, height() - 14), read);
     const QString help = walk_ ? tr("W A S D MOVE  ·  DRAG OR ARROWS TURN  ·  Q E UP DOWN  ·  SHIFT RUN  ·  ESC LEAVE")
                                : tr("DRAG TURN  ·  RIGHT-DRAG MOVE  ·  WHEEL ZOOM  ·  DOUBLE-CLICK WALK");
-    p.setPen(depthShade(base, 2, kBuckets));
+    p.setPen(depthShade(words, 2, kBuckets));
     p.drawText(QPointF(width() - 14 - fm.horizontalAdvance(help), 14 + fm.ascent()), help);
     if (walk_ && minimap_) paintMinimap(p, base);
 }

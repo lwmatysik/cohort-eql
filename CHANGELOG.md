@@ -8,6 +8,12 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 - Maps: a zone you picked becomes your journey as soon as you zone along the way there - the route
   no longer vanishes at the first zone line unless you'd pressed Go there.
+- Maps: you can change your mind mid-journey - pick a zone off its way and that way is drawn instead,
+  and becomes your journey when you take it (or press Go there). Picking one along the way keeps it.
+- Maps: an **[X]** on the world map's route box drops the journey (or the way you're looking at).
+- Maps: picking a zone - in the list, by search, from a map exit - glides the world map over it. Picking
+  one in the list now draws its way there too (only picks on the world map did).
+- Maps: **Red phosphor** for the 3D and world maps - red lines, white words.
 - Maps: routes through a dock that names an ocean ("Butcherblock/Ocean of Tears/Qeynos" in East
   Freeport) go into the ocean and on by its translocators, instead of straight to Butcherblock or
   Qeynos - East Freeport to Butcherblock is now via Ocean of Tears, as in game.

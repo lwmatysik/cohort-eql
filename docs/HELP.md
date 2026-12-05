@@ -85,7 +85,11 @@ empty box for the searches you ran lately.
   Pick a zone to look at it: the way there from where you are is listed and drawn on the world map.
   Zone along that way and it becomes your journey (or make it one at once with **Go there**): the
   route stays locked on it as you zone through the ones between ("To Plane of Hate · clear"), and
-  clears itself when you arrive. Zone anywhere else and the way you'd only looked at goes. The world map's corner spells the route out - **Your journey
+  clears itself when you arrive. Zone anywhere else and the way you'd only looked at goes. Changed
+  your mind? Pick another zone mid-journey and its way is drawn instead; take it (or **Go there**)
+  and it's your journey from then. A zone you pick along the way leaves the journey as it is. The
+  **[X]** on the route's box drops it. Picking a zone anywhere also moves the world map over it. The
+  world map's corner spells the route out - **Your journey
   to ...** - a line per zone with how far across it to the next zone line, and the total on foot:
   straight lines between zone lines on the game's own maps, in game units, from your last `/loc`
   in the zone you're in. A **?** is a stretch the maps can't tell: a zone line they don't mark, or

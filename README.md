@@ -94,7 +94,7 @@ crash or power cut can't cost anything the log doesn't still have.
   lines - orbit it, or walk it first-person with W A S D. Map lines rise into wireframe walls that
   can be solid (hidden-line, like early-80s dungeon crawlers) and that you can't walk through
   (ramps and stairs are followed), with a minimap inset, fly-to for named mobs and exits, a slow
-  idle orbit, and green, amber or white phosphor. Drawn in device pixels, so it stays sharp at
+  idle orbit, and green, amber, white or red phosphor. Drawn in device pixels, so it stays sharp at
   fractional display scaling. A **World** view shows every Legends zone as a floating miniature
   of its own map, joined by zone-line and translocator arcs, brighter where you've spent time,
   with the route to the picked zone lit up and spelled out in its corner: each zone on the way with

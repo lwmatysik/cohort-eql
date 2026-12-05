@@ -89,8 +89,10 @@ private:
 };
 
 // Phosphor colours and the dark "screen" shared by the 3D views.
-enum class Phosphor { Green, Amber, White, MapColours };
+// (Saved by number: new ones go at the end.)
+enum class Phosphor { Green, Amber, White, MapColours, Red };
 QColor phosphorInk(Phosphor p);
+QColor phosphorText(Phosphor p);  // the words on it: the ink, or white on red
 inline QColor screenColour() { return QColor(6, 8, 7); }
 // `c` faded toward the screen colour: bucket 0 = full, last bucket = dim. Solid colours, not
 // transparency, so overlapping lines don't pile up into glare.

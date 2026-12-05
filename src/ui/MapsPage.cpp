@@ -145,8 +145,11 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     band_->setToolTip(tr("Zones with floors stacked on each other: show one height at a time"));
     bar->addWidget(band_);
     phosphor_ = new QComboBox(mid);
-    phosphor_->addItems({tr("Green phosphor"), tr("Amber phosphor"), tr("White phosphor"), tr("Map colours")});
-    phosphor_->setCurrentIndex(cfg.value("Maps/Phosphor", 0).toInt());
+    for (auto [name, look] : {std::pair{tr("Green phosphor"), Phosphor::Green}, {tr("Amber phosphor"), Phosphor::Amber},
+                              {tr("White phosphor"), Phosphor::White}, {tr("Red phosphor"), Phosphor::Red},
+                              {tr("Map colours"), Phosphor::MapColours}})
+        phosphor_->addItem(name, static_cast<int>(look));  // saved as the look, not the row
+    phosphor_->setCurrentIndex(std::max(0, phosphor_->findData(cfg.value("Maps/Phosphor", 0).toInt())));
     bar->addWidget(phosphor_);
     walls_ = new QComboBox(mid);
     walls_->addItems({tr("Flat lines"), tr("Low walls"), tr("Walls"), tr("Tall walls")});
@@ -409,7 +412,7 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     connect(list_, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* it) {
         if (!it) return;
         const int z = it->data(Qt::UserRole).toInt();
-        if (z >= 0 && z != zone_) loadZone(z, true);
+        if (z >= 0 && z != zone_) showZone(z);  // a pick like any other: its way drawn, the world map over it
     });
     for (auto* l : layers_) connect(l, &QCheckBox::toggled, this, [this] { pushContent(false); });
     connect(labels_, &QCheckBox::toggled, this, [this](bool on) {
@@ -421,14 +424,23 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
         settings().setValue("Maps/Mobs", i);
         pushContent(false);
     });
-    connect(phosphor_, &QComboBox::currentIndexChanged, this, [this](int i) {
-        settings().setValue("Maps/Phosphor", i);
-        wire_->setPhosphor(static_cast<WireView::Phosphor>(i));
-        atlas_->setPhosphor(static_cast<Phosphor>(i));
+    connect(phosphor_, &QComboBox::currentIndexChanged, this, [this] {
+        const int look = phosphor_->currentData().toInt();
+        settings().setValue("Maps/Phosphor", look);
+        wire_->setPhosphor(static_cast<Phosphor>(look));
+        atlas_->setPhosphor(static_cast<Phosphor>(look));
     });
-    wire_->setPhosphor(static_cast<WireView::Phosphor>(phosphor_->currentIndex()));
-    atlas_->setPhosphor(static_cast<Phosphor>(phosphor_->currentIndex()));
-    connect(atlas_, &AtlasView::zoneSelected, this, &MapsPage::showZone);
+    wire_->setPhosphor(static_cast<Phosphor>(phosphor_->currentData().toInt()));
+    atlas_->setPhosphor(static_cast<Phosphor>(phosphor_->currentData().toInt()));
+    connect(atlas_, &AtlasView::zoneSelected, this, [this](int z) {  // picked right there: the view stays put
+        preview_ = z;
+        viewZone(z);
+    });
+    connect(atlas_, &AtlasView::journeyClosed, this, [this] {  // the [X]: no journey, no way drawn
+        setDestination(-1);
+        preview_ = -1;
+        fillRoute();
+    });
     connect(atlas_, &AtlasView::zoneOpened, this, [this](int z) {
         mode_->button(1)->click();
         showZone(z);
@@ -1056,6 +1068,7 @@ void MapsPage::pushContent(bool refit) {
 void MapsPage::showZone(int zone) {
     preview_ = zone;
     viewZone(zone);
+    atlas_->centerOn(zone);  // and the world map over it
 }
 
 void MapsPage::viewZone(int zone) {
@@ -1178,14 +1191,26 @@ void MapsPage::fillRoute() {
     // Your journey (Go there), or the zone you're looking at: the way there either way. A journey's
     // is drawn on the world map and kept as you zone along it; one you picked to look at, until you
     // zone; one the map is only still showing (you've moved on since), not at all.
-    const bool journey = dest_ >= 0;
+    World::RouteOptions opt;
+    opt.ports = routePorts_->isChecked();
+    opt.translocators = routeTransloc_->isChecked();
+    // A zone picked while on a journey, off its way: you're changing your mind - its way is drawn
+    // instead, and taking it (or Go there) makes it the journey. One on the way, the journey stays.
+    bool picked = preview_ >= 0 && preview_ == zone_ && preview_ != current_;
+    if (picked && dest_ >= 0 && current_ >= 0) {
+        if (preview_ == dest_) picked = false;
+        else
+            for (const auto& st : world_.route(current_, dest_, opt))
+                if (st.zone == preview_) picked = false;
+    }
+    const bool journey = dest_ >= 0 && !picked;
     const int target = journey ? dest_ : zone_;
-    const bool drawn = journey || (preview_ >= 0 && preview_ == zone_);
+    const bool drawn = journey || picked;
     std::vector<int> routeZones;
     std::vector<AtlasView::JourneyRow> rows;  // the route spelled out on the world map
     QString rowsTitle, rowsFoot;
     auto tellAtlas = qScopeGuard([&] {
-        if (!journey && drawn) previewRoute_ = routeZones;
+        previewRoute_ = picked ? routeZones : std::vector<int>{};
         atlas_->setState(current_, target, drawn ? routeZones : std::vector<int>{});
         atlas_->setJourney(rowsTitle, drawn ? rows : std::vector<AtlasView::JourneyRow>{}, rowsFoot);
     });
@@ -1198,15 +1223,17 @@ void MapsPage::fillRoute() {
         route_->setText(dim(arrived ? tr("You've arrived.") : tr("You're here.")));
         return;
     }
-    World::RouteOptions opt;
-    opt.ports = routePorts_->isChecked();
-    opt.translocators = routeTransloc_->isChecked();
     const auto steps = world_.route(current_, target, opt);
     // A journey: where it's headed (kept as you zone along it), and a way to drop it. Else the way
-    // to what you're looking at, and a way to make it one.
+    // to what you're looking at, and a way to make it one - instead of the journey, if there is one.
     const QString name = U(world_.zones()[static_cast<size_t>(target)].name).toHtmlEscaped();
-    const QString head = journey ? QStringLiteral("<p>%1 &nbsp;<a href='clearroute'>%2</a></p>").arg(tr("To <b>%1</b>").arg(name), tr("clear"))
-                                 : QStringLiteral("<p>%1 &nbsp;<a href='goto'>%2</a></p>").arg(tr("The way to <b>%1</b>").arg(name), tr("Go there"));
+    QString head = journey ? QStringLiteral("<p>%1 &nbsp;<a href='clearroute'>%2</a></p>").arg(tr("To <b>%1</b>").arg(name), tr("clear"))
+                           : QStringLiteral("<p>%1 &nbsp;<a href='goto'>%2</a></p>").arg(tr("The way to <b>%1</b>").arg(name), tr("Go there"));
+    const QString oldName = dest_ >= 0 && !journey ? U(world_.zones()[static_cast<size_t>(dest_)].name) : QString();
+    if (!oldName.isEmpty())
+        head += dim(tr("Instead of your journey to %1, once you take this way. <a href='view:%2'>Show that</a>")
+                        .arg(oldName.toHtmlEscaped())
+                        .arg(dest_));
     if (steps.empty()) {
         route_->setText(head + dim(tr("No known way from %1.").arg(U(world_.zones()[static_cast<size_t>(current_)].name).toHtmlEscaped())));
         return;
@@ -1255,6 +1282,7 @@ void MapsPage::fillRoute() {
         rowsFoot = tr("≈ %1 units on foot · %n zone line(s)", nullptr, lines).arg(here.toString(qRound64(total)));
         if (unknown) rowsFoot += tr(" · %n not on the maps", nullptr, unknown);
         if (!start) rowsFoot += tr(" · /loc for the first");
+        if (!oldName.isEmpty()) rowsTitle += tr(" - not %1, once you take it").arg(oldName);
     }
 
     QString html = head + "<ol style='margin-left:-20px'>";
@@ -1307,7 +1335,8 @@ void MapsPage::updatePage(const Snapshot& s, bool dbChanged) {
             // Zoned along the way to a zone you'd picked: you're going there - your journey now,
             // kept until you arrive. Zoned anywhere else: the way you'd looked at is from
             // somewhere else now, and goes.
-            if (preview_ >= 0 && dest_ < 0 && current_ >= 0 &&
+            // (previewRoute_ is only the way to a zone you picked off your journey's, if you have one.)
+            if (preview_ >= 0 && current_ >= 0 &&
                 std::find(previewRoute_.begin() + (previewRoute_.empty() ? 0 : 1), previewRoute_.end(), current_) != previewRoute_.end())
                 setDestination(preview_);
             preview_ = -1;
@@ -1335,17 +1364,19 @@ void MapsPage::captureExtras(const QString& prefix) {
         QApplication::processEvents();
         window()->grab().save(QStringLiteral("%1-%2.png").arg(prefix, name));
     };
-    struct Pose { const char* zone; int view; int phosphor; bool walk; const char* name; };
-    const Pose poses[] = {{"Lower Guk", 0, 0, false, "guk-2d"},     {"Lower Guk", 1, 0, false, "guk-3d"},
-                          {"Lower Guk", 1, 0, true, "guk-walk"},    {"East Freeport", 1, 1, false, "efp-3d-amber"},
-                          {"Butcherblock Mountains", 0, 0, false, "bb-2d"}, {"Butcherblock Mountains", 2, 0, false, "world"},
-                          {"The Ruins of Old Guk", 0, 0, false, "ruins-guk-2d"}, {"Plane of Hate", 0, 0, false, "hate-2d"},
-                          {"Plane of Hate", 1, 0, false, "hate-3d"},          {"Plane of Hate", 1, 0, true, "hate-walk"}};
+    struct Pose { const char* zone; int view; Phosphor phosphor; bool walk; const char* name; };
+    constexpr Phosphor G = Phosphor::Green, A = Phosphor::Amber, R = Phosphor::Red;
+    const Pose poses[] = {{"Lower Guk", 0, G, false, "guk-2d"},     {"Lower Guk", 1, G, false, "guk-3d"},
+                          {"Lower Guk", 1, G, true, "guk-walk"},    {"East Freeport", 1, A, false, "efp-3d-amber"},
+                          {"East Freeport", 1, R, false, "efp-3d-red"}, {"Butcherblock Mountains", 2, R, false, "world-red"},
+                          {"Butcherblock Mountains", 0, G, false, "bb-2d"}, {"Butcherblock Mountains", 2, G, false, "world"},
+                          {"The Ruins of Old Guk", 0, G, false, "ruins-guk-2d"}, {"Plane of Hate", 0, G, false, "hate-2d"},
+                          {"Plane of Hate", 1, G, false, "hate-3d"},          {"Plane of Hate", 1, G, true, "hate-walk"}};
     for (const Pose& p : poses) {
         const int z = world_.find(p.zone);
         if (z < 0) continue;
         mode_->button(p.view)->click();
-        phosphor_->setCurrentIndex(p.phosphor);
+        phosphor_->setCurrentIndex(phosphor_->findData(static_cast<int>(p.phosphor)));
         showZone(z);
         wire_->setWalking(p.walk);
         if (p.view == 2) {  // let the map miniatures arrive
