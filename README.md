@@ -66,7 +66,8 @@ crash or power cut can't cost anything the log doesn't still have.
   markers, kills and deaths, stance and invocation changes. Hover reads a second across every lane;
   click jumps the combat log there.
 - **Sharing**: copy a fight (or the session) as one line for EQ chat, as a table for Discord, or as
-  an image; or save it as a PNG. Nothing is uploaded anywhere.
+  an infographic - a picture with your DPS, share and biggest hit, everyone's damage, your abilities
+  and the fight over time - or save it as a PNG. Nothing is uploaded anywhere.
 - **Combat log**: the selected fight's own lines, read back from the game log by byte range when
   you open it - nothing raw is stored.
 - **Floating meter**: frameless, always on top, draggable, resizable, adjustable opacity
@@ -202,6 +203,15 @@ crash or power cut can't cost anything the log doesn't still have.
   every step and how far along its count is (race, class and deity unlocks included). A short list
   over the game reminds you to export your inventory, spellbook and achievements and type `/who`
   when Cohort's copy is missing or out of date, and ticks each off as you do it.
+- **To-do**: your adventurer's to-do list, as a tab and an overlay over the game (Ctrl+T). "Kill",
+  "Loot" and "Go to" items tick themselves off when the log says you (or your pet) did it - type
+  "kill a greater kobold" and it knows; the rest you tick with a click.
+- **Stopwatch** (Ctrl+Shift+T): an overlay with start, pause, laps and reset; it keeps counting
+  while Cohort is closed.
+- **Game settings backup** (File > Back Up / Restore Game Settings): the game's own options, each
+  character's hot buttons and window layout, the login screen, address book and your UI skins in
+  one zip - restored on another computer keeping that one's screen settings, or onto another
+  character.
 - **Factions**: every faction change the log reported, summed per faction for the session and
   all time, with each hit. The game prints changes, not standings, and the tab says so.
 - **Title bar**: who's playing - "Cohort - Brannock 50 [SHD/SHM/NEC]", the classes from `/who` (one,

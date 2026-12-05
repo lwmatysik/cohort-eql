@@ -34,6 +34,7 @@
 #include "core/Knowledge.h"
 #include "ui/Charts.h"
 #include "ui/FightBrowser.h"
+#include "ui/FightCard.h"
 #include "ui/Timeline.h"
 #include "ui/Util.h"
 
@@ -423,6 +424,7 @@ void CombatPanel::captureExtras(const QString& prefix) {
         QApplication::processEvents();
         window()->grab().save(prefix + "-oldest.png");
     }
+    shareCard().save(prefix + "-infographic.png");
     QFile f(prefix + "-share.txt");
     if (f.open(QIODevice::WriteOnly)) f.write((shareText(false) + "\n\n" + shareText(true) + "\n").toUtf8());
     viewGroup_->button(0)->setChecked(true);
@@ -553,6 +555,7 @@ void CombatPanel::rebuild() {
 
     shareTitle_ = overall ? tr("This session (%1 fights)").arg(o.fights) : U(fight->title());
     shareSeconds_ = seconds;
+    shareFight_ = overall ? std::make_shared<const Encounter>(o.totals) : fight;
     rebuildActors(*e, seconds);
     rebuildChart(overall ? nullptr : fight.get(), session);
     rebuildMobs(*e);
@@ -952,16 +955,62 @@ QString CombatPanel::shareText(bool discord) const {
     return out + "```";
 }
 
+QImage CombatPanel::shareCard() const {
+    if (!shareFight_) return {};
+    const Encounter& e = *shareFight_;
+    const bool overall = scopeGroup_->checkedId() == 1;
+    const MeterMode m = mode();
+    FightCard c;
+    c.kind = m == MeterMode::Heals ? FightCard::Kind::Healing : m == MeterMode::Taken ? FightCard::Kind::Taken : FightCard::Kind::Damage;
+    c.title = shareTitle_;
+    c.seconds = shareSeconds_;
+    c.character = U(snap_.status.character);
+    if (!overall) {
+        c.zone = U(e.zone);
+        c.when = QDateTime::fromSecsSinceEpoch(e.start).toString(tr("ddd d MMM yyyy  ·  hh:mm"));
+        c.mobs = static_cast<int>(e.targets.size());
+    } else if (!snap_.session.start) {
+        c.when = QString();
+    } else {
+        c.when = QDateTime::fromSecsSinceEpoch(snap_.session.start).toString(tr("ddd d MMM yyyy"));
+    }
+    // Everyone, whatever "Just me" shows, with you picked out.
+    for (const auto& a : buildActors(e, m, mergePets(), snap_.pets, snap_.status.character)) {
+        c.rows.push_back({a.label, a.total, a.you});
+        if (a.key != "You") continue;
+        for (const auto& [k, st] : a.skills) c.abilities.push_back({U(k), st.total, st.max, st.hits, st.crits});
+    }
+    std::sort(c.abilities.begin(), c.abilities.end(), [](const auto& x, const auto& y) { return x.total > y.total; });
+    if (!overall) {
+        const size_t n = static_cast<size_t>(e.duration());
+        c.you = smooth(e.tlYou, n);
+        c.group = smooth(e.tlGroup, n);
+        c.taken = smooth(e.tlTaken, n);
+    }
+    return renderFightCard(c);
+}
+
 void CombatPanel::showShareMenu() {
     QMenu menu(this);
     menu.addAction(tr("Copy for EQ chat"), this, [this] { QApplication::clipboard()->setText(shareText(false)); });
     menu.addAction(tr("Copy for Discord"), this, [this] { QApplication::clipboard()->setText(shareText(true)); });
-    menu.addSeparator();
-    menu.addAction(tr("Copy as image"), this, [this] { QApplication::clipboard()->setImage(stack_->currentWidget()->grab().toImage()); });
-    menu.addAction(tr("Save as image..."), this, [this] {
+    auto fileName = [this] {
         QString base = shareTitle_;
         base.replace(QRegularExpression("[^A-Za-z0-9 +-]"), "").replace(' ', '-');
-        const QString path = QFileDialog::getSaveFileName(this, tr("Save image"), base.toLower() + ".png", tr("PNG images (*.png)"));
+        return base.toLower() + ".png";
+    };
+    menu.addSeparator();
+    QAction* card = menu.addAction(tr("Copy as infographic"), this, [this] { QApplication::clipboard()->setImage(shareCard()); });
+    card->setEnabled(shareFight_ != nullptr);
+    QAction* saveCard = menu.addAction(tr("Save as infographic..."), this, [this, fileName] {
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save infographic"), fileName(), tr("PNG images (*.png)"));
+        if (!path.isEmpty()) shareCard().save(path, "PNG");
+    });
+    saveCard->setEnabled(shareFight_ != nullptr);
+    menu.addSeparator();
+    menu.addAction(tr("Copy screenshot of this view"), this, [this] { QApplication::clipboard()->setImage(stack_->currentWidget()->grab().toImage()); });
+    menu.addAction(tr("Save screenshot of this view..."), this, [this, fileName] {
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save image"), fileName(), tr("PNG images (*.png)"));
         if (!path.isEmpty()) stack_->currentWidget()->grab().save(path, "PNG");
     });
     menu.exec(QCursor::pos());

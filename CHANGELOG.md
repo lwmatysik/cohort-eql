@@ -6,6 +6,31 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.7.2 - 2026-12-05
+
+- **To-do** tab and overlay (Ctrl+T): your adventurer's to-do list over the game. "Kill", "Loot" and
+  "Go to" items tick themselves off when the log says you (or your pet) did it - type "kill a greater
+  kobold" and it knows; tick the rest with a click.
+- **Stopwatch** overlay (Ctrl+Shift+T): start, pause, laps and reset, right over the game - and it
+  keeps counting while Cohort is closed.
+- Combat: **Share > Copy as infographic** (or Save) - the fight as a picture to paste into Discord:
+  your DPS, share and biggest hit, everyone's damage, your abilities and the fight over time. It
+  works for healing, damage taken and a whole session too.
+- **File > Back Up Game Settings** and **Restore Game Settings**: the game's own settings - options,
+  each character's hot buttons and window layout, the login screen, address book, ignore list and
+  your UI skins - in one zip, to move to another computer or keep safe. A restore can keep that
+  computer's screen and graphics settings, put one character's layout on another, and saves what
+  was there first.
+- Fights: another player fighting near you no longer counts as your fight. It took over the Combat
+  tab, the meters and the Overview (with nothing under **Just me**) - after a Dungeon Crawl drops you
+  into a busy zone, say. Your logs are read again once, to clear such fights out of your history.
+- Maps: dragging or zooming the 3D map and the world map draws at most 60 frames a second, not one
+  per mouse movement - it took a whole CPU core with a fast mouse, and now takes about a third.
+- Maps: the 3D map's slow idle spin pauses while Cohort isn't the window you're using - behind the
+  game it kept drawing 25 frames a second for nobody. It picks up again when you come back.
+- Maps: a named mob's wiki page opens with **Ctrl+click** (or Shift+click) on its label, in 2D and
+  3D - a plain click there no longer throws you out to the browser mid-drag.
+
 ## 0.7.1 - 2026-12-04
 
 - Maps: a zone you picked becomes your journey as soon as you zone along the way there - the route

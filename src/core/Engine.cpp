@@ -100,7 +100,7 @@ Snapshot Engine::snapshot() const {
     s.version = version_.load();
     s.status = status_;
     s.session = tracker_.session();
-    if (const Encounter* a = tracker_.active()) s.active = std::make_shared<Encounter>(*a);
+    if (const Encounter* a = tracker_.active(); a && a->yours()) s.active = std::make_shared<Encounter>(*a);
     s.recent.assign(tracker_.recent().begin(), tracker_.recent().end());
     s.pets.insert(tracker_.pets().begin(), tracker_.pets().end());
     return s;

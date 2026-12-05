@@ -94,6 +94,13 @@ int64_t Encounter::dealtBy(std::string_view name, bool includePets) const {
     return sum;
 }
 
+bool Encounter::yours() const {
+    for (const auto* side : {&dealt, &taken, &heals})
+        for (const auto& [name, a] : *side)
+            if (name == "You" || a.owner == "You") return true;
+    return false;
+}
+
 bool Pending::empty() const {
     return encounters.empty() && kills.empty() && loot.empty() && coin.empty() && exp.empty() &&
            levels.empty() && deaths.empty() && zones.empty() && aa.empty() && pets.empty() && logins.empty() && states.empty() &&
@@ -234,7 +241,7 @@ void Tracker::touchMob(std::string_view mob, int64_t ts, int64_t dmg) {
 void Tracker::closeEncounter() {
     if (!active_) return;
     active_->end = std::max(active_->start, lastActivity_);
-    if (active_->totalDealt > 0 || active_->totalTaken > 0) {
+    if ((active_->totalDealt > 0 || active_->totalTaken > 0) && active_->yours()) {
         EncounterPtr done(active_.release());
         recent_.push_front(done);
         while (recent_.size() > cfg_.recentLimit) recent_.pop_back();
@@ -624,7 +631,9 @@ void Tracker::setPet(const std::string& pet, const std::string& owner, int64_t t
 void Tracker::seed(SessionStats s, std::vector<EncounterPtr> recentNewestFirst,
                    std::vector<std::pair<std::string, std::string>> pets) {
     session_ = std::move(s);
-    recent_.assign(recentNewestFirst.begin(), recentNewestFirst.end());
+    recent_.clear();
+    for (auto& e : recentNewestFirst)
+        if (e && e->yours()) recent_.push_back(std::move(e));  // saved before others' fights were left out
     for (auto& [pet, owner] : pets) pets_[pet] = owner;
 }
 

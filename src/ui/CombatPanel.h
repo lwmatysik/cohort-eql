@@ -1,4 +1,5 @@
 #pragma once
+#include <QImage>
 #include <QWidget>
 
 #include <array>
@@ -56,6 +57,7 @@ private:
     void rebuildTimeline(const Encounter* fight);
     void showShareMenu();
     QString shareText(bool discord) const;
+    QImage shareCard() const;  // the infographic
     void jumpLogTo(int64_t ts);
     EncounterPtr selected() const;
     void openBrowser();
@@ -103,6 +105,7 @@ private:
     TimeChart* actorChart_ = nullptr;
     AbilityCard* abilityCard_ = nullptr;
     int64_t shareSeconds_ = 1;
+    EncounterPtr shareFight_;  // what's shown: the fight, or the session merged into one
     QCheckBox* merge_ = nullptr;
 
     // Body

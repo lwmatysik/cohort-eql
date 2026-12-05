@@ -17,6 +17,19 @@
 
 namespace eqb::ui {
 
+// A view's redraws while you drag or zoom it, at most one a frame (~60 a second). A mouse sends
+// up to a thousand moves a second, and drawing every one of them kept a core busy.
+class FramePacer : public QObject {
+public:
+    explicit FramePacer(QWidget* view);
+    void request();
+
+private:
+    QWidget* view_;
+    QTimer timer_;
+    QElapsedTimer last_;  // when the last frame was asked for (it's drawn a little after)
+};
+
 // Something to pin on a map, in map-file coordinates.
 struct MapMarker {
     enum Kind { Exit, You, YouBefore, Succor, Named, Npc, Spawn };
@@ -141,6 +154,9 @@ protected:
     void focusOutEvent(QFocusEvent*) override;
     void showEvent(QShowEvent*) override;
     void hideEvent(QHideEvent*) override;
+    void changeEvent(QEvent*) override;  // Cohort's window active or not: the idle orbit with it
+    // The slow idle spin: only while you're looking at Cohort, not with it behind the game.
+    bool orbiting() const;
     void resizeEvent(QResizeEvent* e) override;
 
 private:
@@ -179,6 +195,7 @@ private:
     QSet<int> keys_;
     QTimer timer_;
     QElapsedTimer clock_;
+    FramePacer pacer_{this};
     QPoint last_;
     Qt::MouseButton button_ = Qt::NoButton;
     struct Hit { QRectF rect; int zone; QString url; };

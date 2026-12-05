@@ -67,8 +67,10 @@ empty box for the searches you ran lately.
   and what killed you last.
 - **Combat** - one fight or the whole session ("Overall"): damage, healing and damage taken per
   person and per ability, DPS over time, procs, stances. Click a fight in the browser for its
-  details and its own log lines; share a fight to chat or Discord. Right-click a name to mark it
-  as your pet.
+  details and its own log lines; share a fight to chat or Discord, or as an infographic - a
+  picture of the fight (who did what, your abilities, DPS over time) to paste anywhere.
+  Right-click a name to mark it as your pet. A fight is yours once you or your pet hits, is hit or
+  heals in it - another player's fight going on near you isn't counted.
 - **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest
   for you, and what it's for. The **Exaltation** column (and the item's page and card) shows the
@@ -94,6 +96,8 @@ empty box for the searches you ran lately.
   straight lines between zone lines on the game's own maps, in game units, from your last `/loc`
   in the zone you're in. A **?** is a stretch the maps can't tell: a zone line they don't mark, or
   a translocator or port (shown as such).
+  Click a zone line's label to go to that zone's map; **Ctrl+click** (or Shift+click) a named
+  mob's label for its wiki page - a plain click there just moves the map.
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
   trusts the places you stood; bind /loc to a key you press often for a good trail.
   - **Spawn points** (Display > Spawn points): a kill right after one of your /locs happened about
@@ -165,6 +169,12 @@ empty box for the searches you ran lately.
   steps, and the counts ("2,167 / 10,000"). The race, class and deity unlocks are under *Untapped
   Potential*. Show the open ones, all, or the done ones, and filter by name or step. Type the
   command again in game and the tab brings itself up to date.
+- **To-do** - your adventurer's to-do list. Pick what kind of thing it is: **Kill** a mob, **Loot** an
+  item or **Go to** a zone tick themselves off when your log says you (or your pet) did it - part of a
+  name will do ("Golden Efreeti Boots" is done by looting the +4 ones); **Do** is anything else, for
+  you to tick. Double-click to rename, drag to reorder, right-click to change its kind. **Untick
+  all** starts a routine again. The to-do overlay (Ctrl+T) shows the list over the game; click an
+  item there to tick it.
 - **Timers** - countdowns (your triggers, spell, mez and ability timers), named mobs you've seen die
   with when they're back, and your tasks (weekly ones marked with how far into the week they are).
   - A named's respawn is **your time** if you set one (**Set my respawn time...**), else what **your
@@ -201,6 +211,8 @@ beneath - turn it off again to move one or use its menu.
 | Alerts | View > Alerts Overlay (Ctrl+J) | what just fired, and countdowns |
 | Buffs | View > Buffs Overlay (Ctrl+B) | the spells on you, with time left |
 | Leveling | View > Leveling Overlay (Ctrl+E) | how far into the level (or the next AA), experience an hour, time and kills to go |
+| To-do | View > To-do Overlay (Ctrl+T) | your to-do list: click an item to tick it off |
+| Stopwatch | View > Stopwatch (Ctrl+Shift+T) | start, pause, laps and reset - it keeps running while Cohort is closed |
 | Your own | View > Custom Overlays | the widgets you pick, stacked |
 
 **Custom overlays** are yours to put together. **View > Custom Overlays > New Overlay** starts from
@@ -307,6 +319,29 @@ as a copy of the other - is kept once. Your log is kept as it was beside it
 **Close the game completely first**: it keeps the log open while it runs, and would go on writing to
 the old one. Or choose **Save a merged copy** to leave your log alone.
 
+### Your game settings
+
+**File > Back Up Game Settings** saves the game's own settings into one zip: its options
+(`eqclient.ini`), each character's hot buttons, window layout, chat windows and socials, the login
+screen, your address book and ignore list, and any UI skin of your own in `uifiles`. Logs and the
+game's own files stay out of it.
+
+On the other computer (or after a reinstall), **File > Restore Game Settings** puts them back.
+You pick what to restore, and:
+
+- **Keep this computer's screen and graphics settings** - on by default: resolution, full screen,
+  window position, graphics quality, frame rate caps and UI scale stay as they are on this
+  computer, and the rest comes from the backup. Window layouts adjust to the screen size by
+  themselves.
+- **as** - a character can be restored as another one of yours: an alt takes on your main's
+  hot bars and layout.
+
+The settings there before are saved first, in a "before restore" zip in Cohort's data folder (see
+[Your data](#your-data)) - restore that one to go back. **Camp to the desktop first**: the game saves
+its settings when you camp, over anything restored while it runs.
+
+The zip holds the files as they sit in the game folder, so you can also unpack it there by hand.
+
 ## Keyboard shortcuts
 
 | Keys | Does |
@@ -315,6 +350,7 @@ the old one. Or choose **Save a merged copy** to leave your log alone.
 | Ctrl+K | choose character |
 | Ctrl+O | open a log file |
 | Ctrl+M / Ctrl+L / Ctrl+J / Ctrl+B / Ctrl+E | floating meter / crawl checklist / alerts / buffs / leveling overlay |
+| Ctrl+T / Ctrl+Shift+T | to-do overlay / stopwatch |
 | Ctrl+Shift+F | search everything |
 | Ctrl+F | search the live feed (on that tab), or this help (in it) |
 | Enter / Shift+Enter | send / new line, in the assistant |

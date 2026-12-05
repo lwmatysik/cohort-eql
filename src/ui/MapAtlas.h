@@ -85,6 +85,7 @@ private:
     float yaw_ = -1.2f, pitch_ = -0.85f, dist_ = 2000;
     QPoint last_, pressAt_;
     Qt::MouseButton button_ = Qt::NoButton;
+    FramePacer pacer_{this};
     QImage frame_;
     struct Hit { QRectF rect; int index; };
     std::vector<Hit> hits_;

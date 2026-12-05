@@ -340,6 +340,12 @@ void MapView2D::mousePressEvent(QMouseEvent* e) {
     dragCentre_ = centre_;
 }
 
+namespace {
+// A pin's web page (a named mob's wiki page) opens only with Ctrl or Shift held: a plain click
+// on the map is for the map, and a stray one shouldn't throw you out to the browser.
+bool wantsPage(Qt::KeyboardModifiers m) { return m & (Qt::ControlModifier | Qt::ShiftModifier); }
+}  // namespace
+
 void MapView2D::mouseMoveEvent(QMouseEvent* e) {
     if (dragging_) {
         const QPoint d = e->pos() - dragFrom_;
@@ -353,7 +359,8 @@ void MapView2D::mouseMoveEvent(QMouseEvent* e) {
         text += "  ·  " + mk->text;
         if (mk->kind == MapMarker::YouBefore || mk->kind == MapMarker::You) text += "  " + dateTime(mk->ts);
         if (!mk->detail.isEmpty()) text += "  ·  " + mk->detail;
-        const bool clickable = (mk->kind == MapMarker::Exit && mk->zone >= 0) || !mk->url.isEmpty();
+        if (!mk->url.isEmpty() && !(mk->kind == MapMarker::Exit && mk->zone >= 0)) text += "  ·  " + tr("Ctrl+click: its wiki page");
+        const bool clickable = (mk->kind == MapMarker::Exit && mk->zone >= 0) || (!mk->url.isEmpty() && wantsPage(e->modifiers()));
         setCursor(clickable ? Qt::PointingHandCursor : Qt::ArrowCursor);
     } else {
         setCursor(dragging_ ? Qt::ClosedHandCursor : Qt::ArrowCursor);
@@ -370,7 +377,7 @@ void MapView2D::mouseReleaseEvent(QMouseEvent* e) {
     }
     if (const MapMarker* mk = markerAt(e->position())) {
         if (mk->kind == MapMarker::Exit && mk->zone >= 0) emit exitActivated(mk->zone);
-        else if (!mk->url.isEmpty()) emit urlActivated(mk->url);
+        else if (!mk->url.isEmpty() && wantsPage(e->modifiers())) emit urlActivated(mk->url);
     }
 }
 
@@ -430,6 +437,22 @@ void WireView::resizeEvent(QResizeEvent* e) {
 }
 
 QColor WireView::ink() const { return phosphorInk(phosphor_); }
+
+FramePacer::FramePacer(QWidget* view) : QObject(view), view_(view) {
+    timer_.setSingleShot(true);
+    timer_.setTimerType(Qt::PreciseTimer);
+    connect(&timer_, &QTimer::timeout, this, [this] {
+        last_.start();
+        view_->update();
+    });
+}
+
+void FramePacer::request() {
+    constexpr qint64 kFrameMs = 16;
+    if (timer_.isActive()) return;  // one's coming, and it'll show this move too
+    const qint64 since = last_.isValid() ? last_.elapsed() : kFrameMs;
+    timer_.start(static_cast<int>(std::max<qint64>(0, kFrameMs - since)));
+}
 
 void WireView::setSmooth(bool on) { smooth_ = on, update(); }
 void WireView::setScanlines(bool on) { scan_ = on, update(); }
@@ -686,7 +709,7 @@ void WireView::flyTo(float mapX, float mapY, float mapZ) {
 }
 
 void WireView::wake() {
-    const bool needed = !keys_.isEmpty() || fly_.active || (autoOrbit_ && !walk_ && isVisible());
+    const bool needed = !keys_.isEmpty() || fly_.active || orbiting();
     // Walking and flying want every frame; a slow idle orbit is smooth enough at 25.
     timer_.setInterval(!keys_.isEmpty() || fly_.active ? 16 : 40);
     if (needed && !timer_.isActive()) {
@@ -700,6 +723,15 @@ void WireView::showEvent(QShowEvent*) {
     settle_.stop();
     wake();
 }
+bool WireView::orbiting() const { return autoOrbit_ && !walk_ && isVisible() && window()->isActiveWindow(); }
+
+void WireView::changeEvent(QEvent* e) {
+    QWidget::changeEvent(e);
+    if (e->type() != QEvent::ActivationChange) return;
+    if (!window()->isActiveWindow()) keys_.clear();  // a key let go elsewhere never reaches us: don't walk on
+    wake();  // back on: the orbit picks up; gone: the next tick stops it
+}
+
 void WireView::hideEvent(QHideEvent*) {
     timer_.stop();  // nothing animates in a hidden tab
     keys_.clear();
@@ -1182,13 +1214,13 @@ void WireView::tick() {
             if (std::abs(eye_.z - before) > 0.01f) moved = true;
         }
     }
-    if (autoOrbit_ && !walk_ && button_ == Qt::NoButton && keys_.isEmpty() && isVisible()) {
+    if (orbiting() && button_ == Qt::NoButton && keys_.isEmpty()) {
         yaw_ += 0.12f * dt;
         moved = true;
     }
     if (moved) update();
     if (keys_.isEmpty() && !fly_.active && !fallen_) {
-        if (autoOrbit_ && !walk_ && isVisible()) timer_.setInterval(40);  // back to the gentle idle pace
+        if (orbiting()) timer_.setInterval(40);  // back to the gentle idle pace
         else timer_.stop();
     }
 }
@@ -1229,7 +1261,7 @@ void WireView::wheelEvent(QWheelEvent* e) {
     } else {
         dist_ = std::clamp(dist_ * std::pow(0.85f, steps), 20.0f, 60000.0f);
     }
-    update();
+    pacer_.request();
 }
 
 void WireView::mousePressEvent(QMouseEvent* e) {
@@ -1239,18 +1271,24 @@ void WireView::mousePressEvent(QMouseEvent* e) {
     fly_.active = false;
     if (e->button() == Qt::LeftButton)
         for (const Hit& h : hits_)
-            if (h.rect.contains(e->position())) {
+            if (h.rect.contains(e->position()) && (h.zone >= 0 || wantsPage(e->modifiers()))) {
                 if (h.zone >= 0) emit exitActivated(h.zone);
                 else emit urlActivated(h.url);
                 button_ = Qt::NoButton;
                 return;
-            }
+            }  // a plain click on a mob's label: the map turns, as anywhere else
 }
 
 void WireView::mouseMoveEvent(QMouseEvent* e) {
-    bool overPin = false;
-    for (const Hit& h : hits_) overPin |= h.rect.contains(e->position());
+    bool overPin = false, overPage = false;
+    for (const Hit& h : hits_)
+        if (h.rect.contains(e->position())) {
+            overPin |= h.zone >= 0 || wantsPage(e->modifiers());
+            overPage |= h.zone < 0;
+        }
     setCursor(overPin ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    const QString tip = overPage && button_ == Qt::NoButton ? tr("Ctrl+click: its wiki page") : QString();
+    if (toolTip() != tip) setToolTip(tip);
     if (button_ == Qt::NoButton) return;
     const QPoint d = e->pos() - last_;
     last_ = e->pos();
@@ -1267,7 +1305,7 @@ void WireView::mouseMoveEvent(QMouseEvent* e) {
         target_.x += (-c.right.x * static_cast<float>(d.x()) + fx * static_cast<float>(d.y())) * k;
         target_.y += (-c.right.y * static_cast<float>(d.x()) + fy * static_cast<float>(d.y())) * k;
     }
-    update();
+    pacer_.request();
 }
 
 void WireView::mouseReleaseEvent(QMouseEvent*) {

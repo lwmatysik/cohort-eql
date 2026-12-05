@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Cohort VERSION 0.7.1 LANGUAGES C CXX)
+project(Cohort VERSION 0.7.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -89,6 +89,7 @@ add_library(eqb_core STATIC
   src/core/SpawnPoints.cpp
   src/core/Respawn.cpp
   src/core/Tiers.cpp
+  src/core/GameSettings.cpp
 )
 target_include_directories(eqb_core PUBLIC src)
 target_link_libraries(eqb_core PUBLIC ${EQB_SQLITE} Threads::Threads)
@@ -159,6 +160,11 @@ if(EQB_BUILD_GUI)
     src/ui/ExaltFinder.cpp
     src/ui/SearchPage.cpp
     src/ui/ZoneLootPanel.cpp
+    src/ui/GameSettingsDialog.cpp
+    src/ui/FightCard.cpp
+    src/ui/StopwatchOverlay.cpp
+    src/ui/TodoOverlay.cpp
+    src/ui/TodoPage.cpp
   )
   target_link_libraries(cohort-eql PRIVATE eqb_core Qt6::Widgets Qt6::Network)
   # The alert sounds (tools/sounds/make_sounds.py renders them).
@@ -299,7 +305,7 @@ endif()
 # ---- tests ----
 if(EQB_BUILD_TESTS)
   enable_testing()
-  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_respawn_learn.cpp tests/test_quests.cpp tests/test_spawnpoints.cpp tests/test_engine.cpp tests/test_achievements.cpp tests/test_droprate.cpp tests/test_exalt.cpp)
+  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_respawn_learn.cpp tests/test_quests.cpp tests/test_spawnpoints.cpp tests/test_engine.cpp tests/test_achievements.cpp tests/test_droprate.cpp tests/test_exalt.cpp tests/test_gamesettings.cpp)
   target_link_libraries(eqb_tests PRIVATE eqb_core)
   target_compile_definitions(eqb_tests PRIVATE EQB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")  # for .eqb-test.env
   target_compile_options(eqb_tests PRIVATE ${EQB_WARNINGS})

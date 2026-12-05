@@ -49,8 +49,12 @@
 #include "ui/BuffsOverlay.h"
 #include "ui/LevelingOverlay.h"
 #include "ui/LevelingPage.h"
+#include "ui/StopwatchOverlay.h"
+#include "ui/TodoOverlay.h"
+#include "ui/TodoPage.h"
 #include "ui/DesktopEntry.h"
 #include "ui/DocDialog.h"
+#include "ui/GameSettingsDialog.h"
 #include "ui/UpdateCheck.h"
 #include "ui/Alerts.h"
 #include "ui/FactionsPage.h"
@@ -129,6 +133,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(buffsOverlay_, &BuffsOverlay::hidden, this, [this] { setBuffsOverlayVisible(false); });
     levelingOverlay_ = new LevelingOverlay(db_);
     connect(levelingOverlay_, &LevelingOverlay::hidden, this, [this] { setLevelingOverlayVisible(false); });
+    stopwatch_ = new StopwatchOverlay;
+    connect(stopwatch_, &StopwatchOverlay::hidden, this, [this] { setStopwatchVisible(false); });
     customs_ = new CustomOverlays(engine_, db_, *alerts_, this);
     exportReminder_ = new ExportReminder(db_, *gear_);
     auto* kits = new KitsPage(*gear_);
@@ -149,6 +155,18 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(quests, &QuestsPage::openItem, this, openItem);
     addPage(quests, tr("Quests"));
     addPage(new AchievementsPage, tr("Achievements"));
+    auto* todo = new TodoPage(engine_);
+    addPage(todo, tr("To-do"));
+    todoOverlay_ = new TodoOverlay;
+    connect(todoOverlay_, &TodoOverlay::hidden, this, [this] { setTodoVisible(false); });
+    connect(todoOverlay_, &TodoOverlay::openTab, this, [this, todo] {
+        tabs_->setCurrentWidget(todo);
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    connect(todo, &TodoPage::overlayRequested, this, &MainWindow::setTodoVisible);
+    connect(todo, &TodoPage::ticked, this, [this](const QString& what) { statusBar()->showMessage(tr("Done: %1").arg(what), 8000); });
     addPage(new TimersPage(*alerts_, *gear_, db_), tr("Timers"));
     addPage(new FactionsPage(db_), tr("Factions"));
     triggersPage_ = new TriggersPage(*alerts_);
@@ -224,6 +242,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     if (cfg.value("CrawlOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setCrawlOverlayVisible(true);
     if (cfg.value("BuffsOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setBuffsOverlayVisible(true);
     if (cfg.value("LevelingOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setLevelingOverlayVisible(true);
+    if (cfg.value("StopwatchOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setStopwatchVisible(true);
+    if (cfg.value("TodoOverlay/Show", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setTodoVisible(true);
 
     connect(tabs_, &QTabWidget::currentChanged, this, [this] { lastTab_ = -1; });  // refresh the new tab now
     connect(&timer_, &QTimer::timeout, this, &MainWindow::onTimer);
@@ -246,6 +266,8 @@ MainWindow::~MainWindow() {
     delete alertOverlay_;
     delete buffsOverlay_;
     delete levelingOverlay_;
+    delete stopwatch_;
+    delete todoOverlay_;
     delete exportReminder_;  // (it uses gear_, a child: gone after this)
     delete overlay_;
     delete crawlOverlay_;
@@ -279,6 +301,9 @@ void MainWindow::buildMenus() {
     file->addAction(tr("&Re-import This Log"), this, &MainWindow::onReimport);
     file->addAction(tr("&Merge Logs..."), this, &MainWindow::onMergeLogs);
     file->addSeparator();
+    file->addAction(tr("&Back Up Game Settings..."), this, [this] { backUpGameSettings(this, engine_.snapshot().status.path); });
+    file->addAction(tr("Re&store Game Settings..."), this, [this] { restoreGameSettings(this, engine_.snapshot().status.path); });
+    file->addSeparator();
     file->addAction(tr("&Quit"), QKeySequence::Quit, this, &QWidget::close);
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
@@ -297,6 +322,11 @@ void MainWindow::buildMenus() {
     levelingAction_ = view->addAction(tr("&Leveling Overlay"), QKeySequence(tr("Ctrl+E")), this,
                                       [this](bool on) { setLevelingOverlayVisible(on); });
     levelingAction_->setCheckable(true);
+    stopwatchAction_ = view->addAction(tr("S&topwatch"), QKeySequence(tr("Ctrl+Shift+T")), this,
+                                       [this](bool on) { setStopwatchVisible(on); });
+    stopwatchAction_->setCheckable(true);
+    todoAction_ = view->addAction(tr("&To-do Overlay"), QKeySequence(tr("Ctrl+T")), this, [this](bool on) { setTodoVisible(on); });
+    todoAction_->setCheckable(true);
     QMenu* customs = view->addMenu(tr("C&ustom Overlays"));
     view->addSeparator();
     QAction* through = view->addAction(tr("Overlays Click &Through to the Game"));
@@ -619,6 +649,34 @@ void MainWindow::setLevelingOverlayVisible(bool show) {
     }
 }
 
+void MainWindow::setStopwatchVisible(bool show) {
+    {
+        QSignalBlocker a(stopwatchAction_);
+        stopwatchAction_->setChecked(show);
+    }
+    settings().setValue("StopwatchOverlay/Show", show);
+    if (show) {
+        stopwatch_->show();
+    } else {
+        stopwatch_->saveGeometry();
+        stopwatch_->hide();
+    }
+}
+
+void MainWindow::setTodoVisible(bool show) {
+    {
+        QSignalBlocker a(todoAction_);
+        todoAction_->setChecked(show);
+    }
+    settings().setValue("TodoOverlay/Show", show);
+    if (show) {
+        todoOverlay_->show();
+    } else {
+        todoOverlay_->saveGeometry();
+        todoOverlay_->hide();
+    }
+}
+
 void MainWindow::setOverlayVisible(bool show) {
     overlayAction_->setChecked(show);
     settings().setValue("Overlay/Show", show);
@@ -797,7 +855,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     cfg.setValue("Window/Geometry", QMainWindow::saveGeometry());
     cfg.setValue("Window/Tab", tabs_->currentIndex());
     cfg.setValue("Meter/MergePets", meter_->mergePets());
-    for (FloatingPanel* o : std::initializer_list<FloatingPanel*>{overlay_, crawlOverlay_, alertOverlay_, buffsOverlay_, levelingOverlay_})
+    for (FloatingPanel* o : std::initializer_list<FloatingPanel*>{overlay_, crawlOverlay_, alertOverlay_, buffsOverlay_, levelingOverlay_, stopwatch_, todoOverlay_})
         if (o->isVisible()) {
             o->saveGeometry();
             o->hide();
@@ -915,6 +973,20 @@ void MainWindow::screenshotTour(const QString& prefix) {
                 buffsOverlay_->grab().save(prefix + "-buffs-overlay.png");
                 levelingOverlay_->updateFrom(engine_.snapshot(), true);
                 levelingOverlay_->grab().save(prefix + "-leveling-overlay.png");
+                stopwatch_->resize(230, 170);
+                stopwatch_->showForTest(92400, {41200, 78900});
+                stopwatch_->grab().save(prefix + "-stopwatch.png");
+                {
+                    const qint64 at = QDateTime::currentSecsSinceEpoch();
+                    TodoList::instance().setForTest({{TodoItem::Kind::Zone, "Nagafen's Lair", true, at - 1800},
+                                                     {TodoItem::Kind::Kill, "Efreeti Lord Djarn", true, at - 900},
+                                                     {TodoItem::Kind::Loot, "Golden Efreeti Boots", false, 0},
+                                                     {TodoItem::Kind::Do, "Sell loot in East Freeport", false, 0},
+                                                     {TodoItem::Kind::Do, "Train Offense", false, 0}});
+                    todoOverlay_->resize(290, 190);
+                    todoOverlay_->grab().save(prefix + "-todo-overlay.png");
+                    if (auto* page = findChild<TodoPage*>()) page->grab().save(prefix + "-todo-tab.png");
+                }
                 exportReminder_->showForTest(engine_.snapshot());
                 exportReminder_->grab().save(prefix + "-export-reminder.png");
                 exportReminder_->hide();

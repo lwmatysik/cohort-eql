@@ -91,6 +91,9 @@ struct Encounter {
     int64_t duration() const { return end > start ? end - start + 1 : 1; }
     std::string title() const;
     int64_t dealtBy(std::string_view name, bool includePets) const;
+    // You (or a pet of yours) hit, were hit, missed, were missed or healed in it. A fight between
+    // someone else and a mob near you isn't one of yours: it's left out of your fights.
+    bool yours() const;
 };
 
 using EncounterPtr = std::shared_ptr<const Encounter>;

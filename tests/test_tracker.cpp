@@ -223,3 +223,26 @@ TEST(pet_learned_from_a_pet_only_spell) {
     f("[Mon Nov 30 22:31:02 2026] A gnoll staggers.");
     CHECK(!f.tracker.pets().count("A gnoll") && !f.tracker.pets().count("a gnoll"));
 }
+
+TEST(someone_elses_fight_nearby_is_not_one_of_yours) {
+    Feed f;
+    // Dropped out of a crawl into the open zone, beside another player's fight.
+    f("[Sat Dec 05 02:05:42 2026] Tolvanar pierces a greater kobold for 30 points of damage.");
+    f("[Sat Dec 05 02:05:42 2026] A greater kobold slashes Tolvanar for 9 points of damage.");
+    f("[Sat Dec 05 02:05:47 2026] Tolvanar hit a greater kobold for 246 points of magic damage by Spirit Tap.");
+    CHECK(f.tracker.active() != nullptr);
+    CHECK(!f.tracker.active()->yours());
+    f.tracker.tick(1796450000);
+    CHECK(f.tracker.recent().empty());
+    CHECK(f.tracker.pending().encounters.empty());
+    // Join one, though, and it's yours - with everyone's part in it.
+    f("[Sat Dec 05 02:10:00 2026] Tolvanar pierces a greater kobold for 30 points of damage.");
+    f("[Sat Dec 05 02:10:02 2026] You try to slash a greater kobold, but miss!");
+    f("[Sat Dec 05 02:10:03 2026] You have slain a greater kobold!");
+    CHECK_EQ(f.tracker.recent().size(), size_t(1));
+    CHECK_EQ(f.tracker.recent().front()->dealt.at("Tolvanar").total, 30);
+    // So is a fight only your pet took part in.
+    f("[Sat Dec 05 02:12:00 2026] Jebn says, 'My leader is {me}.'");
+    f("[Sat Dec 05 02:12:01 2026] Jebn bashes a festering hag for 26 points of damage.");
+    CHECK(f.tracker.active()->yours());
+}

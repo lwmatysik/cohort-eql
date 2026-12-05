@@ -23,6 +23,8 @@ class Gear;
 class TriggersPage;
 class CrawlOverlay;
 class LevelingOverlay;
+class StopwatchOverlay;
+class TodoOverlay;
 class CrawlPage;
 class CustomOverlays;
 class CrawlTracker;
@@ -62,6 +64,8 @@ private:
     void setAlertOverlayVisible(bool show);
     void setBuffsOverlayVisible(bool show);
     void setLevelingOverlayVisible(bool show);
+    void setStopwatchVisible(bool show);
+    void setTodoVisible(bool show);
     void screenshotTour(const QString& prefix);  // EQB_SCREENSHOT=/path/prefix: capture each tab, then quit
 
     Engine& engine_;
@@ -91,8 +95,12 @@ private:
     QAction* alertsAction_ = nullptr;
     BuffsOverlay* buffsOverlay_ = nullptr;
     LevelingOverlay* levelingOverlay_ = nullptr;
+    StopwatchOverlay* stopwatch_ = nullptr;
+    TodoOverlay* todoOverlay_ = nullptr;
     ExportReminder* exportReminder_ = nullptr;
     QAction* levelingAction_ = nullptr;
+    QAction* stopwatchAction_ = nullptr;
+    QAction* todoAction_ = nullptr;
     QAction* buffsAction_ = nullptr;
     TriggersPage* triggersPage_ = nullptr;
     CustomOverlays* customs_ = nullptr;

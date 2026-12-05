@@ -432,7 +432,7 @@ int AtlasView::hitTest(QPointF pos) const {
 
 void AtlasView::wheelEvent(QWheelEvent* e) {
     dist_ = std::clamp(dist_ * std::pow(0.85f, static_cast<float>(e->angleDelta().y()) / 120.0f), 150.0f, 40000.0f);
-    update();
+    pacer_.request();
 }
 
 void AtlasView::mousePressEvent(QMouseEvent* e) {
@@ -462,7 +462,7 @@ void AtlasView::mouseMoveEvent(QMouseEvent* e) {
         const float fx = std::cos(yaw_), fy = std::sin(yaw_);
         target_ += QPointF((-fy * d.x() + fx * d.y()) * k, (fx * d.x() + fy * d.y()) * k);
     }
-    update();
+    pacer_.request();
 }
 
 void AtlasView::mouseReleaseEvent(QMouseEvent* e) {
