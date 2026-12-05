@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cohort: EverQuest Legends log parser, DPS meter and overlays</title>
-  <meta name="description" content="Free EverQuest Legends (EQL) log parser for Linux, Windows and macOS: DPS meter, overlays, triggers, buff timers, maps and gear kits. Open source, no telemetry.">
+  <title>Cohort: EverQuest Legends log parser, DPS meter and overlay tool</title>
+  <meta name="description" content="Free EverQuest Legends log parser and log analysis tool for Linux, Windows and macOS: DPS meter, overlays, triggers, buff timers, maps, quests and achievements.">
   <link rel="canonical" href="https://lwmatysik.github.io/cohort-eql/">
   <!-- Link previews (Teams, Discord, Slack, Mastodon...): absolute URLs; the card is made by
        tools/social-card.py. -->
   <meta property="og:site_name" content="Cohort">
-  <meta property="og:title" content="Cohort: EverQuest Legends log parser, DPS meter and overlays">
-  <meta property="og:description" content="A free EverQuest Legends log parser: DPS meter, overlays, triggers, buff timers and maps. Linux, Windows, macOS. Open source.">
+  <meta property="og:title" content="Cohort: EverQuest Legends log parser, DPS meter and overlay tool">
+  <meta property="og:description" content="A free EverQuest Legends log parser and utility: DPS meter, overlays, triggers, buff timers, maps, quests and achievements. Linux, Windows, macOS. Open source.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lwmatysik.github.io/cohort-eql/">
   <meta property="og:locale" content="en_US">
@@ -21,8 +21,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Cohort, a companion for EverQuest Legends: its 3D map and buffs overlay">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Cohort: EverQuest Legends log parser, DPS meter and overlays">
-  <meta name="twitter:description" content="A free EverQuest Legends log parser: DPS meter, overlays, triggers, buff timers and maps. Linux, Windows, macOS. Open source.">
+  <meta name="twitter:title" content="Cohort: EverQuest Legends log parser, DPS meter and overlay tool">
+  <meta name="twitter:description" content="A free EverQuest Legends log parser and utility: DPS meter, overlays, triggers, buff timers, maps, quests and achievements. Linux, Windows, macOS. Open source.">
   <meta name="twitter:image" content="https://lwmatysik.github.io/cohort-eql/img/social-card.png">
   <meta name="twitter:image:alt" content="Cohort, a companion for EverQuest Legends: its 3D map and buffs overlay">
   <meta name="theme-color" content="#0f1026">
@@ -32,11 +32,12 @@
     "@type": "SoftwareApplication",
     "name": "Cohort",
     "alternateName": "EQ Legends Buddy",
-    "description": "A free, open-source log parser and companion for EverQuest Legends: a DPS meter, overlays, a leveling tracker, gear kits, a treasure hunt, alerts, buff timers, maps and loot - read straight from the game's log. No telemetry.",
+    "description": "A free, open-source log parser, log analysis tool and companion utility for EverQuest Legends (EQL): a DPS meter, overlays, a leveling tracker, gear kits, a treasure hunt, quests (Plane of Sky and epics), achievements, alerts, buff timers, maps and loot - read straight from the game's log and its /outputfile exports. No telemetry.",
     "url": "https://lwmatysik.github.io/cohort-eql/",
     "image": "https://lwmatysik.github.io/cohort-eql/img/social-card.png",
     "screenshot": ["https://lwmatysik.github.io/cohort-eql/img/maps-3d-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/kits-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/treasure-hunt-dark.webp"],
-    "featureList": ["EverQuest Legends log parser", "DPS meter and fight browser", "Overlays over the game", "Triggers and alerts", "Buff timers", "Leveling tracker", "Gear kits", "Treasure hunt", "2D, 3D and world maps", "Named mob respawn timers"],
+    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter, fight browser and fight infographics", "Overlays over the game", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "2D, 3D and world maps", "Named mob respawn timers", "Loot and coin tracker", "Game settings backup and restore"],
+    "keywords": "EverQuest Legends, EQ Legends, EQL, log parser, log analysis, parse, DPS meter, damage meter, overlay, triggers, utility, tool, /outputfile, achievements, Plane of Sky, epic quests, Dungeon Crawl, exaltations, respawn timers, Linux, Wine, Proton",
     "applicationCategory": "GameApplication",
     "operatingSystem": "Linux (AppImage; .deb for Debian 13 and Ubuntu 26.04), Windows, macOS",
     "isAccessibleForFree": true,
@@ -44,6 +45,63 @@
     "license": "https://opensource.org/license/bsd-3-clause",
     "downloadUrl": "https://github.com/lwmatysik/cohort-eql/releases/latest",
     "sameAs": ["https://github.com/lwmatysik/cohort-eql"]
+  }
+  </script>
+  <!-- The questions further down the page, for search engines: keep the two the same. -->
+  <script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Is there a log parser for EverQuest Legends?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes - Cohort is a free, open-source log parser and log analysis tool made for EverQuest Legends. It reads the log the game writes (/log) and turns it into DPS and healing meters, overlays, timers, loot and experience tracking."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does it work on Linux or a Mac?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. It runs natively on Linux (AppImage, or a .deb for Debian 13 and Ubuntu 26.04), on Windows and on macOS, and finds the game's log inside Wine, Lutris, Steam/Proton and CrossOver prefixes. Its overlays sit over the game on Wayland and X11."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What does /outputfile do with it?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "/outputfile inventory tells Cohort what you wear and carry, for gear kits, upgrades and exaltations; /outputfile spellbook which spells you have, for the buffs overlay; /outputfile achievements fills the Achievements tab. Type them again now and then and the app keeps up."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does it help with the Plane of Sky and epics?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "The Quests tab lists every quest on the wiki and can show the Plane of Sky class tests or the epics on their own, with who gives them, the way there and which of their items you already have. Put the missing ones on your treasure hunt to see who drops them."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is it allowed? Can it get me banned?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "It only reads files the game writes for you - the log and the /outputfile exports. No memory reading, no injection into the game, no automation: the same kind of tool as any log parser or trigger utility."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does it cost anything or send my data anywhere?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. It's free and open source (BSD licence), with no accounts, ads or telemetry. Your data stays on your computer."
+        }
+      }
+    ]
   }
   </script>
   <!-- The repository, as owner/name, when the site isn't served from <owner>.github.io/<name>. -->
@@ -71,8 +129,8 @@
   <div class="wrap hero">
     <img class="logo" src="cohort-eql.svg" width="112" height="112" alt="Cohort">
     <h1>Your companion for EverQuest Legends</h1>
-    <p class="lede">A log parser and more for EQ Legends: meters, gear kits, a treasure hunt, alerts and buff timers -
-      read straight from the log the game writes. Light on your computer, private by design, free and open source.</p>
+    <p class="lede">A log parser, log analysis tool and all-round utility for EQ Legends: meters, gear kits, a treasure
+      hunt, quests, achievements, alerts and buff timers - read straight from the log the game writes. Light on your computer, private by design, free and open source.</p>
     <div class="downloads">
       <a class="btn" data-download="AppImage" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Linux<small>AppImage</small></a>
       <a class="btn" data-download="-debian13-amd64.deb" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Debian 13<small>.deb</small></a>
@@ -88,18 +146,26 @@
   <section id="features">
     <div class="wrap">
       <h2>What it does</h2>
-      <p class="sub">Turn on <code>/log</code> in game and start the app. It finds your log, follows whichever
-        character you play, and understands about 99% of what the game writes.</p>
+      <p class="sub">Turn on <code>/log</code> in game and start the app. It finds your log - in a Wine, Lutris,
+        Steam/Proton or CrossOver prefix too - follows whichever character you play, and understands about 99% of
+        what the game writes. Type <code>/outputfile inventory</code>, <code>spellbook</code> or
+        <code>achievements</code> and it reads those as well.</p>
       <div class="grid">
         <div class="card"><div class="ic">⚔️</div><h3>Combat</h3><p>A parser for every fight: DPS and healing meters
           per fight and per session, timelines, abilities, procs, a fight browser - and a floating DPS meter that sits
-          over the game.</p></div>
+          over the game. Share any fight as text or as an infographic.</p></div>
         <div class="card"><div class="ic">🛡️</div><h3>Kits</h3><p>Your class trio's best gear, solved by TrioForge,
           with the next three options per slot - and, from <code>/outputfile inventory</code>, what you wear and the
           trade of every swap at your items' real tiers.</p></div>
         <div class="card"><div class="ic">🗺️</div><h3>Treasure Hunt</h3><p>A shopping list of gear: who drops it,
           when they're back up, the quest parts to hand in, and which zones to go to for the most - and the
           exaltations new to you, found and hunted the same way.</p></div>
+        <div class="card"><div class="ic">📜</div><h3>Quests</h3><p>Every quest on the wiki, nearest first, with the
+          way there - Plane of Sky class tests and epics on their own - and which of their items you already
+          have.</p></div>
+        <div class="card"><div class="ic">🏆</div><h3>Achievements</h3><p>From <code>/outputfile achievements</code>:
+          what's done and what's left in each category, every step and its count, race, class and deity unlocks
+          included.</p></div>
         <div class="card"><div class="ic">🔔</div><h3>Triggers and alerts</h3><p>Watch for any line: text over the
           game, sounds, voice, desktop notifications, countdowns. Share them as a one-line code.</p></div>
         <div class="card"><div class="ic">✨</div><h3>Buffs overlay</h3><p>Every spell on you - yours or anyone's - as
@@ -109,10 +175,15 @@
           they're back, your weekly tasks, and your own countdowns.</p></div>
         <div class="card"><div class="ic">🧭</div><h3>Maps and crawls</h3><p>Every zone map from your game in 2D and 3D,
           a world map with your journey and how far each zone is, and a live Dungeon Crawl checklist.</p></div>
-        <div class="card"><div class="ic">🔎</div><h3>Search everything</h3><p>One box for items, mobs, zones, quests,
-          exaltations, spells and AAs - suggestions as you type, and a results page like a web search.</p></div>
-        <div class="card"><div class="ic">💬</div><h3>Assistant</h3><p>Ask about the game in plain words - answered
-          from the wiki, TrioForge and your own log, by a model on your machine or a hosted one.</p></div>
+        <div class="card"><div class="ic">📈</div><h3>Leveling and loot</h3><p>Experience and AA an hour, time to the
+          next level, the best zones for your level; every item and coin looted, kills, deaths and factions - log
+          analysis for the whole of your play.</p></div>
+        <div class="card"><div class="ic">💾</div><h3>Settings backup</h3><p>Your game settings - hot bars, window
+          layout, options, UI skins - in one zip, to restore on another computer or put one character's layout on
+          another.</p></div>
+        <div class="card"><div class="ic">🔎</div><h3>Search and ask</h3><p>One box for items, mobs, zones, quests,
+          exaltations, spells and AAs - or ask about the game in plain words, answered from the wiki, TrioForge and
+          your own log.</p></div>
       </div>
     </div>
   </section>
@@ -158,6 +229,38 @@
           <figcaption><b>Buffs overlay</b> - spells on you, with the time they have left.</figcaption></figure>
         <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" width="340" height="220" alt="The alerts overlay" loading="lazy"></a>
           <figcaption><b>Alerts overlay</b> - spell timers, deaths and countdowns, over the game.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details><summary>Is there a log parser for EverQuest Legends?</summary>
+          <p>Yes - Cohort is a free, open-source log parser and log analysis tool made for EverQuest Legends. It
+          reads the log the game writes (<code>/log</code>) and turns it into DPS and healing meters, overlays,
+          timers, loot and experience tracking.</p></details>
+        <details><summary>Does it work on Linux or a Mac?</summary>
+          <p>Yes. It runs natively on Linux (AppImage, or a .deb for Debian 13 and Ubuntu 26.04), on Windows and on
+          macOS, and finds the game's log inside Wine, Lutris, Steam/Proton and CrossOver prefixes. Its overlays
+          sit over the game on Wayland and X11.</p></details>
+        <details><summary>What does /outputfile do with it?</summary>
+          <p><code>/outputfile inventory</code> tells Cohort what you wear and carry, for gear kits, upgrades and
+          exaltations; <code>/outputfile spellbook</code> which spells you have, for the buffs overlay;
+          <code>/outputfile achievements</code> fills the Achievements tab. Type them again now and then and the
+          app keeps up.</p></details>
+        <details><summary>Does it help with the Plane of Sky and epics?</summary>
+          <p>The Quests tab lists every quest on the wiki and can show the Plane of Sky class tests or the epics
+          on their own, with who gives them, the way there and which of their items you already have. Put the
+          missing ones on your treasure hunt to see who drops them.</p></details>
+        <details><summary>Is it allowed? Can it get me banned?</summary>
+          <p>It only reads files the game writes for you - the log and the <code>/outputfile</code> exports. No
+          memory reading, no injection into the game, no automation: the same kind of tool as any log parser or
+          trigger utility.</p></details>
+        <details><summary>Does it cost anything or send my data anywhere?</summary>
+          <p>No. It's free and open source (BSD licence), with no accounts, ads or telemetry. Your data stays on
+          your computer.</p></details>
       </div>
     </div>
   </section>

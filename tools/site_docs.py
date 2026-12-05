@@ -29,9 +29,9 @@ PAGES = [
     {
         "source": "docs/HELP.md",
         "out": "help.html",
-        "title": "Cohort help - EverQuest Legends log parser, DPS meter, overlays and maps",
-        "description": "How to use Cohort, the free EverQuest Legends log parser: the DPS meter, overlays, "
-        "triggers, buff timers, gear kits, the treasure hunt, maps and search.",
+        "title": "Cohort help - EverQuest Legends log parser, DPS meter, overlays, quests and achievements",
+        "description": "How to use Cohort, the free EverQuest Legends log parser: DPS meter, overlays, triggers, "
+        "buff timers, gear kits, quests, achievements, /outputfile and maps.",
     },
     {
         "source": "CHANGELOG.md",
