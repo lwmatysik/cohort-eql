@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Builds the project site's help and changelog pages from the Markdown (tools/site_docs.py). Pinned by package-lock.json; installed with npm ci.",
+  "dependencies": {
+    "marked": "12.0.2"
+  }
+}

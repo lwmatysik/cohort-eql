@@ -14,3 +14,6 @@ __pycache__/
 .eqb-release.env
 # Built packages
 dist/
+
+# The site build's pinned Markdown renderer (npm ci --prefix tools/site)
+tools/site/node_modules/

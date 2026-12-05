@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cohort - a companion for EverQuest Legends (Linux, Windows, macOS)</title>
-  <meta name="description" content="Cohort is a free, open-source companion for EverQuest Legends on Linux, Windows and macOS: a DPS meter, overlays, a leveling tracker, gear kits, a treasure hunt, alerts, buff timers and an assistant - read straight from your log. No telemetry. Formerly EQ Legends Buddy.">
+  <title>Cohort: EverQuest Legends log parser, DPS meter and overlays</title>
+  <meta name="description" content="Free EverQuest Legends (EQL) log parser for Linux, Windows and macOS: DPS meter, overlays, triggers, buff timers, maps and gear kits. Open source, no telemetry.">
   <link rel="canonical" href="https://lwmatysik.github.io/cohort-eql/">
   <!-- Link previews (Teams, Discord, Slack, Mastodon...): absolute URLs; the card is made by
        tools/social-card.py. -->
   <meta property="og:site_name" content="Cohort">
-  <meta property="og:title" content="Cohort - a companion for EverQuest Legends">
-  <meta property="og:description" content="DPS meter, overlays, leveling tracker, alerts and buff timers from your EverQuest Legends log. Linux, Windows, macOS. Free and open source.">
+  <meta property="og:title" content="Cohort: EverQuest Legends log parser, DPS meter and overlays">
+  <meta property="og:description" content="A free EverQuest Legends log parser: DPS meter, overlays, triggers, buff timers and maps. Linux, Windows, macOS. Open source.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lwmatysik.github.io/cohort-eql/">
   <meta property="og:locale" content="en_US">
@@ -21,8 +21,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Cohort, a companion for EverQuest Legends: its 3D map and buffs overlay">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Cohort - a companion for EverQuest Legends">
-  <meta name="twitter:description" content="DPS meter, overlays, leveling tracker, alerts and buff timers from your EverQuest Legends log. Linux, Windows, macOS. Free and open source.">
+  <meta name="twitter:title" content="Cohort: EverQuest Legends log parser, DPS meter and overlays">
+  <meta name="twitter:description" content="A free EverQuest Legends log parser: DPS meter, overlays, triggers, buff timers and maps. Linux, Windows, macOS. Open source.">
   <meta name="twitter:image" content="https://lwmatysik.github.io/cohort-eql/img/social-card.png">
   <meta name="twitter:image:alt" content="Cohort, a companion for EverQuest Legends: its 3D map and buffs overlay">
   <meta name="theme-color" content="#0f1026">
@@ -32,10 +32,11 @@
     "@type": "SoftwareApplication",
     "name": "Cohort",
     "alternateName": "EQ Legends Buddy",
-    "description": "A free, open-source companion for EverQuest Legends: a DPS meter, overlays, a leveling tracker, gear kits, a treasure hunt, alerts, buff timers, maps and loot - read straight from the game's log. No telemetry.",
+    "description": "A free, open-source log parser and companion for EverQuest Legends: a DPS meter, overlays, a leveling tracker, gear kits, a treasure hunt, alerts, buff timers, maps and loot - read straight from the game's log. No telemetry.",
     "url": "https://lwmatysik.github.io/cohort-eql/",
     "image": "https://lwmatysik.github.io/cohort-eql/img/social-card.png",
     "screenshot": ["https://lwmatysik.github.io/cohort-eql/img/maps-3d-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/kits-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/treasure-hunt-dark.webp"],
+    "featureList": ["EverQuest Legends log parser", "DPS meter and fight browser", "Overlays over the game", "Triggers and alerts", "Buff timers", "Leveling tracker", "Gear kits", "Treasure hunt", "2D, 3D and world maps", "Named mob respawn timers"],
     "applicationCategory": "GameApplication",
     "operatingSystem": "Linux (AppImage; .deb for Debian 13 and Ubuntu 26.04), Windows, macOS",
     "isAccessibleForFree": true,
@@ -55,29 +56,29 @@
 <body>
 <header class="top">
   <div class="wrap">
-    <img src="cohort-eql.svg" alt="">
+    <img src="cohort-eql.svg" width="30" height="30" alt="">
     <span class="name">Cohort</span>
     <nav>
       <a href="#features">Features</a>
       <a href="#screenshots" class="wide">Screenshots</a>
-      <a href="doc.html?f=HELP.md">Help</a>
-      <a href="#" data-repo-link="">GitHub</a>
+      <a href="help.html">Help</a>
+      <a href="https://github.com/lwmatysik/cohort-eql" data-repo-link="">GitHub</a>
     </nav>
   </div>
 </header>
 
 <main>
   <div class="wrap hero">
-    <img class="logo" src="cohort-eql.svg" alt="Cohort">
+    <img class="logo" src="cohort-eql.svg" width="112" height="112" alt="Cohort">
     <h1>Your companion for EverQuest Legends</h1>
-    <p class="lede">Meters, gear kits, a treasure hunt, alerts and buff timers - read straight from the log the game
-      writes. Light on your computer, private by design, free and open source.</p>
+    <p class="lede">A log parser and more for EQ Legends: meters, gear kits, a treasure hunt, alerts and buff timers -
+      read straight from the log the game writes. Light on your computer, private by design, free and open source.</p>
     <div class="downloads">
-      <a class="btn" data-download="AppImage" href="#">Linux<small>AppImage</small></a>
-      <a class="btn" data-download="-debian13-amd64.deb" href="#">Debian 13<small>.deb</small></a>
-      <a class="btn" data-download="-ubuntu26.04-amd64.deb" href="#">Ubuntu 26.04<small>.deb</small></a>
-      <a class="btn" data-download="windows" href="#">Windows<small>portable zip</small></a>
-      <a class="btn" data-download="dmg" href="#">macOS<small>universal dmg</small></a>
+      <a class="btn" data-download="AppImage" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Linux<small>AppImage</small></a>
+      <a class="btn" data-download="-debian13-amd64.deb" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Debian 13<small>.deb</small></a>
+      <a class="btn" data-download="-ubuntu26.04-amd64.deb" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Ubuntu 26.04<small>.deb</small></a>
+      <a class="btn" data-download="windows" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Windows<small>portable zip</small></a>
+      <a class="btn" data-download="dmg" href="https://github.com/lwmatysik/cohort-eql/releases/latest">macOS<small>universal dmg</small></a>
     </div>
     <p class="version" id="version">Downloads come from the latest release on GitHub.</p>
     <p class="version">The AppImage runs on any Linux; a .deb installs with <code>sudo apt install ./Cohort-…-amd64.deb</code>,
@@ -90,8 +91,9 @@
       <p class="sub">Turn on <code>/log</code> in game and start the app. It finds your log, follows whichever
         character you play, and understands about 99% of what the game writes.</p>
       <div class="grid">
-        <div class="card"><div class="ic">⚔️</div><h3>Combat</h3><p>Per-fight and session meters, timelines,
-          abilities, procs, a fight browser - and a floating meter that sits over the game.</p></div>
+        <div class="card"><div class="ic">⚔️</div><h3>Combat</h3><p>A parser for every fight: DPS and healing meters
+          per fight and per session, timelines, abilities, procs, a fight browser - and a floating DPS meter that sits
+          over the game.</p></div>
         <div class="card"><div class="ic">🛡️</div><h3>Kits</h3><p>Your class trio's best gear, solved by TrioForge,
           with the next three options per slot - and, from <code>/outputfile inventory</code>, what you wear and the
           trade of every swap at your items' real tiers.</p></div>
@@ -125,36 +127,36 @@
       </div>
       <div class="shots">
         <figure><a href="img/kits.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/kits-dark.webp">
-          <img src="img/kits.webp" alt="The Kits tab" loading="lazy"></picture></a>
+          <img src="img/kits.webp" width="1712" height="876" alt="The Kits tab" loading="lazy"></picture></a>
           <figcaption><b>Kits</b> - the pick and runner-ups for every slot, next to what you're wearing.</figcaption></figure>
         <figure><a href="img/leveling.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/leveling-dark.webp">
-          <img src="img/leveling.webp" alt="The Leveling tab" loading="lazy"></picture></a>
+          <img src="img/leveling.webp" width="1712" height="876" alt="The Leveling tab" loading="lazy"></picture></a>
           <figcaption><b>Leveling</b> - every run's climb, your pace, and the best zones for it.</figcaption></figure>
         <figure><a href="img/maps-3d.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/maps-3d-dark.webp">
-          <img src="img/maps-3d.webp" alt="A zone map in 3D" loading="lazy"></picture></a>
+          <img src="img/maps-3d.webp" width="1712" height="876" alt="A zone map in 3D" loading="lazy"></picture></a>
           <figcaption><b>Maps</b> - Lower Guk in 3D, with its named mobs and connections.</figcaption></figure>
         <figure><a href="img/treasure-hunt.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/treasure-hunt-dark.webp">
-          <img src="img/treasure-hunt.webp" alt="The Treasure Hunt tab" loading="lazy"></picture></a>
+          <img src="img/treasure-hunt.webp" width="1712" height="876" alt="The Treasure Hunt tab" loading="lazy"></picture></a>
           <figcaption><b>Treasure Hunt</b> - what you're after, where it drops, and what to hand in.</figcaption></figure>
         <figure><a href="img/item.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/item-dark.webp">
-          <img src="img/item.webp" alt="An item page" loading="lazy"></picture></a>
+          <img src="img/item.webp" width="1712" height="876" alt="An item page" loading="lazy"></picture></a>
           <figcaption><b>Item pages</b> - stats at the item's upgrade tier, and where it drops fastest for you.</figcaption></figure>
         <figure><a href="img/timers.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/timers-dark.webp">
-          <img src="img/timers.webp" alt="The Timers tab" loading="lazy"></picture></a>
+          <img src="img/timers.webp" width="1712" height="876" alt="The Timers tab" loading="lazy"></picture></a>
           <figcaption><b>Timers</b> - countdowns, abilities, named respawns and your tasks.</figcaption></figure>
         <figure><a href="img/triggers.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/triggers-dark.webp">
-          <img src="img/triggers.webp" alt="The Triggers tab" loading="lazy"></picture></a>
+          <img src="img/triggers.webp" width="1712" height="876" alt="The Triggers tab" loading="lazy"></picture></a>
           <figcaption><b>Triggers</b> - starter triggers, sound packs, and your own.</figcaption></figure>
         <figure><a href="img/overlay-editor.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/overlay-editor-dark.webp">
-          <img src="img/overlay-editor.webp" alt="The custom overlay editor" loading="lazy"></picture></a>
+          <img src="img/overlay-editor.webp" width="860" height="520" alt="The custom overlay editor" loading="lazy"></picture></a>
           <figcaption><b>Custom overlays</b> - put your own together from widgets, and share it as a line of text.</figcaption></figure>
-        <figure class="small"><a href="img/currency-overlay.webp"><img src="img/currency-overlay.webp" alt="The Currency custom overlay" loading="lazy"></a>
+        <figure class="small"><a href="img/currency-overlay.webp"><img src="img/currency-overlay.webp" width="320" height="332" alt="The Currency custom overlay" loading="lazy"></a>
           <figcaption><b>Currency overlay</b> - plat made and Motes of Potential looted, with recent loot.</figcaption></figure>
-        <figure class="small"><a href="img/grinding-overlay.webp"><img src="img/grinding-overlay.webp" alt="The Grinding custom overlay" loading="lazy"></a>
+        <figure class="small"><a href="img/grinding-overlay.webp"><img src="img/grinding-overlay.webp" width="320" height="241" alt="The Grinding custom overlay" loading="lazy"></a>
           <figcaption><b>Grinding overlay</b> - kills and experience an hour, and the time to level.</figcaption></figure>
-        <figure class="small"><a href="img/buffs-overlay.webp"><img src="img/buffs-overlay.webp" alt="The buffs overlay" loading="lazy"></a>
+        <figure class="small"><a href="img/buffs-overlay.webp"><img src="img/buffs-overlay.webp" width="460" height="260" alt="The buffs overlay" loading="lazy"></a>
           <figcaption><b>Buffs overlay</b> - spells on you, with the time they have left.</figcaption></figure>
-        <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" alt="The alerts overlay" loading="lazy"></a>
+        <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" width="340" height="220" alt="The alerts overlay" loading="lazy"></a>
           <figcaption><b>Alerts overlay</b> - spell timers, deaths and countdowns, over the game.</figcaption></figure>
       </div>
     </div>
@@ -193,12 +195,12 @@
     <div class="wrap">
       <h2>Get involved</h2>
       <p class="sub">Bug reports, ideas, parser rules for lines the app doesn't understand yet, and pull requests
-        are all welcome. Start with the <a href="#" data-repo-link="/blob/main/CONTRIBUTING.md">contributing guide</a>,
-        or <a href="#" data-repo-link="/issues/new/choose">open an issue</a>.</p>
+        are all welcome. Start with the <a href="https://github.com/lwmatysik/cohort-eql/blob/main/CONTRIBUTING.md" data-repo-link="/blob/main/CONTRIBUTING.md">contributing guide</a>,
+        or <a href="https://github.com/lwmatysik/cohort-eql/issues/new/choose" data-repo-link="/issues/new/choose">open an issue</a>.</p>
       <div class="downloads" style="justify-content:flex-start">
-        <a class="btn ghost" href="doc.html?f=HELP.md">Read the help</a>
-        <a class="btn ghost" href="doc.html?f=CHANGELOG.md">What's new</a>
-        <a class="btn ghost" href="#" data-repo-link="">Source on GitHub</a>
+        <a class="btn ghost" href="help.html">Read the help</a>
+        <a class="btn ghost" href="changelog.html">What's new</a>
+        <a class="btn ghost" href="https://github.com/lwmatysik/cohort-eql" data-repo-link="">Source on GitHub</a>
       </div>
     </div>
   </section>
@@ -207,9 +209,9 @@
 <footer>
   <div class="wrap">
     <p>Cohort is free and open source under the
-      <a href="#" data-repo-link="/blob/main/LICENSE">BSD 3-Clause License</a>. Game data from the EverQuest Legends Wiki
+      <a href="https://github.com/lwmatysik/cohort-eql/blob/main/LICENSE" data-repo-link="/blob/main/LICENSE">BSD 3-Clause License</a>. Game data from the EverQuest Legends Wiki
       and TrioForge (CC BY-SA 4.0) and EQL Source - see the
-      <a href="#" data-repo-link="/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.</p>
+      <a href="https://github.com/lwmatysik/cohort-eql/blob/main/THIRD_PARTY_NOTICES.md" data-repo-link="/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.</p>
     <p>An unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company. EverQuest is a registered
       trademark of Daybreak Game Company LLC.</p>
   </div>
@@ -229,12 +231,12 @@ const repo = (() => {
   return "";
 })();
 const github = repo ? "https://github.com/" + repo : "";
-for (const a of document.querySelectorAll("[data-repo-link]")) {
-  if (github) a.href = github + a.dataset.repoLink;
-  else a.removeAttribute("href");
+// (The links are written out for this site's own repository; a copy served elsewhere points them at its own.)
+if (github) {
+  for (const a of document.querySelectorAll("[data-repo-link]")) a.href = github + a.dataset.repoLink;
+  for (const a of document.querySelectorAll("[data-download]")) a.href = github + "/releases/latest";
 }
-// The download buttons: straight to the latest release's files, else to the releases page.
-for (const a of document.querySelectorAll("[data-download]")) a.href = github ? github + "/releases/latest" : "#";
+// The download buttons: straight to the latest release's files below, else to the releases page.
 // Screenshots: light or dark like the page, unless one is picked.
 let picked = null;  // "light", "dark", or null: like the page
 function showShots(mode) {
