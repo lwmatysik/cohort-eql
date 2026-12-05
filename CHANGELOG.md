@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.7.1 - 2026-12-04
+
 - Maps: a zone you picked becomes your journey as soon as you zone along the way there - the route
   no longer vanishes at the first zone line unless you'd pressed Go there.
 - Maps: you can change your mind mid-journey - pick a zone off its way and that way is drawn instead,
