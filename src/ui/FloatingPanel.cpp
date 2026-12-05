@@ -19,7 +19,30 @@ std::vector<FloatingPanel*>& panels() {
     static std::vector<FloatingPanel*> p;
     return p;
 }
+bool quitting = false;
+
+// A quit (QApplication::quit, the desktop's) reaches the application object before its windows
+// are closed: noted, so their closing isn't taken for you putting them away.
+class QuitWatch : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* watched, QEvent* e) override {
+        if (watched == QCoreApplication::instance() && e->type() == QEvent::Quit) quitting = true;
+        return false;
+    }
+};
 }  // namespace
+
+void FloatingPanel::setQuitting() { quitting = true; }
+
+void FloatingPanel::watchForQuit() {
+    static bool once = false;
+    if (once || !qApp) return;
+    once = true;
+    qApp->installEventFilter(new QuitWatch(qApp));
+    // A logout asks for this, then closes every window.
+    QObject::connect(qApp, &QGuiApplication::commitDataRequest, qApp, [] { quitting = true; });
+}
 
 bool FloatingPanel::clickThrough() { return settings().value("Overlays/ClickThrough", false).toBool(); }
 
@@ -210,6 +233,10 @@ bool FloatingPanel::eventFilter(QObject* watched, QEvent* e) {
 
 void FloatingPanel::closeEvent(QCloseEvent* e) {
     saveGeometry();
+    if (quitting) {  // Cohort's closing, not you: it stays on for next time (and doesn't hold up the quit)
+        e->accept();
+        return;
+    }
     hide();
     e->ignore();
     emit hidden();

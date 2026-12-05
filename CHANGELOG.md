@@ -14,6 +14,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Maps: picking a zone - in the list, by search, from a map exit - glides the world map over it. Picking
   one in the list now draws its way there too (only picks on the world map did).
 - Maps: **Red phosphor** for the 3D and world maps - red lines, white words.
+- Overlays you leave on stay on next time. Quitting (or logging out of the desktop) could save one
+  or two of them as off - which ones depended on the order they were closed in.
 - Maps: routes through a dock that names an ocean ("Butcherblock/Ocean of Tears/Qeynos" in East
   Freeport) go into the ocean and on by its translocators, instead of straight to Butcherblock or
   Qeynos - East Freeport to Butcherblock is now via Ocean of Tears, as in game.

@@ -25,6 +25,12 @@ public:
     static bool clickThrough();
     static void setClickThrough(bool on);
 
+    // Cohort is closing (its window closed, a quit, a logout): the panels it closes on the way out
+    // stay "shown" in the settings, to come back next time. Only you putting one away (Hide, or
+    // closing it yourself) is `hidden`. watchForQuit() catches a quit or logout; call it once.
+    static void setQuitting();
+    static void watchForQuit();
+
 signals:
     void hidden();
 

@@ -107,7 +107,7 @@ public:
     CustomOverlay* showForTest(const widgets::Overlay& o, QSize size);
 
 private:
-    void save();
+    void save(bool shownToo = true);  // the list, and which are shown (as they are now)
     void refeed();
     void feed(const Snapshot& s, bool dbChanged, const std::vector<CustomOverlay*>& to);
 

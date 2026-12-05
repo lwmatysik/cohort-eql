@@ -796,7 +796,7 @@ void CustomOverlays::saveGeometry() {
 }
 
 void CustomOverlays::closeAll() {
-    save();
+    save(false);  // the overlays themselves; which are shown was saved as you showed and hid them
     saveGeometry();
     for (auto* o : overlays_) o->hide();
     if (editor_) editor_->close();
@@ -810,11 +810,12 @@ void CustomOverlays::fit(const QString& id) {
         }
 }
 
-void CustomOverlays::save() {
+void CustomOverlays::save(bool shownToo) {
     // Screenshot runs show the starters: not kept (run after run, they'd fill the list up to the limit).
     if (std::getenv("EQB_SCREENSHOT")) return;
     QSettings& cfg = settings();
     cfg.setValue("CustomOverlays/List", widgets::saveAll(all()));
+    if (!shownToo) return;
     QStringList on;
     for (const auto* o : overlays_)
         if (o->isVisible()) on << o->spec().id;

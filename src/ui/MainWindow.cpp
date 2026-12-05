@@ -205,6 +205,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     statusBar()->addPermanentWidget(statusChar_);
     statusBar()->addPermanentWidget(statusZone_);
 
+    FloatingPanel::watchForQuit();
     overlay_ = new OverlayWindow(engine_);
     connect(overlay_, &OverlayWindow::hidden, this, [this] {
         overlayAction_->setChecked(false);
@@ -788,17 +789,19 @@ void MainWindow::changeEvent(QEvent* e) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
+    // Which overlays are on is saved as you turn them on and off - not here, where they may already
+    // have been closed by a logout. Closing them now doesn't count as turning them off.
+    FloatingPanel::setQuitting();
     timer_.stop();
     QSettings& cfg = settings();
     cfg.setValue("Window/Geometry", QMainWindow::saveGeometry());
     cfg.setValue("Window/Tab", tabs_->currentIndex());
     cfg.setValue("Meter/MergePets", meter_->mergePets());
-    cfg.setValue("Overlay/Show", overlay_->isVisible());
-    overlay_->saveGeometry();
-    overlay_->hide();
-    cfg.setValue("CrawlOverlay/Show", crawlOverlay_->isVisible());
-    crawlOverlay_->saveGeometry();
-    crawlOverlay_->hide();
+    for (FloatingPanel* o : std::initializer_list<FloatingPanel*>{overlay_, crawlOverlay_, alertOverlay_, buffsOverlay_, levelingOverlay_})
+        if (o->isVisible()) {
+            o->saveGeometry();
+            o->hide();
+        }
     customs_->closeAll();
     if (exportReminder_->isVisible()) exportReminder_->saveGeometry();
     exportReminder_->hide();
