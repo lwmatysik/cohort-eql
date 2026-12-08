@@ -154,7 +154,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     auto* quests = new QuestsPage(*gear_);
     connect(quests, &QuestsPage::openItem, this, openItem);
     addPage(quests, tr("Quests"));
-    addPage(new AchievementsPage, tr("Achievements"));
+    addPage(new AchievementsPage(db_), tr("Achievements"));
     auto* todo = new TodoPage(engine_);
     addPage(todo, tr("To-do"));
     todoOverlay_ = new TodoOverlay;

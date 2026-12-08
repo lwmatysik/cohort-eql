@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Achievements: one you complete ticks itself off on the Achievements tab straight from the log
+  ("done (log)"), so **Bring Cohort up to date** no longer asks for `/outputfile achievements` after
+  every one you earn. Type it now and then for the counts on the rest.
+
 - **To-do** tab and overlay (Ctrl+T): your adventurer's to-do list over the game. "Kill", "Loot" and
   "Go to" items tick themselves off when the log says you (or your pet) did it - type "kill a greater
   kobold" and it knows; tick the rest with a click.

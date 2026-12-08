@@ -199,10 +199,12 @@ public:
     // What the "/outputfile ..." files and /who go out of date after: your last own /who line (and
     // the level it said), your last level up, and the last achievement the log saw you earn.
     struct ExportMarks {
-        int64_t whoTs = 0, levelTs = 0, achievementTs = 0;
+        int64_t whoTs = 0, levelTs = 0;
         int whoLevel = 0, level = 0;
     };
     ExportMarks exportMarks(int64_t logId);
+    // The achievements the log says you completed after `since`, oldest first, each once.
+    std::vector<std::string> achievementsSince(int64_t logId, int64_t since);
     // Your last own /who line: when, and the level, classes ("SHD/SHM/NEC") and race it said.
     struct WhoRow {
         int64_t ts = 0;

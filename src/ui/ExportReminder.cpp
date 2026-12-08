@@ -88,12 +88,11 @@ void ExportReminder::check(const Snapshot& s) {
         add("spellbook", "/outputfile spellbook", tr("So Cohort knows the spells you have: your classes, and your timers."));
     else if (gear_.suspectedAt() > book)
         add("spellbook", "/outputfile spellbook", tr("Your classes may have changed since the last one: their spells to count."));
-    // Achievements: none yet, or you've earned one since.
+    // Achievements: only none yet. One you complete ticks itself off from the log (the Achievements
+    // tab does that), so it's no reason to write the file again.
     const ExportFile ach = findExport(s.status.path, s.status.character, s.status.server, "Achievements");
     if (ach.path.isEmpty())
         add("achievements", "/outputfile achievements", tr("For the Achievements tab: what's done, and how far along the rest are."));
-    else if (marks.achievementTs > ach.time)
-        add("achievements", "/outputfile achievements", tr("You've earned achievements since the last one (%1).").arg(dateTime(ach.time)));
     // /who: never seen, or your classes may have changed. (Not for a level: the log says that.)
     if (!marks.whoTs)
         add("who", "/who", tr("So Cohort knows your level, classes and race from the game itself."));

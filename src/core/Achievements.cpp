@@ -59,6 +59,34 @@ int Achievements::done() const {
     return n;
 }
 
+int applyEarned(Achievements& a, const std::vector<std::string>& earned, const std::string& newCategory) {
+    int n = 0;
+    std::vector<std::string> unknown;
+    for (const std::string& name : earned) {
+        bool found = false;
+        for (auto& cat : a.categories)
+            for (auto& ach : cat.list) {
+                if (ach.name != name) continue;
+                found = true;
+                if (ach.state == Achievements::State::Done) continue;
+                ach.state = Achievements::State::Done;
+                for (auto& o : ach.objectives) {
+                    o.state = Achievements::State::Done;
+                    if (o.need > 0) o.have = o.need;
+                }
+                ++n;
+            }
+        if (!found && std::find(unknown.begin(), unknown.end(), name) == unknown.end()) unknown.push_back(name);
+    }
+    if (!unknown.empty()) {
+        Achievements::Category cat{newCategory, {}};
+        for (auto& name : unknown) cat.list.push_back({std::move(name), Achievements::State::Done, {}});
+        n += static_cast<int>(cat.list.size());
+        a.categories.insert(a.categories.begin(), std::move(cat));
+    }
+    return n;
+}
+
 Achievements parseAchievements(std::string_view text) {
     Achievements out;
     size_t at = 0;

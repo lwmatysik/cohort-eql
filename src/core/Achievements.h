@@ -36,4 +36,10 @@ struct Achievements {
 
 Achievements parseAchievements(std::string_view text);
 
+// Achievements the log says you completed ("You have completed achievement: X") since the file was
+// written: ticked off, steps and all, wherever they're listed (some are in two categories). Ones
+// the file doesn't have - new since, or from a new expansion - go in a category of their own.
+// Returns how many it ticked off or added.
+int applyEarned(Achievements& a, const std::vector<std::string>& earned, const std::string& newCategory);
+
 }  // namespace eqb

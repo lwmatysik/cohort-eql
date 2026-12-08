@@ -36,7 +36,7 @@ QString progressOf(const Achievements::Achievement& a) {
 }
 }  // namespace
 
-AchievementsPage::AchievementsPage(QWidget* parent) : Page(parent) {
+AchievementsPage::AchievementsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     summary_ = new QLabel(this);
     summary_->setWordWrap(true);
     search_ = new QLineEdit(this);
@@ -72,30 +72,46 @@ AchievementsPage::AchievementsPage(QWidget* parent) : Page(parent) {
     fill();
 }
 
-void AchievementsPage::updatePage(const Snapshot& s, bool) {
+void AchievementsPage::updatePage(const Snapshot& s, bool dbChanged) {
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     const bool moved = s.status.path != logPath_ || s.status.character != character_;
-    if (!moved && now - checked_ < 5) return;  // the file: looked at every few seconds
+    if (!moved && !dbChanged && now - checked_ < 5) return;  // the file: looked at every few seconds
     checked_ = now;
+    logId_ = s.status.logId;
     logPath_ = s.status.path;
     character_ = s.status.character;
     server_ = s.status.server;
     const ExportFile f = findExport(logPath_, character_, server_, "Achievements");
-    if (!moved && f.path == file_.path && f.time == file_.time) return;
-    file_ = f;
-    load();
+    const bool fileChanged = moved || f.path != file_.path || f.time != file_.time;
+    if (fileChanged) {
+        file_ = f;
+        load();
+    }
+    // What you've completed since: the log says so, no need to write the file again for it.
+    std::vector<std::string> earned;
+    if (logId_ && !file_.path.isEmpty()) earned = db_.achievementsSince(logId_, file_.time);
+    if (!fileChanged && earned == earned_) return;
+    earned_ = std::move(earned);
+    apply();
+    fill();
 }
 
 void AchievementsPage::load() {
-    data_ = {};
+    fromFile_ = {};
     if (!file_.path.isEmpty()) {
         QFile in(file_.path);
         if (in.open(QIODevice::ReadOnly)) {
             const QByteArray bytes = in.readAll();
-            data_ = parseAchievements(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size())));
+            fromFile_ = parseAchievements(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size())));
         }
     }
-    fill();
+}
+
+void AchievementsPage::apply() {
+    data_ = fromFile_;
+    earnedNames_.clear();
+    for (const auto& name : earned_) earnedNames_.insert(U(name));
+    applyEarned(data_, earned_, tr("Completed since your last /outputfile achievements").toStdString());
 }
 
 void AchievementsPage::fill() {
@@ -103,11 +119,16 @@ void AchievementsPage::fill() {
         summary_->setText(tr("Type <b>/outputfile achievements</b> in game and your achievements show here: what's done, what's "
                              "left, and how far along each step is. Type it again any time to bring them up to date."));
     } else {
-        summary_->setText(tr("<b>%1 of %2 done.</b> From /outputfile achievements, %3 - type it again in game to bring this up "
-                             "to date.")
+        // Completed ones tick themselves off from the log; it's the counts on the open ones that
+        // only a new file brings up to date.
+        const QString since = earned_.empty() ? QString()
+                              : earned_.size() == 1 ? tr(" Plus 1 completed since, from the log.")
+                                                    : tr(" Plus %1 completed since, from the log.").arg(earned_.size());
+        summary_->setText(tr("<b>%1 of %2 done.</b> From /outputfile achievements, %3.%4 Achievements you complete tick "
+                             "themselves off; type it again in game now and then to bring the counts on the rest up to date.")
                               .arg(data_.done())
                               .arg(data_.total())
-                              .arg(dateTime(file_.time)));
+                              .arg(dateTime(file_.time), since));
     }
     const QString needle = search_->text().trimmed();
     const QString mode = show_->currentData().toString();
@@ -127,8 +148,10 @@ void AchievementsPage::fill() {
             bool hit = needle.isEmpty() || catHit || name.contains(needle, Qt::CaseInsensitive);
             for (const auto& o : a.objectives) hit = hit || U(o.text).contains(needle, Qt::CaseInsensitive);
             if (!hit) continue;
-            auto* item = new QTreeWidgetItem(top, {name, progressOf(a)});
+            const bool fromLog = a.state == State::Done && earnedNames_.contains(name);
+            auto* item = new QTreeWidgetItem(top, {name, fromLog ? tr("done (log)") : progressOf(a)});
             if (a.state == State::Done) item->setForeground(1, kDone);
+            if (fromLog) item->setToolTip(1, tr("Completed since your last /outputfile achievements: the log says so."));
             if (a.state == State::Locked) item->setForeground(0, readableDim(palette().color(QPalette::Text), palette().color(QPalette::Base)));
             for (const auto& o : a.objectives) {
                 auto* step = new QTreeWidgetItem(item, {U(o.text), o.state == State::Done ? tr("✓") : count(o)});

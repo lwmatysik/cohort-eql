@@ -25,7 +25,7 @@ matches), or jump to a section from the list beside it.
 
    A short list over the game - **Bring Cohort up to date** - shows which of these are missing or
    out of date: the inventory once you've looted something your kit ranks above what you wear (the
-   log has every drop, but not what you put on), achievements once you've earned one, and the
+   log has every drop, but not what you put on), achievements until you've exported them once, and the
    spellbook and `/who` once each, then only when your classes may have changed (a reincarnation,
    or spells of a class not in your trio). Levelling up doesn't need either: the log says your new
    level, and every spell you scribe ("You have finished scribing...") counts as soon as you do.
@@ -167,8 +167,10 @@ empty box for the searches you ran lately.
   - Show **Plane of Sky** or **Epics** on their own.
 - **Achievements** - from `/outputfile achievements`: by category, how many are done, each one's
   steps, and the counts ("2,167 / 10,000"). The race, class and deity unlocks are under *Untapped
-  Potential*. Show the open ones, all, or the done ones, and filter by name or step. Type the
-  command again in game and the tab brings itself up to date.
+  Potential*. Show the open ones, all, or the done ones, and filter by name or step. One you
+  complete after the export ticks itself off from the log ("done (log)"), so there's no need to
+  export again for it; type the command again now and then to bring the counts on the rest up to
+  date.
 - **To-do** - your adventurer's to-do list. Pick what kind of thing it is: **Kill** a mob, **Loot** an
   item or **Go to** a zone tick themselves off when your log says you (or your pet) did it - part of a
   name will do ("Golden Efreeti Boots" is done by looting the +4 ones); **Do** is anything else, for

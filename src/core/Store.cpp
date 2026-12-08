@@ -688,12 +688,15 @@ Store::ExportMarks Store::exportMarks(int64_t logId) {
         q.b(1, logId);
         if (q.step()) m.levelTs = q.i64(0), m.level = static_cast<int>(q.i64(1));
     }
-    {
-        Stmt q(prep("SELECT MAX(ts) FROM tasks WHERE log_id = ? AND event = 'achievement'"));
-        q.b(1, logId);
-        if (q.step()) m.achievementTs = q.i64(0);
-    }
     return m;
+}
+
+std::vector<std::string> Store::achievementsSince(int64_t logId, int64_t since) {
+    std::vector<std::string> out;
+    Stmt q(prep("SELECT task FROM tasks WHERE log_id = ? AND event = 'achievement' AND ts > ? GROUP BY task ORDER BY MIN(ts)"));
+    q.b(1, logId).b(2, since);
+    while (q.step()) out.push_back(q.str(0));
+    return out;
 }
 
 std::vector<std::string> Store::keptSince(int64_t logId, int64_t since, int limit) {

@@ -34,3 +34,26 @@ TEST(achievements_file) {
     CHECK_EQ(a.done(), 1);
     CHECK(parseAchievements("").categories.empty());
 }
+
+TEST(achievements_completed_since_the_file) {
+    auto a = parseAchievements(
+        "Explorer\n"
+        "I\tBe Our Guest\n"
+        "I\t\tVisit the inns.\t3/5\n"
+        "Hospitality\n"
+        "I\tBe Our Guest\n"  // listed twice, like the real file
+        "C\tAlready Done\n");
+    // From the log: one in the file (twice), one done already, one the file doesn't have.
+    const int n = applyEarned(a, {"Be Our Guest", "Already Done", "Rulers of Kunark: Page 1"}, "New");
+    CHECK_EQ(n, 3);
+    CHECK_EQ(a.categories.size(), size_t(3));
+    CHECK_EQ(a.categories[0].name, "New");
+    CHECK_EQ(a.categories[0].list[0].name, "Rulers of Kunark: Page 1");
+    const auto& guest = a.categories[1].list[0];
+    CHECK(guest.state == Achievements::State::Done);
+    CHECK(guest.objectives[0].state == Achievements::State::Done);
+    CHECK_EQ(guest.objectives[0].have, 5);
+    CHECK(a.categories[2].list[0].state == Achievements::State::Done);
+    CHECK_EQ(a.done(), 4);
+    CHECK_EQ(applyEarned(a, {}, "New"), 0);
+}
