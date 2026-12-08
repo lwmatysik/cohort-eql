@@ -6,8 +6,6 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
-## 0.7.2 - 2026-12-07
-
 - **To-do** tab and overlay (Ctrl+T): your adventurer's to-do list over the game. "Kill", "Loot" and
   "Go to" items tick themselves off when the log says you (or your pet) did it - type "kill a greater
   kobold" and it knows; tick the rest with a click.
