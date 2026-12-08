@@ -779,14 +779,22 @@ bool Parser::casts(sv t, Event& ev) const {
         }
         sv spellName, from;
         // "Your Frenzy spell did not take hold. (Blocked by Fury.)": it never landed; what's on you
-        // that stopped it.
-        if (sv blocked = body, by; eatSuffix(blocked, ".)") && splitFirst(blocked, " spell did not take hold. (Blocked by ", spellName, by)) {
-            ev.kind = Kind::System;
-            ev.extra = "blocked";
-            ev.actor = kYou;
-            ev.skill = spellName;
-            ev.target = by;
-            return true;
+        // that stopped it. Cast on someone else: "Your Nimble spell did not take hold on Karn.
+        // (Blocked by Agility.)" - `target` is what blocked it either way. Since the Kunark patch
+        // both names may carry their rank ("Frenzy III ... Blocked by Fury IV").
+        if (sv blocked = body, by; eatSuffix(blocked, ".)") && splitFirst(blocked, " spell did not take hold", spellName, blocked)) {
+            sv on;
+            if (eatPrefix(blocked, ". (Blocked by ")) by = blocked;
+            else if (eatPrefix(blocked, " on ") && splitFirst(blocked, ". (Blocked by ", on, by)) {}
+            else by = {};
+            if (!by.empty()) {
+                ev.kind = Kind::System;
+                ev.extra = "blocked";
+                ev.actor = kYou;
+                ev.skill = spellName;
+                ev.target = by;
+                return true;
+            }
         }
         if (eatSuffix(body, ".") && splitFirst(body, " spell has worn off of ", spellName, from)) {
             ev.kind = Kind::BuffFade;

@@ -138,8 +138,12 @@ void SpellTimers::castFailed(const std::string& spell) {
 }
 
 void SpellTimers::resisted(const std::string& spell, int64_t now) {
-    if (spell == casting_) casting_.clear();
-    drop([&](const Timer& t) { return !t.ability && t.spell == spell && now - t.start < kResistWindow; });
+    // The blocked message may name it without its rank ("Your Shifting Shield spell did not take
+    // hold") or, since the Kunark patch, with it: either way it's the one you just cast.
+    const std::string name = baseName(spell);
+    const auto same = [&](const std::string& s) { return s == spell || baseName(s) == name; };
+    if (!casting_.empty() && same(casting_)) casting_.clear();
+    drop([&](const Timer& t) { return !t.ability && same(t.spell) && now - t.start < kResistWindow; });
 }
 
 void SpellTimers::landedOnYou(const std::string& spell, int64_t now) {

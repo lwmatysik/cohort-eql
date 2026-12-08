@@ -261,6 +261,15 @@ TEST(spell_timers_zoning_resists_fades_and_running_out) {
     at = cast(t, "Asystole", 20 * S);
     t.resisted("Asystole", at + 500);
     CHECK(t.timers().empty());
+    // Blocked: the message leaves the rank off (or, since the Kunark patch, has it) - either way
+    // it's the Vampiric Curse VI you just cast.
+    at = cast(t, "Vampiric Curse VI", 25 * S);
+    CHECK_EQ(t.timers().size(), size_t(1));
+    t.resisted("Vampiric Curse", at + 500);
+    CHECK(t.timers().empty());
+    at = cast(t, "Vampiric Curse VI", 27 * S);
+    t.resisted("Vampiric Curse VI", at + 500);
+    CHECK(t.timers().empty());
     at = cast(t, "Asystole", 30 * S);
     t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
     const int64_t end = at + 42 * S;

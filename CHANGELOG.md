@@ -6,7 +6,7 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
-## 0.7.2 - 2026-12-05
+## 0.7.2 - 2026-12-07
 
 - **To-do** tab and overlay (Ctrl+T): your adventurer's to-do list over the game. "Kill", "Loot" and
   "Go to" items tick themselves off when the log says you (or your pet) did it - type "kill a greater
@@ -28,6 +28,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   per mouse movement - it took a whole CPU core with a fast mouse, and now takes about a third.
 - Maps: the 3D map's slow idle spin pauses while Cohort isn't the window you're using - behind the
   game it kept drawing 25 frames a second for nobody. It picks up again when you come back.
+- Timers: a spell that "did not take hold" (blocked by a stronger one) takes its timer back again -
+  the blocked message leaves off the rank you cast it at ("Shifting Shield" for Shifting Shield III),
+  so the timer stayed. Ready for tomorrow's Kunark patch, which adds the rank to those messages, and
+  for the "did not take hold on Karn" message when you buff someone else.
 - Maps: a named mob's wiki page opens with **Ctrl+click** (or Shift+click) on its label, in 2D and
   3D - a plain click there no longer throws you out to the browser mid-drag.
 

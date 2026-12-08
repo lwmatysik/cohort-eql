@@ -221,6 +221,13 @@ TEST(loot_and_coin) {
     CHECK_EQ(e.extra, "blocked");
     CHECK_EQ(e.skill, "Frenzy");
     CHECK_EQ(e.target, "Fury");
+    e = P("Your Nimble spell did not take hold on Karn. (Blocked by Agility.)");
+    CHECK_EQ(e.extra, "blocked");
+    CHECK_EQ(e.skill, "Nimble");
+    CHECK_EQ(e.target, "Agility");
+    e = P("Your Shifting Shield III spell did not take hold on Mr. Smith. (Blocked by Guardian II.)");
+    CHECK_EQ(e.skill, "Shifting Shield III");
+    CHECK_EQ(e.target, "Guardian II");
     e = P("--You have looted a Mote of Lesser Potential from a gnoll's corpse.--");
     CHECK_EQ(e.skill, "Mote of Lesser Potential");
     CHECK_EQ(e.amount2, -1);
