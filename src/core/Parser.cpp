@@ -54,6 +54,7 @@ const char* kindName(Kind k) {
         case Kind::Status: return "status";
         case Kind::SpellEmote: return "spell-lands";
         case Kind::Task: return "task";
+        case Kind::Sale: return "sale";
         case Kind::Count_: break;
     }
     return "?";
@@ -288,6 +289,10 @@ bool Parser::system(sv t, Event& ev) const {
         if (eatPrefix(body, "You have been assigned the task '") && eatSuffix(body, "'.")) event = "assigned";
         else if ((body = t, eatPrefix(body, "Your task '")) && eatSuffix(body, "' has been updated.")) event = "updated";
         else if ((body = t, eatPrefix(body, "You have completed achievement: "))) event = "achievement";
+        // Collections (Rulers of Kunark): "You have completed the collection page Shards of Kunark."
+        else if ((body = t, eatPrefix(body, "You have completed the collection page ")) && eatSuffix(body, ".")) event = "collection-page";
+        else if ((body = t, eatPrefix(body, "You have completed the collection chapter ")) && eatSuffix(body, ".")) event = "collection-chapter";
+        else if ((body = t, eatPrefix(body, "You have completed the collection book ")) && eatSuffix(body, ".")) event = "collection-book";
         if (!event.empty() && !body.empty()) {
             ev.kind = Kind::Task;
             ev.skill = body;
@@ -756,6 +761,25 @@ bool Parser::casts(sv t, Event& ev) const {
         ev.skill = spell;
         return true;
     }
+    // "Your Auction House listing of Fine Steel Rapier +4 x1 sold for 120 platinum. After commission,
+    // 114 platinum has been sent to your parcels." - or "...sent to Bob's parcels." when another of
+    // your characters listed it. Not coin you looted: it has a table of its own.
+    body = t;
+    if (eatPrefix(body, "Your Auction House listing of ")) {
+        sv head, tail, item, qty, gross, net, to;
+        int64_t q = 0, g = 0, n = 0;
+        if (splitFirst(body, " sold for ", head, tail) && splitLast(head, " x", item, qty) && toInt(qty, q) &&
+            splitFirst(tail, " platinum. After commission, ", gross, tail) && toInt(gross, g) &&
+            splitFirst(tail, " platinum has been sent to ", net, to) && toInt(net, n) && eatSuffix(to, " parcels.")) {
+            ev.kind = Kind::Sale;
+            ev.skill = item;
+            ev.amount = q;
+            ev.amount2 = n * 1000;
+            if (to != "your" && eatSuffix(to, "'s")) ev.target = to;
+            return true;
+        }
+    }
+
     if (startsWith(t, "Your ")) {
         body = t.substr(5);
         if (eatSuffix(body, " spell fizzles!")) {
@@ -795,6 +819,15 @@ bool Parser::casts(sv t, Event& ev) const {
                 ev.target = by;
                 return true;
             }
+        }
+        // "Your Celerity spell on Zentik has been overwritten.": someone else's spell took its place.
+        if (sv over = body; eatSuffix(over, " has been overwritten.") && splitFirst(over, " spell on ", spellName, from)) {
+            ev.kind = Kind::BuffFade;
+            ev.actor = kYou;
+            ev.skill = spellName;
+            ev.target = norm(from);
+            ev.extra = "overwritten";
+            return true;
         }
         if (eatSuffix(body, ".") && splitFirst(body, " spell has worn off of ", spellName, from)) {
             ev.kind = Kind::BuffFade;

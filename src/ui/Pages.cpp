@@ -118,7 +118,22 @@ void LootPage::setGear(const Gear* gear) {
 void LootPage::showList() { stack_->setCurrentIndex(0); }
 
 void LootPage::reload() {
-    rows_ = logId_ ? db_.loot(logId_, S(search_->text()), 5000) : std::vector<Store::LootRow>{};
+    constexpr int kLimit = 5000;
+    rows_ = logId_ ? db_.loot(logId_, S(search_->text()), kLimit) : std::vector<Store::LootRow>{};
+    // Auction House sales in among the loot, newest first: from the Auction House, and what reached
+    // you after commission.
+    if (logId_) {
+        const auto sales = db_.sales(logId_, S(search_->text()), kLimit);
+        if (!sales.empty()) {
+            for (const auto& s : sales) {
+                const QString note = s.to.empty() ? tr("sold for %1").arg(coin(s.copper))
+                                                  : tr("sold for %1 (to %2)").arg(coin(s.copper), U(s.to));
+                rows_.push_back({s.ts, s.item, tr("Auction House").toStdString(), {}, note.toStdString(), s.qty});
+            }
+            std::stable_sort(rows_.begin(), rows_.end(), [](const auto& a, const auto& b) { return a.ts > b.ts; });
+            if (rows_.size() > kLimit) rows_.resize(kLimit);
+        }
+    }
     model_->setRows(static_cast<int>(rows_.size()));
 }
 

@@ -228,6 +228,38 @@ TEST(loot_and_coin) {
     e = P("Your Shifting Shield III spell did not take hold on Mr. Smith. (Blocked by Guardian II.)");
     CHECK_EQ(e.skill, "Shifting Shield III");
     CHECK_EQ(e.target, "Guardian II");
+    // As the Kunark patch writes it (from the real log, 12/9).
+    e = P("Your Chloroplast VIII spell did not take hold on Gabann. (Blocked by Regrowth IV.)");
+    CHECK_EQ(e.skill, "Chloroplast VIII");
+    CHECK_EQ(e.target, "Regrowth IV");
+    e = P("Your Alacrity spell on Gabann has been overwritten.");
+    CHECK(e.kind == Kind::BuffFade);
+    CHECK_EQ(e.skill, "Alacrity");
+    CHECK_EQ(e.target, "Gabann");
+    CHECK_EQ(e.extra, "overwritten");
+    // Rulers of Kunark: the Auction House and Collections (wording from the game's eqstr_us.txt).
+    e = P("Your Auction House listing of Fine Steel Rapier +4 x2 sold for 120 platinum. After commission, 114 platinum has been sent to your parcels.");
+    CHECK(e.kind == Kind::Sale);
+    CHECK_EQ(e.skill, "Fine Steel Rapier +4");
+    CHECK_EQ(e.amount, 2);
+    CHECK_EQ(e.amount2, 114000);
+    CHECK(e.target.empty());
+    e = P("Your Auction House listing of Box of 4 Tiny x10 Bolts x1 sold for 5 platinum. After commission, 4 platinum has been sent to Brannock's parcels.");
+    CHECK(e.kind == Kind::Sale);
+    CHECK_EQ(e.skill, "Box of 4 Tiny x10 Bolts");  // the quantity is the last " x"
+    CHECK_EQ(e.amount, 1);
+    CHECK_EQ(e.amount2, 4000);
+    CHECK_EQ(e.target, "Brannock");
+    e = P("Your Auction House listing of Rusty Dagger x1 sold for lots of platinum.");
+    CHECK(e.kind != Kind::Sale);
+    e = P("You have completed the collection page Shards of Kunark.");
+    CHECK(e.kind == Kind::Task);
+    CHECK_EQ(e.extra, "collection-page");
+    CHECK_EQ(e.skill, "Shards of Kunark");
+    e = P("You have completed the collection book Rulers of Kunark.");
+    CHECK_EQ(e.extra, "collection-book");
+    e = P("Bignus has completed achievement: Chardok Traveler");
+    CHECK(e.kind != Kind::Task);  // someone else's
     e = P("--You have looted a Mote of Lesser Potential from a gnoll's corpse.--");
     CHECK_EQ(e.skill, "Mote of Lesser Potential");
     CHECK_EQ(e.amount2, -1);

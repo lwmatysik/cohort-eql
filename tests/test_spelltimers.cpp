@@ -270,6 +270,16 @@ TEST(spell_timers_zoning_resists_fades_and_running_out) {
     at = cast(t, "Vampiric Curse VI", 27 * S);
     t.resisted("Vampiric Curse VI", at + 500);
     CHECK(t.timers().empty());
+    // Overwritten by someone else's spell: its timer on them goes; the same spell on another stays.
+    at = cast(t, "Asystole", 28 * S);
+    t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
+    at = cast(t, "Asystole", 32 * S);
+    t.landedOn("A Knight of Hate", "", "A Knight of Hate clutches their chest.", at);
+    CHECK_EQ(t.timers().size(), size_t(2));
+    t.overwrittenOn("Asystole", "A Knight of Innoruuk");
+    CHECK_EQ(t.timers().size(), size_t(1));
+    CHECK(find(t, "Asystole", "A Knight of Hate"));
+    t.overwrittenOn("Asystole", "A Knight of Hate");
     at = cast(t, "Asystole", 30 * S);
     t.landedOn("A Knight of Innoruuk", "", "A Knight of Innoruuk clutches their chest.", at);
     const int64_t end = at + 42 * S;

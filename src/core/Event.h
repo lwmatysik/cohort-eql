@@ -43,7 +43,10 @@ enum class Kind : uint8_t {
     System,        // the game talking about itself: "You can't use that command right now...", "Insufficient Mana..."; extra = a short code
                    // ("blocked": your skill didn't take hold, target = the spell on you that blocked it)
     Status,        // something done to you: stunned, rooted, diseased, summoned...; extra = what, flag = it started (false: it ended)
-    Task,          // a task (quest) assigned or updated, or an achievement: skill = its name, extra = assigned|updated|achievement
+    Task,          // a task (quest) assigned or updated, an achievement or a collection: skill = its name,
+                   // extra = assigned|updated|achievement|collection-page|collection-chapter|collection-book
+    Sale,          // an Auction House listing sold: skill = item, amount = qty, amount2 = copper after commission,
+                   // target = the character the coin went to if not you (a sale listed by another of yours)
     SpellEmote,    // a spell's landing message ("A gnoll staggers."): target = who (You or a name), skill = the spell if only one says that;
                    // flag = only pet-only spells say it ("'s eyes gleam with madness.")
     Count_

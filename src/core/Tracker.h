@@ -139,7 +139,9 @@ struct Pending {
     // "Your faction standing with X has been adjusted by -1": delta; "could not possibly get any
     // better/worse": delta 0 and bound +1/-1.
     struct Faction { int64_t ts; std::string zone, faction; int64_t delta; int bound; };
-    struct Task { int64_t ts; std::string task, event; };  // event: assigned | updated | achievement
+    struct Task { int64_t ts; std::string task, event; };  // event: assigned | updated | achievement | collection-*
+    // An Auction House sale: `to` is the character the coin went to, empty for you.
+    struct Sale { int64_t ts; std::string item; int64_t qty, copper; std::string to; };
 
     std::vector<EncounterPtr> encounters;
     std::vector<Kill> kills;
@@ -160,6 +162,7 @@ struct Pending {
     std::vector<int64_t> logins;
     std::vector<Faction> factions;
     std::vector<Task> tasks;
+    std::vector<Sale> sales;
 
     bool empty() const;
     void clear();

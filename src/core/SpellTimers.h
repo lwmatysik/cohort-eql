@@ -52,6 +52,9 @@ public:
     void fadedFromYou(const std::string& spell);
     // "Your X spell has worn off of Y.": that spell's timer on them (any rank) ends; the rest stay.
     void wornOffOf(const std::string& spell, const std::string& target);
+    // "Your X spell on Y has been overwritten.": it's gone too, but its run says nothing about how
+    // long it lasts.
+    void overwrittenOn(const std::string& spell, const std::string& target);
     void line(std::string_view text);  // any line: a spell's wear-off message ends its timer
     void died(const std::string& who);  // their spells went with them
     void zoned();                       // and every mob's, leaving

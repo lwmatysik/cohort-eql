@@ -255,8 +255,11 @@ void ItemView::showItem(int64_t logId, const std::string& lootedName) {
 
     // --- your history ---
     // Items vs drops: one loot line can carry several ("You looted 2 Phosphorous Powder").
+    QStringList soldNotes;
+    if (h.sold) soldNotes << tr("%1 sold straight from the corpse").arg(grouped(h.sold));
+    if (h.auctioned) soldNotes << tr("%1 sold on the Auction House for %2").arg(grouped(h.auctioned), coin(h.auctionCopper));
     tiles_[0]->set(grouped(h.looted), h.lines != h.looted ? tr("looted, in %1 drops").arg(grouped(h.lines)) : tr("times looted"),
-                   h.sold ? tr("%1 sold straight from the corpse").arg(grouped(h.sold)) : QString());
+                   soldNotes.join(QStringLiteral("; ")));
     tiles_[1]->set(QString::number(h.byMob.size()), tr("mobs"));
     tiles_[2]->set(QString::number(h.byZone.size()), tr("zones"));
     tiles_[3]->set(h.last ? dateTime(h.last) : QString("-"), tr("last looted"));

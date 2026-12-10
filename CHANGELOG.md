@@ -6,6 +6,13 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Rulers of Kunark: **Auction House** sales show on the Loot tab - the item, how many, and the
+  platinum that reached you after the commission (or which of your characters it went to) - and
+  on the item's page. They're kept apart from coin you loot, so your platinum an hour stays honest.
+- Rulers of Kunark: collection pages, chapters and books you complete are kept with your
+  achievements and tasks (searchable), not dropped as unknown lines.
+- Timers: a buff of yours that's **overwritten** by someone else's ("Your Alacrity spell on Gabann
+  has been overwritten") ends its timer on them, instead of counting down a buff that's gone.
 - Achievements: one you complete ticks itself off on the Achievements tab straight from the log
   ("done (log)"), so **Bring Cohort up to date** no longer asks for `/outputfile achievements` after
   every one you earn. Type it now and then for the counts on the rest.

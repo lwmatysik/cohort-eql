@@ -75,7 +75,10 @@ empty box for the searches you ran lately.
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest
   for you, and what it's for. The **Exaltation** column (and the item's page and card) shows the
   effect the item can give up as an exaltation - its focus, click, worn effect or proc - green
-  when it's new to you or better than yours.
+  when it's new to you or better than yours. Your **Auction House** sales are in the list too
+  (From: *Auction House*, with what reached you after the commission - and which of your
+  characters it went to, if another one listed it), and an item's page says how many you've sold
+  there and for how much. They don't count as coin looted, so they don't skew your platinum an hour.
 - **Kills** - kills per mob, and **Your deaths**: each one with who and what hit you in the last
   15 seconds. Pick a mob for **what it drops for you, and how often**: each item with the kills it
   dropped in ("8 of 175"), the rate (5%), and the range the real rate most likely lies in (3% - 8%,

@@ -105,12 +105,13 @@ bool Pending::empty() const {
     return encounters.empty() && kills.empty() && loot.empty() && coin.empty() && exp.empty() &&
            levels.empty() && deaths.empty() && zones.empty() && aa.empty() && pets.empty() && logins.empty() && states.empty() &&
            locs.empty() && aaSpends.empty() && crawls.empty() && instances.empty() && factions.empty() && tasks.empty() &&
-           who.empty();
+           who.empty() && sales.empty();
 }
 
 void Pending::clear() {
     factions.clear();
     tasks.clear();
+    sales.clear();
     crawls.clear();
     instances.clear();
     locs.clear();
@@ -584,6 +585,9 @@ void Tracker::apply(const Event& ev) {
             break;
         case Kind::Task:
             pending_.tasks.push_back({ev.ts, std::string(ev.skill), std::string(ev.extra)});
+            break;
+        case Kind::Sale:
+            pending_.sales.push_back({ev.ts, std::string(ev.skill), ev.amount, ev.amount2, std::string(ev.target)});
             break;
         case Kind::Faction:
             pending_.factions.push_back({ev.ts, session_.zone, std::string(ev.target), ev.amount,

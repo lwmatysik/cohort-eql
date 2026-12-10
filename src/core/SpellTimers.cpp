@@ -199,6 +199,11 @@ void SpellTimers::wornOffOf(const std::string& spell, const std::string& target)
     });
 }
 
+void SpellTimers::overwrittenOn(const std::string& spell, const std::string& target) {
+    const std::string name = baseName(spell);
+    drop([&](const Timer& t) { return !t.ability && ieq(t.target, target) && (t.spell == spell || baseName(t.spell) == name); });
+}
+
 void SpellTimers::line(std::string_view text) {
     if (timers_.empty()) return;
     drop([&](const Timer& t) {

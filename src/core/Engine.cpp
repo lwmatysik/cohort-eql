@@ -153,6 +153,7 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
               : ev.kind == Kind::Chat && ev.skill == kPetLeaves ? 2
               : (ev.kind == Kind::CastBegin || ev.kind == Kind::CastInterrupt) && ev.actor != "You" ? 3
               : ev.kind == Kind::Status && ev.extra == "awakened" ? 4
+              : ev.kind == Kind::BuffFade && ev.extra == "overwritten" ? 5
               : ev.kind == Kind::AASpend ? ev.amount : 0;
     f.ts = ev.ts;
     f.kind = ev.kind;

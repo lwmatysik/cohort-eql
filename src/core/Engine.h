@@ -33,7 +33,8 @@ struct FeedItem {
     // the spell). SpellEmote: 1 if it landed on you. Damage: 1 for a spell's or ability's (not melee).
     // CastBegin/CastInterrupt by someone else: 3 (subject: the spell; target: the caster). Status
     // "awakened" (a mez broken): 4 (subject: the mob; target: who woke it). BuffFade: target is the
-    // mob your spell wore off ("Your X spell has worn off of Y."), else empty.
+    // mob your spell wore off ("Your X spell has worn off of Y."), else empty; value 5 when it
+    // didn't wear off but was overwritten ("Your X spell on Y has been overwritten.").
     // System "LOADING, PLEASE WAIT...": -1 (zoning; buff timers don't run until you're in). System
     // "blocked" (your spell didn't take hold): -2 (subject: your spell; target: what blocked it). Chat: 2
     // for a pet you sent away (subject: the pet). Login: seconds since the line before it (how

@@ -570,7 +570,8 @@ void AlertCenter::applyState(const FeedItem& f, const QString& line) {
         case Kind::Resist:
         case Kind::BuffFade:
             if (f.kind == Kind::BuffFade && !f.target.empty()) {  // worn off a mob, not you
-                timers_.wornOffOf(f.subject, f.target);
+                if (f.value == 5) timers_.overwrittenOn(f.subject, f.target);  // cut short: not how long it lasts
+                else timers_.wornOffOf(f.subject, f.target);
                 break;
             }
             if (f.kind == Kind::CastBegin && f.value != 3 && !f.subject.empty()) checkClassSpell(U(f.subject), false, line);
