@@ -161,3 +161,53 @@ TEST(world_merges_game_exits_with_wiki_links) {
     const std::vector<World::Step> ported{{c, World::Kind::Walk, {}}, {a, World::Kind::Translocator, "Bob"}, {b, World::Kind::Walk, {}}};
     CHECK(w.legs(ported, World::Point{0, 0})[1] < 0);
 }
+
+// Kunark is open (Rulers of Kunark, 2026-12-08), Velious isn't; and a zone the wiki keeps two
+// pages for ("Chardok (Pre-Revamp)" and "(Post-Revamp)", one map) is the live one by name.
+TEST(world_kunark_open_velious_not_and_the_revamped_zone_wins) {
+    const fs::path root = fs::temp_directory_path() / "eqb_test_world_eras";
+    fs::remove_all(root);
+    fs::create_directories(root / "maps");
+    for (const char* m : {"butcher", "timorous", "chardok", "iceclad"})
+        std::ofstream(root / "maps" / (std::string(m) + ".txt")) << "L 0, 0, 0, 100, 0, 0, 0, 0, 0\n";
+    const std::string kpath = (root / "k.sqlite").string();
+    sqlite3* db = nullptr;
+    sqlite3_open(kpath.c_str(), &db);
+    sqlite3_exec(db, R"SQL(
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE items(id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
+CREATE TABLE zones(id INTEGER PRIMARY KEY, name TEXT NOT NULL, page TEXT, short_name TEXT, levels TEXT, monsters TEXT,
+  npcs TEXT, spawn_timer TEXT, succor TEXT, zem TEXT, min_level TEXT, era TEXT);
+CREATE TABLE zone_aliases(key TEXT NOT NULL, zone_id INTEGER NOT NULL, PRIMARY KEY(key, zone_id)) WITHOUT ROWID;
+CREATE TABLE zone_links(from_key TEXT NOT NULL, to_key TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, note TEXT);
+CREATE TABLE zone_notes(zone_key TEXT NOT NULL, source TEXT NOT NULL, levels TEXT, zem TEXT, url TEXT);
+INSERT INTO zones(id, name, short_name, era) VALUES(1, 'Butcherblock Mountains', 'butcher', 'Classic'),
+  (2, 'Timorous Deep', 'timorous', 'Kunark'), (3, 'Chardok (Pre-Revamp)', 'chardok', 'Kunark'),
+  (4, 'Chardok (Post-Revamp)', 'chardok', 'Chardok Revamp'), (5, 'Iceclad Ocean', 'iceclad', 'Velious');
+INSERT INTO zone_aliases VALUES('butcherblock mountains', 1), ('timorous deep', 2), ('chardok (pre-revamp)', 3), ('chardok', 3),
+  ('chardok (post-revamp)', 4), ('chardok', 4), ('iceclad ocean', 5);
+INSERT INTO zone_links VALUES('butcherblock mountains', 'timorous deep', 'walk', 'eqlwiki', NULL),
+  ('timorous deep', 'chardok', 'walk', 'eqlwiki', NULL), ('butcherblock mountains', 'iceclad ocean', 'walk', 'eqlwiki', NULL),
+  ('iceclad ocean', 'timorous deep', 'walk', 'eqlwiki', NULL);
+)SQL",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(db);
+    Knowledge k;
+    CHECK(k.open(kpath));
+    GameData g;
+    CHECK(g.open(root.string()));
+    World w;
+    w.build(k, &g, g.scanExits(), {});
+    const int bb = w.find("Butcherblock Mountains"), td = w.find("Timorous Deep"), ch = w.find("Chardok 2 (Adaptive)"),
+              ice = w.find("Iceclad Ocean");
+    CHECK(bb >= 0 && td >= 0 && ch >= 0 && ice >= 0);
+    if (bb < 0 || td < 0 || ch < 0 || ice < 0) return;
+    CHECK_EQ(w.zones()[static_cast<size_t>(ch)].name, "Chardok (Post-Revamp)");
+    CHECK(!w.zones()[static_cast<size_t>(td)].closed());
+    CHECK(w.zones()[static_cast<size_t>(ice)].closed());
+    CHECK(w.zones()[static_cast<size_t>(w.find("Chardok (Pre-Revamp)"))].closed());
+    // Through Timorous Deep (Kunark), never across Iceclad (Velious).
+    const auto r = w.route(bb, td, {});
+    CHECK_EQ(r.size(), size_t(2));
+    CHECK_EQ(w.route(bb, ice, {}).size(), size_t(2));  // still somewhere you can head for
+}

@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Rulers of Kunark: **Maps** - Kunark is open. Its zones are on the world map, joined on through
+  Timorous Deep, and routes go through them (North Freeport to Cabilis East by Butcherblock and
+  Timorous Deep). They were greyed out as "not open in Legends yet"; Velious still is.
+- Maps: **Chardok** is the revamped Chardok you play, not the wiki's page for the old one - both
+  have the same map, and the old one is greyed out in the list and left off the world map.
 - Rulers of Kunark: **Auction House** sales show on the Loot tab - the item, how many, and the
   platinum that reached you after the commission (or which of your characters it went to) - and
   on the item's page. They're kept apart from coin you loot, so your platinum an hour stays honest.

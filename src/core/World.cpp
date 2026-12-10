@@ -97,11 +97,16 @@ int World::find(std::string_view name) const {
 }
 
 int World::findUncached(std::string_view name) const {
+    // "Chardok" is the wiki's Pre-Revamp and Post-Revamp pages both: the live one wins.
     for (const std::string& n : {std::string(name), compassForm(std::string(name))}) {
+        int fallback = -1;
         for (int64_t id : k_->zonesFor(n)) {
             auto it = byKnowledge_.find(id);
-            if (it != byKnowledge_.end()) return it->second;
+            if (it == byKnowledge_.end()) continue;
+            if (!zones_[static_cast<size_t>(it->second)].replaced()) return it->second;
+            if (fallback < 0) fallback = it->second;
         }
+        if (fallback >= 0) return fallback;
     }
     // Map-only zones go by their file name; a name that squashes to one also counts.
     const std::string sq = squash(name);
@@ -316,10 +321,10 @@ std::vector<World::Step> World::route(int from, int to, RouteOptions opt) const 
     if (from == to) return {Step{from, Kind::Walk, {}}};
     // Dijkstra on small integer weights: a zone line is 10 (12 when only the wiki claims it), a
     // translocator 9 (instant, no run), a port 6 (one cast). Zones the install has no map for
-    // aren't in the game yet (Kunark, Velious), so a route never passes through one.
+    // aren't in the game yet (Velious), so a route never passes through one.
     auto inGame = [&](int z) {
         const Zone& zz = zones_[static_cast<size_t>(z)];
-        return z == to || (!zz.mapName.empty() && !zz.future());
+        return z == to || (!zz.mapName.empty() && !zz.closed());
     };
     std::vector<int> dist(static_cast<size_t>(n), 1 << 30), prev(static_cast<size_t>(n), -1);
     std::vector<Step> how(static_cast<size_t>(n));

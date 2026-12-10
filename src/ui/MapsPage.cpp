@@ -543,14 +543,14 @@ MapsPage::~MapsPage() {
     if (tiles_.joinable()) tiles_.join();
 }
 
-// The atlas: Legends zones that have a map (not Kunark or Velious yet), joined by zone lines and
+// The atlas: Legends zones that have a map (not Velious yet), joined by zone lines and
 // translocators, laid out from the zone-line graph alone so each continent clusters together.
 void MapsPage::buildAtlas() {
     std::vector<AtlasZone> zones;
     std::vector<int> indexOf(world_.zones().size(), -1);
     for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
         const auto& wz = world_.zones()[static_cast<size_t>(z)];
-        if (wz.mapName.empty() || wz.future() || !wz.knowledgeId) continue;
+        if (wz.mapName.empty() || wz.closed() || !wz.knowledgeId) continue;
         indexOf[static_cast<size_t>(z)] = static_cast<int>(zones.size());
         AtlasZone a;
         a.zone = z;
@@ -658,6 +658,9 @@ void MapsPage::fillList() {
         } else if (zone.future()) {
             it->setForeground(dim);
             it->setToolTip(tr("%1 era: not open in Legends yet, so routes go around it").arg(U(zone.era)));
+        } else if (zone.replaced()) {
+            it->setForeground(dim);
+            it->setToolTip(tr("The zone as it was before Legends revamped it: the wiki's old page"));
         }
         if (z == current_) {
             QFont f = it->font();

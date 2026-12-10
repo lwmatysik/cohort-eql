@@ -28,8 +28,13 @@ public:
         std::string mapName;   // map file to draw ("" if the install has none)
         int64_t knowledgeId = 0;  // 0 for zones only the game's maps know
         std::string era;          // wiki era category
-        // Kunark and Velious zones: the client has their maps, but Legends hasn't opened them yet.
-        bool future() const { return era == "Kunark" || era == "Velious"; }
+        // Velious zones: the client has their maps, but Legends hasn't opened them yet. (Kunark
+        // opened with Rulers of Kunark, 2026-12-08.)
+        bool future() const { return era == "Velious"; }
+        // The wiki's page for a zone as it was before Legends revamped it ("Chardok (Pre-Revamp)"):
+        // the same map as the live one, but not a place you can go.
+        bool replaced() const { return name.find("(Pre-Revamp)") != std::string::npos; }
+        bool closed() const { return future() || replaced(); }
     };
     struct Edge {
         int to = -1;               // -1: an exit to a zone we can't place (Luclin and beyond)
