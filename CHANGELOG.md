@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.8.0 - 2026-12-11
+
 - Rulers of Kunark: **Maps** - Kunark is open. Its zones are on the world map, joined on through
   Timorous Deep, and routes go through them (North Freeport to Cabilis East by Butcherblock and
   Timorous Deep). They were greyed out as "not open in Legends yet"; Velious still is.
