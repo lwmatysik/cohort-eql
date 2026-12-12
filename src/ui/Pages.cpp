@@ -47,7 +47,7 @@ LootPage::LootPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
             case 0: return dateTime(r.ts);
             case 1: return U(r.item);
             case 2: return exaltShort(r.item, gear_);
-            case 3: return QString::number(r.qty);
+            case 3: return r.qty || r.disposition != "merged" ? QString::number(r.qty) : QString();  // a merge: none new
             case 4: return U(r.source);
             case 5: return U(r.zone);
             case 6: return U(r.disposition);

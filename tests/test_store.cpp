@@ -237,6 +237,8 @@ TEST(store_gear_factions_and_hunt) {
              "[Sun Jul 12 14:01:00 2026] You looted a Fine Steel Scimitar +2 from a greater dark bone's corpse to create a Fine Steel Scimitar +4",
              "[Sun Jul 12 14:02:00 2026] --You have looted a Silver Amulet +2 from a skeletal monk's corpse.--",
              "[Sun Jul 12 14:03:00 2026] You looted a Rusty Dagger from a gnoll's corpse and sold it for 4 gold.",
+             "[Sun Jul 12 14:03:10 2026] You have successfully merged two items together to create a new item: Silver Amulet +3",
+             "[Sun Jul 12 14:03:20 2026] You have successfully merged two items together to create a new item: Drain Soul X",
              "[Sun Jul 12 14:04:00 2026] Your faction standing with Minions of Underfoot has been adjusted by -1.",
              "[Sun Jul 12 14:05:00 2026] Your faction standing with Minions of Underfoot has been adjusted by -2.",
              "[Sun Jul 12 14:06:00 2026] Your faction standing with Minions of Underfoot could not possibly get any worse.",
@@ -246,7 +248,11 @@ TEST(store_gear_factions_and_hunt) {
         const std::string expanded = check::withMe(line);  // the Event points into it
         if (parser.parse(expanded, ev)) tracker.apply(ev);
     }
-    CHECK_EQ(tracker.pending().loot.size(), size_t(3));
+    CHECK_EQ(tracker.pending().loot.size(), size_t(4));  // the merge too; the spell rank isn't loot
+    CHECK_EQ(tracker.pending().loot[3].item, "Silver Amulet +3");
+    CHECK_EQ(tracker.pending().loot[3].disposition, "merged");
+    CHECK_EQ(tracker.pending().loot[3].qty, 0);
+    CHECK_EQ(tracker.session().lootItems, 3);
     CHECK_EQ(tracker.pending().coin.size(), size_t(1));  // the dagger's 4 gold
     CHECK_EQ(tracker.session().copper, 400);
     CHECK_EQ(tracker.pending().loot[0].result, "Fine Steel Scimitar +4");
@@ -262,15 +268,25 @@ TEST(store_gear_factions_and_hunt) {
     CHECK_EQ(coin.size(), size_t(1));
     CHECK_EQ(coin[0].first, "sold");
     CHECK_EQ(coin[0].second, 400);
-    CHECK_EQ(s.lootCounts(row.id, 0, "Silver Amulet%").size(), size_t(1));
+    CHECK_EQ(s.lootCounts(row.id, 0, "Silver Amulet%").size(), size_t(1));  // the +2 drop, not the merge
     CHECK(s.lootCounts(row.id, 0, "Rusty Dagger").empty());  // sold: not kept
 
     auto gear = s.gear(row.id);
     CHECK_EQ(gear.size(), size_t(2));
     for (const auto& g : gear) {
         if (g.key == "fine steel scimitar") CHECK_EQ(g.tier, 4);
-        else CHECK_EQ(g.key, "silver amulet");
+        else {
+            CHECK_EQ(g.key, "silver amulet");
+            CHECK_EQ(g.tier, 3);    // merged up from the +2
+            CHECK_EQ(g.looted, 1);  // the merge isn't a drop
+        }
     }
+    const auto merged = s.itemHistory(row.id, "Silver Amulet +3");
+    CHECK_EQ(merged.looted, 0);
+    CHECK_EQ(merged.lines, 0);
+    CHECK(merged.byMob.empty());
+    CHECK(merged.byZone.empty());
+    CHECK_EQ(s.loot(row.id, "Silver Amulet +3", 10).size(), size_t(1));  // still in the Loot tab
 
     auto f = s.factions(row.id, 0);
     CHECK_EQ(f.size(), size_t(2));

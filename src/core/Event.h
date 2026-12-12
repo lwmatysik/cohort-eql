@@ -22,7 +22,8 @@ enum class Kind : uint8_t {
     AAGain,        // amount = gained, amount2 = total unspent
     AASpend,       // skill = ability, amount = rank, amount2 = cost
     Loot,          // skill = item, amount = qty, target = source mob (may be empty), extra = disposition,
-                   // amount2 = copper it sold for ("sold")
+                   // amount2 = copper it sold for ("sold"), mods = what it became ("combined"); "merged":
+                   // two you had became skill, amount 0
     Coin,          // amount = copper value, extra = source (corpse|item|vendor|split|other); the
                    // coin table also has "sold" rows, from Loot
     PetOwner,      // actor = pet, target = owner

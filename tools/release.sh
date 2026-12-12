@@ -2,8 +2,8 @@
 # Cut a release of the version in CMakeLists.txt:
 #   1. bump project(Cohort VERSION ...) and give it a "## <version>" section in CHANGELOG.md,
 #      commit on main, and run this;
-#   2. it tags v<version> and pushes main and the tag - the pre-push hook checks everything and
-#      builds the packages into dist/v<version>/ (packaging/build-release.sh);
+#   2. it tags v<version>, builds the packages into dist/v<version>/ (packaging/build-release.sh),
+#      then pushes main and the tag - the pre-push hook checks everything, and finds them built;
 #   3. then it makes the GitHub release: a draft with the changelog section as its notes and the
 #      packages attached, published once they're all up.
 # Stopped part way (a failed upload, a closed terminal)? Run it again: it picks up where it was.
@@ -24,7 +24,13 @@ fi
 commit=$(git rev-parse "$tag^{commit}")
 [ "$commit" = "$(git rev-parse HEAD)" ] || { echo "$tag isn't the commit you're on: check it out first." >&2; exit 1; }
 
-# The push: the hook checks, tests and builds the packages first.
+# The packages first, then the push. git connects to GitHub before it runs the pre-push hook, and
+# GitHub drops a connection left idle that long: building them in the hook (~9 minutes) lost the
+# 0.8.0 push ("Connection to github.com closed by remote host").
+if [ "$(cat "$out/.commit" 2>/dev/null)" != "$commit" ]; then
+  packaging/build-release.sh
+fi
+# The push: the hook checks and tests.
 git push "$remote" main "$tag"
 [ "$(cat "$out/.commit" 2>/dev/null)" = "$commit" ] || { echo "No packages built from $tag in $out." >&2; exit 1; }
 files=("$out"/Cohort-"$version"-*)

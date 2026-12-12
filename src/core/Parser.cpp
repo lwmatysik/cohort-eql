@@ -1003,6 +1003,25 @@ bool Parser::youLines(sv t, Event& ev) const {
         return true;
     }
 
+    // "You have successfully merged two items together to create a new item: Sarnak Battle Shield +5"
+    // Two of a tier you already had became the next one up: a loot row with no quantity, so the item's
+    // tier goes up without it counting as a drop. Spell ranks merge with the same words ("Drain Soul
+    // X", after "Your spellbook has been updated!"); those aren't items, so they stay unparsed.
+    body = t;
+    if (eatPrefix(body, "You have successfully merged two items together to create a new item: ")) {
+        eatSuffix(body, ".");
+        sv name, tier;
+        int64_t n = 0;
+        if (!splitLast(body, " +", name, tier) || name.empty() || !toInt(tier, n)) return false;
+        ev.kind = Kind::Loot;
+        ev.amount = 0;
+        ev.skill = body;
+        ev.mods = body;
+        ev.target = {};
+        ev.extra = "merged";
+        return true;
+    }
+
     // Loot without the dashes, and the auto-disposition forms.
     body = t;
     if (eatPrefix(body, "You have looted ") || eatPrefix(body, "You looted ")) {

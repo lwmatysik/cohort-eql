@@ -724,7 +724,7 @@ std::vector<std::string> Store::keptSince(int64_t logId, int64_t since, int limi
 std::vector<Store::ZoneLootRow> Store::lootIn(int64_t logId, const std::string& zone) {
     std::vector<ZoneLootRow> out;
     Stmt q(prep("SELECT item, coalesce(source, ''), SUM(qty), SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), MAX(ts), COUNT(*) "
-                "FROM loot WHERE log_id = ?1 AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY item, source"));
+                "FROM loot WHERE log_id = ?1 AND disposition IS NOT 'merged' AND (zone = ?2 OR zone GLOB ?2 || ' [0-9(]*') GROUP BY item, source"));
     q.b(1, logId).b(2, zone);
     while (q.step()) out.push_back({q.str(0), q.str(1), q.i64(2), q.i64(3), q.i64(4), q.i64(5)});
     return out;
@@ -763,7 +763,7 @@ std::vector<std::pair<std::string, int64_t>> Store::coinBySource(int64_t logId, 
 
 std::vector<std::pair<std::string, int64_t>> Store::lootCounts(int64_t logId, int64_t since, const std::string& like) {
     std::vector<std::pair<std::string, int64_t>> out;
-    Stmt q(prep("SELECT item, SUM(qty) FROM loot WHERE log_id = ? AND ts >= ? AND item LIKE ? AND disposition <> 'sold' "
+    Stmt q(prep("SELECT item, SUM(qty) FROM loot WHERE log_id = ? AND ts >= ? AND item LIKE ? AND disposition NOT IN ('sold', 'merged') "
                 "GROUP BY item"));
     q.b(1, logId).b(2, since).b(3, like);
     while (q.step()) out.emplace_back(q.str(0), q.i64(1));
@@ -802,7 +802,7 @@ std::vector<Store::DayRow> Store::daily(int64_t logId, int limit) {
          [](DayRow& d, Stmt& q) { d.kills = q.i64(1); });
     each("SELECT date(ts, 'unixepoch', 'localtime'), SUM(copper) FROM coin WHERE log_id = ? GROUP BY 1",
          [](DayRow& d, Stmt& q) { d.copper = q.i64(1); });
-    each("SELECT date(ts, 'unixepoch', 'localtime'), SUM(qty) FROM loot WHERE log_id = ? GROUP BY 1",
+    each("SELECT date(ts, 'unixepoch', 'localtime'), SUM(qty) FROM loot WHERE log_id = ? AND disposition IS NOT 'merged' GROUP BY 1",
          [](DayRow& d, Stmt& q) { d.loot = q.i64(1); });
     each("SELECT date(start_ts, 'unixepoch', 'localtime'), COUNT(*) FROM encounters WHERE log_id = ? GROUP BY 1",
          [](DayRow& d, Stmt& q) { d.encounters = q.i64(1); });
@@ -852,7 +852,7 @@ Store::Summary Store::summarize(int64_t logId, int64_t from, int64_t to) {
     s.end = std::max({from,
                       scalar("SELECT COALESCE(MAX(end_ts), 0) FROM encounters WHERE log_id = ? AND start_ts >= ? AND start_ts < ?"),
                       scalar("SELECT COALESCE(MAX(ts), 0) FROM exp WHERE log_id = ? AND ts >= ? AND ts < ?"),
-                      scalar("SELECT COALESCE(MAX(ts), 0) FROM loot WHERE log_id = ? AND ts >= ? AND ts < ?"),
+                      scalar("SELECT COALESCE(MAX(ts), 0) FROM loot WHERE log_id = ? AND ts >= ? AND ts < ? AND disposition IS NOT 'merged'"),
                       scalar("SELECT COALESCE(MAX(ts), 0) FROM zones WHERE log_id = ? AND ts >= ? AND ts < ?")});
     {
         // The zone you logged in to, then each new one in order.
@@ -980,7 +980,7 @@ Store::ItemHistory Store::itemHistory(int64_t logId, const std::string& item) {
     ItemHistory h;
     {
         Stmt q(prep("SELECT COALESCE(SUM(qty), 0), COUNT(*), COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0), "
-                    "COALESCE(SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), 0) FROM loot WHERE log_id = ? AND item = ?"));
+                    "COALESCE(SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), 0) FROM loot WHERE log_id = ? AND item = ? AND disposition IS NOT 'merged'"));
         q.b(1, logId).b(2, item);
         if (q.step()) {
             h.looted = q.i64(0);
@@ -997,19 +997,19 @@ Store::ItemHistory Store::itemHistory(int64_t logId, const std::string& item) {
     }
     {
         Stmt q(prep("SELECT CASE WHEN source = '' THEN '(no corpse named)' ELSE source END, SUM(qty) FROM loot "
-                    "WHERE log_id = ? AND item = ? GROUP BY 1 ORDER BY 2 DESC"));
+                    "WHERE log_id = ? AND item = ? AND disposition IS NOT 'merged' GROUP BY 1 ORDER BY 2 DESC"));
         q.b(1, logId).b(2, item);
         while (q.step()) h.byMob.emplace_back(q.str(0), q.i64(1));
     }
     {
         Stmt q(prep("SELECT l.zone, SUM(l.qty), (SELECT COALESCE(SUM(e.end_ts - e.start_ts + 1), 0) FROM encounters e "
-                    "WHERE e.log_id = l.log_id AND e.zone = l.zone) FROM loot l WHERE l.log_id = ? AND l.item = ? "
+                    "WHERE e.log_id = l.log_id AND e.zone = l.zone) FROM loot l WHERE l.log_id = ? AND l.item = ? AND l.disposition IS NOT 'merged' "
                     "GROUP BY l.zone ORDER BY 2 DESC"));
         q.b(1, logId).b(2, item);
         while (q.step()) h.byZone.push_back({q.str(0), q.i64(1), q.i64(2)});
     }
     {
-        Stmt q(prep("SELECT date(ts, 'unixepoch', 'localtime'), SUM(qty) FROM loot WHERE log_id = ? AND item = ? GROUP BY 1 ORDER BY 1"));
+        Stmt q(prep("SELECT date(ts, 'unixepoch', 'localtime'), SUM(qty) FROM loot WHERE log_id = ? AND item = ? AND disposition IS NOT 'merged' GROUP BY 1 ORDER BY 1"));
         q.b(1, logId).b(2, item);
         while (q.step()) h.byDay.emplace_back(q.str(0), q.i64(1));
     }
@@ -1135,7 +1135,7 @@ std::vector<Store::GearRow> Store::gear(int64_t logId) {
         g.last = std::max(g.last, ts);
         g.looted += count;
     };
-    Stmt q(prep("SELECT item, result, MAX(ts), COUNT(*) FROM loot WHERE log_id = ? AND disposition <> 'sold' "
+    Stmt q(prep("SELECT item, result, MAX(ts), SUM(disposition IS NOT 'merged') FROM loot WHERE log_id = ? AND disposition <> 'sold' "
                 "GROUP BY item, result"));
     q.b(1, logId);
     while (q.step()) {
