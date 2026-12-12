@@ -9,6 +9,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Rulers of Kunark: **Maps** - Kunark is open. Its zones are on the world map, joined on through
   Timorous Deep, and routes go through them (North Freeport to Cabilis East by Butcherblock and
   Timorous Deep). They were greyed out as "not open in Legends yet"; Velious still is.
+- Rulers of Kunark: **game knowledge refreshed** from the wiki after the patch - 87 more items and 89
+  more spells, Kunark's new drops and the revamped Chardok's named mobs (Overking Bathezid, Korocust),
+  the new Tomar's Terrorfields zone, and TrioForge's best-gear kits on the post-patch item list.
 - Maps: **Chardok** is the revamped Chardok you play, not the wiki's page for the old one - both
   have the same map, and the old one is greyed out in the list and left off the world map.
 - Rulers of Kunark: **Auction House** sales show on the Loot tab - the item, how many, and the
@@ -44,8 +47,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   game it kept drawing 25 frames a second for nobody. It picks up again when you come back.
 - Timers: a spell that "did not take hold" (blocked by a stronger one) takes its timer back again -
   the blocked message leaves off the rank you cast it at ("Shifting Shield" for Shifting Shield III),
-  so the timer stayed. Ready for tomorrow's Kunark patch, which adds the rank to those messages, and
-  for the "did not take hold on Karn" message when you buff someone else.
+  so the timer stayed. Since the Kunark patch the message names the rank, and says who it was on
+  when you buff someone else ("did not take hold on Karn"): both work.
 - Maps: a named mob's wiki page opens with **Ctrl+click** (or Shift+click) on its label, in 2D and
   3D - a plain click there no longer throws you out to the browser mid-drag.
 

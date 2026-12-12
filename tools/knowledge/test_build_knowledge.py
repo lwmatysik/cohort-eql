@@ -43,5 +43,25 @@ class SpellIcons(unittest.TestCase):
         self.assertIsNone(bk.parse_spell("Asystole", PAGE % "?")["icon_id"])
 
 
+ZONE = '{{Kunark Era}}\n{| class="zoneTopTable"\n! \'\'\' Level of Monsters: \'\'\'\n| 23-38\n|-\n! \'\'\' Adjacent Zones: \'\'\'\n|[[Lake of Ill Omen]], [[Dreadlands]]\n|-\n! \'\'\' Name in /who: \'\'\'\n|%s\n|}'
+
+
+class ZoneTest(unittest.TestCase):
+    def test_long_name_in_who_is_no_short_name(self):
+        zs = bk.parse_zone("Tomar's Terrorfields", ZONE % "Tomar's Terrorfields", [])
+        self.assertEqual([(z["name"], z["short_name"]) for z in zs], [("Tomar's Terrorfields", "")])
+        zs = bk.parse_zone("Dreadlands", ZONE % "dreadlands", [])
+        self.assertEqual([(z["name"], z["short_name"]) for z in zs], [("Dreadlands", "dreadlands")])
+
+    def test_old_page_beside_a_revamp_is_pre_revamp(self):
+        old = bk.parse_zone("Chardok", ZONE % "chardok", ["Chardok (Pre-Revamp)"])
+        new = bk.parse_zone("Chardok (Post-Revamp)", ZONE % "chardok", [])
+        other = bk.parse_zone("Dreadlands", ZONE % "dreadlands", [])
+        zs = bk.mark_replaced(old + new + other)
+        self.assertEqual([z["name"] for z in zs], ["Chardok (Pre-Revamp)", "Chardok (Post-Revamp)", "Dreadlands"])
+        self.assertIn("Chardok", zs[0]["aliases"])  # still found by its plain name, as the app expects
+        self.assertEqual(zs[0]["page"], "https://eqlwiki.com/Chardok")
+
+
 if __name__ == "__main__":
     unittest.main()

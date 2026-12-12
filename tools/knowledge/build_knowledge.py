@@ -85,7 +85,7 @@ EQLS_CREDIT = "EQL Source, https://eqlsource.com"
 # TrioForge (https://trioforge.pages.dev): game rules with their evidence, and whether each item is
 # actually in EQL. CC BY-SA 4.0 (its client-derived files are Daybreak's and are not used). Pinned
 # to a data release so a rebuild reads the same thing.
-TRIOFORGE_TAG = "data-2026-11-24"
+TRIOFORGE_TAG = "data-2026-12-09"
 TRIOFORGE_RAW = "https://raw.githubusercontent.com/dumpstering/trioforge/" + TRIOFORGE_TAG + "/"
 TRIOFORGE_RELEASE = ("https://github.com/dumpstering/trioforge/releases/download/" + TRIOFORGE_TAG + "/" +
                      TRIOFORGE_TAG + ".tar.gz")
@@ -765,6 +765,9 @@ def parse_zone(title, text, redirects):
 
     # 'freporte, freportw, freportn' / 'neriaka (Foreign Quarter), neriakb (Commons)' / 'innothule'
     who = plain(first(row, "name in /who"))
+    if who.strip().lower() == title.lower() and re.search(r"[\s'`]", who.strip()):
+        # "Tomar's Terrorfields": the long name, no short one yet (short names have no spaces or quotes)
+        who = ""
     shorts = [(m.group(1).lower(), (m.group(2) or "").strip())
               for m in re.finditer(r"([A-Za-z0-9_]+)\s*(?:\(([^)]*)\))?", who)]
     shorts = [(s, a) for s, a in shorts if s not in ("and", "or")]
@@ -796,6 +799,19 @@ def parse_zone(title, text, redirects):
         z["adjacent"] = adjacent
         z["page_title"] = title
         z["shared_page"] = len(zones) > 1
+    return zones
+
+
+def mark_replaced(zones):
+    """The wiki keeps a revamped zone's old page beside "X (Post-Revamp)". It used to be called "X
+    (Pre-Revamp)"; since 2026-12 it's plain "X" (the old title redirects there). Name it "X
+    (Pre-Revamp)" again, which is how the app tells the old page from the zone you play."""
+    names = {z["name"] for z in zones}
+    for z in zones:
+        if f"{z['name']} (Post-Revamp)" in names:
+            z["name"] = f"{z['name']} (Pre-Revamp)"
+            if z["name"] not in z["aliases"]:
+                z["aliases"].append(z["name"])
     return zones
 
 
@@ -1147,6 +1163,7 @@ def build_world(f):
         if zs:
             for to in zs[0]["adjacent"]:
                 links.append((zone_key(title), zone_key(to), "walk", "eqlwiki", None))
+    mark_replaced(zones)
     for src, dst, npc in parse_translocators(page_text(f, "Translocators")):
         links.append((zone_key(src), zone_key(dst), "translocator", "eqlwiki", npc))
     print(f"  {len(zones)} zones from {len(ids)} pages, {len(links)} links", flush=True)

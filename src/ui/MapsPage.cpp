@@ -1374,7 +1374,8 @@ void MapsPage::captureExtras(const QString& prefix) {
                           {"East Freeport", 1, R, false, "efp-3d-red"}, {"Butcherblock Mountains", 2, R, false, "world-red"},
                           {"Butcherblock Mountains", 0, G, false, "bb-2d"}, {"Butcherblock Mountains", 2, G, false, "world"},
                           {"The Ruins of Old Guk", 0, G, false, "ruins-guk-2d"}, {"Plane of Hate", 0, G, false, "hate-2d"},
-                          {"Plane of Hate", 1, G, false, "hate-3d"},          {"Plane of Hate", 1, G, true, "hate-walk"}};
+                          {"Plane of Hate", 1, G, false, "hate-3d"},          {"Plane of Hate", 1, G, true, "hate-walk"},
+                          {"Chardok", 0, G, false, "chardok-2d"}};
     for (const Pose& p : poses) {
         const int z = world_.find(p.zone);
         if (z < 0) continue;
