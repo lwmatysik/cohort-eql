@@ -111,13 +111,22 @@ void Gear::reloadSpellbook() {
     if (found == books_) return;
     books_ = std::move(found);
     spellbook_.clear();
+    bookByClass_.clear();
     for (const auto& [code, file] : books_) {
         QFile in(U(file.first));
         if (!in.open(QIODevice::ReadOnly)) continue;
         const QByteArray bytes = in.readAll();
-        for (auto& [level, name] : parseSpellbook(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size()))))
+        for (auto& [level, name] : parseSpellbook(std::string_view(bytes.constData(), static_cast<size_t>(bytes.size())))) {
+            bookByClass_[code].insert(name);
             spellbook_.insert(std::move(name));
+        }
     }
+}
+
+bool Gear::inTrioSpellbook(const std::string& spell) const {
+    for (const std::string& code : trio_)
+        if (auto it = bookByClass_.find(code); it != bookByClass_.end() && it->second.count(spell)) return true;
+    return false;
 }
 
 // "/outputfile inventory" writes <Character>_<server>-Inventory.txt into the game folder (the

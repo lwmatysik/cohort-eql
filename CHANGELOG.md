@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- **Classes changed?** no longer asks for `/who` and a spellbook export each time you memorize a
+  spell the wiki gives other classes (a Shaman's Levitation: the wiki lists Druids and Wizards).
+  A spell in the spellbook you exported as one of your classes is yours.
+
 - Maps: **Tomar's Terrorfields** is Legends' Firiona Vie. It's on the Firiona Vie map, on the world
   map and in routes, and "Firiona Vie" or "fv" finds it. The wiki's old Firiona Vie page is greyed out,
   and its named mobs stay with it.

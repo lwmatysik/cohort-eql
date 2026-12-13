@@ -83,6 +83,10 @@ public:
     const std::string& inventoryFile() const { return invPath_; }
     // The spells you own, from "/outputfile spellbook" (empty without one).
     const std::set<std::string>& spellbook() const { return spellbook_; }
+    // In a spellbook exported as one of your trio's classes: the game says you have it, whatever the
+    // wiki's class list says (Legends gives Shamans Levitation; the wiki has Druids and Wizards).
+    // A book exported as a class you've left doesn't count.
+    bool inTrioSpellbook(const std::string& spell) const;
     // When each class's spellbook was exported: class code ("SHD"; "" for a file without one) -> time.
     std::map<std::string, int64_t> spellbookTimes() const {
         std::map<std::string, int64_t> out;
@@ -189,6 +193,7 @@ private:
     std::unordered_map<std::string, size_t> heldByKey_, wornBySlot_;  // into held_
     std::string logPath_, invPath_;
     std::set<std::string> spellbook_;
+    std::map<std::string, std::set<std::string>> bookByClass_;  // class code -> its export's spells
     std::map<std::string, std::pair<std::string, int64_t>> books_;  // class code -> spellbook file, its time
     int64_t invTime_ = 0, invChecked_ = 0;
     uint64_t exports_ = 0;  // EngineStatus::exports when last looked

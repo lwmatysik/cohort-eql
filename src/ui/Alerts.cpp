@@ -1371,6 +1371,8 @@ void AlertCenter::checkClassSpell(const QString& spell, bool memorized, const QS
     if (replayNow_ || gear_.trio().size() != 3 || gear_.trioGuessed()) return;
     const auto sp = knowledge().spell(S(spell));
     if (!sp) return;
+    // Your own spellbook export has it: the game's word beats the wiki's class list.
+    if (gear_.inTrioSpellbook(S(spell)) || gear_.inTrioSpellbook(sp->name)) return;
     const auto codes = kits::spellClassCodes(sp->classes);
     if (codes.empty()) return;  // NPC-only, or the wiki doesn't say
     for (const auto& c : codes)
