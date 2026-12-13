@@ -53,6 +53,12 @@ class ZoneTest(unittest.TestCase):
         zs = bk.parse_zone("Dreadlands", ZONE % "dreadlands", [])
         self.assertEqual([(z["name"], z["short_name"]) for z in zs], [("Dreadlands", "dreadlands")])
 
+    def test_unfilled_placeholders_and_trailing_commas_are_dropped(self):
+        text = ZONE.replace("|}", "|-\n! Succor/Evacuate:\n| @@SUCCOR@@\n|-\n! Zone Spawn Timer:\n| @@RESPAWN_TIME@@\n"
+                            "|-\n! Notable NPCs:\n| Packleader Tomar, Red Eye Jack,\n|}")
+        z = bk.parse_zone("Tomar's Terrorfields", text % "Tomar's Terrorfields", [])[0]
+        self.assertEqual((z["succor"], z["spawn_timer"], z["npcs"]), ("", "", "Packleader Tomar, Red Eye Jack"))
+
     def test_old_page_beside_a_revamp_is_pre_revamp(self):
         old = bk.parse_zone("Chardok", ZONE % "chardok", ["Chardok (Pre-Revamp)"])
         new = bk.parse_zone("Chardok (Post-Revamp)", ZONE % "chardok", [])
@@ -61,6 +67,19 @@ class ZoneTest(unittest.TestCase):
         self.assertEqual([z["name"] for z in zs], ["Chardok (Pre-Revamp)", "Chardok (Post-Revamp)", "Dreadlands"])
         self.assertIn("Chardok", zs[0]["aliases"])  # still found by its plain name, as the app expects
         self.assertEqual(zs[0]["page"], "https://eqlwiki.com/Chardok")
+
+    def test_renamed_zone_takes_the_old_ones_map_and_names(self):
+        old = bk.parse_zone("Firiona Vie", ZONE % "firiona", ["FV"])
+        new = bk.parse_zone("Tomar's Terrorfields", ZONE % "Tomar's Terrorfields", [])
+        zs = bk.mark_replaced(old + new)
+        self.assertEqual([(z["name"], z["short_name"]) for z in zs],
+                         [("Firiona Vie (Pre-Revamp)", "firiona"), ("Tomar's Terrorfields", "firiona")])
+        self.assertIn("Firiona Vie", zs[1]["aliases"])
+        self.assertIn("FV", zs[1]["aliases"])
+        self.assertNotIn("Firiona Vie (Pre-Revamp)", zs[1]["aliases"])
+        # Without the old page (the wiki dropped it), the new one is left as it is.
+        zs = bk.mark_replaced(bk.parse_zone("Tomar's Terrorfields", ZONE % "Tomar's Terrorfields", []))
+        self.assertEqual([(z["name"], z["short_name"]) for z in zs], [("Tomar's Terrorfields", "")])
 
 
 if __name__ == "__main__":

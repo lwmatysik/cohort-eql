@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Maps: **Tomar's Terrorfields** is Legends' Firiona Vie. It's on the Firiona Vie map, on the world
+  map and in routes, and "Firiona Vie" or "fv" finds it. The wiki's old Firiona Vie page is greyed out,
+  and its named mobs stay with it.
+
 - **Loot**: merging two of an item into the next tier ("You have successfully merged two items
   together to create a new item: Sarnak Battle Shield +5") shows on the Loot tab, noted "merged",
   and the item's best tier goes up with it. It isn't counted as a drop.

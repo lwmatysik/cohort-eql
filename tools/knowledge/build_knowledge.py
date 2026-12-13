@@ -746,8 +746,9 @@ def parse_zone(title, text, redirects):
     row = zone_table(text)
     if not row:
         return []
-    unstruck = lambda raw: re.sub(r"<s>.*?</s>", "", raw, flags=re.S)
-    clean = lambda raw: plain(unstruck(raw)).replace("\n", "; ").strip(" ;")
+    # "@@SUCCOR@@": a new page's template placeholder, nothing filled in yet.
+    unstruck = lambda raw: re.sub(r"@@[A-Z_]+@@", "", re.sub(r"<s>.*?</s>", "", raw, flags=re.S))
+    clean = lambda raw: plain(unstruck(raw)).replace("\n", "; ").strip(" ;,")
     facts = {
         "page": SITE + title.replace(" ", "_"),
         "levels": clean(first(row, "level of monsters", "recommended level")),
@@ -802,16 +803,29 @@ def parse_zone(title, text, redirects):
     return zones
 
 
+# Zones Legends renamed when it revamped them: the new name -> the one it replaced. Both have wiki
+# pages; the new one is the zone you play, on the old one's map.
+RENAMED = {"Tomar's Terrorfields": "Firiona Vie"}  # Rulers of Kunark, 2026-12-08
+
+
 def mark_replaced(zones):
-    """The wiki keeps a revamped zone's old page beside "X (Post-Revamp)". It used to be called "X
-    (Pre-Revamp)"; since 2026-12 it's plain "X" (the old title redirects there). Name it "X
-    (Pre-Revamp)" again, which is how the app tells the old page from the zone you play."""
-    names = {z["name"] for z in zones}
+    """The wiki keeps a revamped zone's old page beside the one you play: "X" beside "X (Post-Revamp)"
+    (it used to be "X (Pre-Revamp)", and the old title redirects there), or under its old name when
+    Legends renamed it (RENAMED). Name the old page "X (Pre-Revamp)", which is how the app tells it
+    from the zone you play. A renamed zone also takes the old one's map (its short name) and the
+    names it went by, so "Firiona Vie" and "fv" find Tomar's Terrorfields."""
+    by_name = {z["name"]: z for z in zones}
     for z in zones:
-        if f"{z['name']} (Post-Revamp)" in names:
-            z["name"] = f"{z['name']} (Pre-Revamp)"
-            if z["name"] not in z["aliases"]:
-                z["aliases"].append(z["name"])
+        new = by_name.get(f"{z['name']} (Post-Revamp)")
+        renamed = [by_name[n] for n, o in RENAMED.items() if o == z["name"] and n in by_name]
+        if not new and not renamed:
+            continue
+        for live in renamed:
+            live["short_name"] = live["short_name"] or z["short_name"]
+            live["aliases"] += [a for a in z["aliases"] if a not in live["aliases"]]
+        z["name"] = f"{z['name']} (Pre-Revamp)"
+        if z["name"] not in z["aliases"]:
+            z["aliases"].append(z["name"])
     return zones
 
 
@@ -991,15 +1005,19 @@ def write_db(items, icons, out_path, stats, spells=(), spell_icons=None, aas=(),
         names = {n.strip().lower() for n in re.split(r"[;,]", z["npcs"] or "") if n.strip()}
         rare.setdefault(zone_key(z["page_title"]), set()).update(names)
     alias_keys = {k for (k,) in db.execute("SELECT key FROM zone_aliases")}
+    # A renamed zone goes by its old name too (mark_replaced), so mobs filed under the old name go to
+    # the old page: "Firiona Vie"'s named aren't Tomar's Terrorfields'.
+    names = {z["name"] for z in zones}
+    old_page = {zone_key(o): zone_key(f"{o} (Pre-Revamp)") for o in RENAMED.values() if f"{o} (Pre-Revamp)" in names}
     for m in mobs:
         for target, label in m["zones"]:
             # [[Freeport|West Freeport]]: the label names the zone when it's one we know.
             zk = zone_key(label) if label and zone_key(label) in alias_keys else zone_key(target)
             cur = db.execute("INSERT INTO named(name, page, zone_key, level, respawn, race, class, location, rare, notes) "
                              "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                             (m["name"], m["page"], zk, m["level"] or None, m["respawn"] or None, m["race"] or None,
-                              m["class"] or None, m["location"], int(m["name"].lower() in rare.get(zk, set())),
-                              m.get("notes")))
+                             (m["name"], m["page"], old_page.get(zk, zk), m["level"] or None, m["respawn"] or None,
+                              m["race"] or None, m["class"] or None, m["location"],
+                              int(m["name"].lower() in rare.get(zk, set())), m.get("notes")))
             db.executemany("INSERT INTO named_locs VALUES(?,?,?,?,?)", [(cur.lastrowid, *sp) for sp in m["spots"]])
     db.executemany("INSERT INTO quests(name, page, era, text) VALUES(?,?,?,?)",
                    [(q["name"], q["page"], q["era"], q["text"]) for q in quests])
