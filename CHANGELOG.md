@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Maps: **where Kunark's raids start** - the Voidling for Faydedar (Lake of Ill Omen), the three
+  Skyfire dragons, Drusella Sathir (in the Dreadlands, outside Karnor's Castle) and Trakanon (at
+  Juggs in Old Sebilis), and the Chardok Royals' door - a purple square on the map, and a Raid line in
+  the zone's notes (with Veeshan's Peak's wall). From Garlaanx's video on YouTube.
+
 - **Game knowledge refreshed** a week into Rulers of Kunark: 57 more items, more named mobs across
   15 Kunark zones (Packleader Tomar in Tomar's Terrorfields), and TrioForge's December 13 kits.
   Cabilis is one zone, as in game: Cabilis East and West find it, with the named of both.

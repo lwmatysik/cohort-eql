@@ -409,6 +409,7 @@ icons are Daybreak's game art, outside that licence.
 | Zone facts, adjacent zones, translocators, short names, era | EverQuest Legends Wiki, via the builder | in knowledge.sqlite |
 | Dungeon level bands and ZEM | [EQL Source](https://eqlsource.com) open data (free to use with credit) | in knowledge.sqlite |
 | AA list | EverQuest Legends Wiki | in knowledge.sqlite |
+| Where Kunark's raids start (Voidlings, the Chardok door, the Veeshan's Peak wall) | [Garlaanx's "Raid Voidling Locations" video](https://www.youtube.com/watch?v=XPb8cGRVqys), checked against the game's maps | in the code (`src/core/RaidEntrances.h`) |
 | Mob spawn points (5,116 mobs; "named" = on the zone's rare/notable list) | EverQuest Legends Wiki mob pages | in knowledge.sqlite |
 | Quests (920 pages: giver, start zone, rewards, walkthrough) and mob page notes (faction hits, related quests) | EverQuest Legends Wiki, Category:Quests and mob pages | in knowledge.sqlite; read by the Assistant |
 | Game rules (91: caps, formulas, tiering), whether each item is in EQL, and each of the 560 class trios' solved best-gear kits per role and tier with three runner-ups per slot | [TrioForge](https://trioforge.pages.dev) data release (CC BY-SA 4.0; its Nektropos Castle items come from EQ Legends Tools) | in knowledge.sqlite; read by the Assistant |

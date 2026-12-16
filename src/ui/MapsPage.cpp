@@ -34,6 +34,7 @@
 #include <set>
 #include <cmath>
 
+#include "core/RaidEntrances.h"
 #include "core/Crawl.h"
 #include "core/SpawnPoints.h"
 #include "ui/SpawnShare.h"
@@ -317,7 +318,7 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     credit->setWordWrap(true);
     credit->setEnabled(false);
     credit->setText(tr("Maps and exits from your own game folder. Zone facts and mob spawn points from the EverQuest Legends Wiki; dungeon "
-                       "levels and ZEM from EQL Source (eqlsource.com)."));
+                       "levels and ZEM from EQL Source (eqlsource.com); raid Voidlings from Garlaanx's video (YouTube)."));
     QFont small = credit->font();
     small.setPointSizeF(small.pointSizeF() * 0.85);
     credit->setFont(small);
@@ -774,6 +775,22 @@ std::vector<MapMarker> MapsPage::markersFor(int zone) const {
             m.detail = d.join("  ·  ");
             out.push_back(std::move(m));
         }
+    // Where a raid starts here (a Voidling, a door).
+    for (const RaidEntrance& r : kRaidEntrances) {
+        if (!r.hasLoc || world_.find(r.zone) != zone) continue;
+        MapMarker m;
+        m.kind = MapMarker::Raid;
+        m.x = -r.x, m.y = -r.y, m.z = r.z;  // /loc order (Y, X, Z) -> map point (-X, -Y)
+        m.text = tr("Raid: %1").arg(QString::fromUtf8(r.raid));
+        m.detail = tr("%1 · /loc %2, %3, %4 · from %5")
+                       .arg(QString::fromUtf8(r.how))
+                       .arg(static_cast<double>(r.y), 0, 'g', 6)
+                       .arg(static_cast<double>(r.x), 0, 'g', 6)
+                       .arg(static_cast<double>(r.z), 0, 'g', 6)
+                       .arg(QString::fromUtf8(kRaidEntrancesCredit));
+        m.url = QString::fromUtf8(kRaidEntrancesUrl);
+        out.push_back(std::move(m));
+    }
     // The wiki's succor point, when it names exactly one.
     if (const Knowledge::Zone* k = infoFor(zone); k && !k->succor.empty()) {
         static const QRegularExpression re(R"((-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?))");
@@ -1128,6 +1145,22 @@ void MapsPage::fillSide() {
     if (k && !k->npcs.empty())
         html += "<p style='margin-top:6px'><span style='color:palette(placeholder-text)'>" + tr("Notable") + ":</span> " +
                 U(k->npcs).toHtmlEscaped() + "</p>";
+    QStringList raids;
+    for (const RaidEntrance& r : kRaidEntrances) {
+        if (world_.find(r.zone) != zone_) continue;
+        QString line = "<b>" + QString::fromUtf8(r.raid).toHtmlEscaped() + "</b>: " + QString::fromUtf8(r.how).toHtmlEscaped();
+        if (r.hasLoc)
+            line += tr(" at /loc %1, %2, %3")
+                        .arg(static_cast<double>(r.y), 0, 'g', 6)
+                        .arg(static_cast<double>(r.x), 0, 'g', 6)
+                        .arg(static_cast<double>(r.z), 0, 'g', 6);
+        raids << line;
+    }
+    if (!raids.isEmpty())
+        html += "<p style='margin-top:6px'><span style='color:palette(placeholder-text)'>" + tr("Raid") + ":</span> " +
+                raids.join("<br>") + " <span style='color:palette(placeholder-text)'>(" +
+                QStringLiteral("<a href='%1'>%2</a>").arg(QString::fromUtf8(kRaidEntrancesUrl), QString::fromUtf8(kRaidEntrancesCredit)) +
+                ")</span></p>";
     info_->setText(html);
 
     // Connections, each with where we know it from.
@@ -1376,7 +1409,8 @@ void MapsPage::captureExtras(const QString& prefix) {
                           {"The Ruins of Old Guk", 0, G, false, "ruins-guk-2d"}, {"Plane of Hate", 0, G, false, "hate-2d"},
                           {"Plane of Hate", 1, G, false, "hate-3d"},          {"Plane of Hate", 1, G, true, "hate-walk"},
                           {"Chardok", 0, G, false, "chardok-2d"},             {"Firiona Vie", 0, G, false, "tomar-2d"},
-                          {"Tomar's Terrorfields", 2, G, false, "tomar-world"}};
+                          {"Tomar's Terrorfields", 2, G, false, "tomar-world"}, {"Lake of Ill Omen", 0, G, false, "raid-2d"},
+                          {"Old Sebilis", 1, G, false, "raid-3d"}};
     for (const Pose& p : poses) {
         const int z = world_.find(p.zone);
         if (z < 0) continue;

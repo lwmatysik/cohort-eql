@@ -89,6 +89,8 @@ empty box for the searches you ran lately.
   makes them ("never in 14 kills: under 16%"). Double-click an item for its page.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
+  Kunark's raids are marked where they start - the Voidling to hail (a purple square), or the
+  Chardok door - with the zone's notes naming the raid.
   Pick a zone to look at it: the way there from where you are is listed and drawn on the world map.
   Zone along that way and it becomes your journey (or make it one at once with **Go there**): the
   route stays locked on it as you zone through the ones between ("To Plane of Hate · clear"), and
@@ -429,6 +431,7 @@ settings aren't in the AppImage, so they carry over.
 ## About the data
 
 Item, spell, zone, quest and mob facts come from the EverQuest Legends Wiki, and best-gear kits and
-tier rules from TrioForge, both under CC BY-SA 4.0; zone notes from EQL Source. See **Help >
+tier rules from TrioForge, both under CC BY-SA 4.0; zone notes from EQL Source; where Kunark's
+raids start from Garlaanx's "Raid Voidling Locations" video on YouTube. See **Help >
 License** for every notice. Cohort is an unofficial fan tool, not affiliated with
 Daybreak Game Company.

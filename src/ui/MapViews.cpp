@@ -238,6 +238,7 @@ void MapView2D::paintEvent(QPaintEvent*) {
         QColor dot = m.kind == MapMarker::Exit     ? accent
                      : m.kind == MapMarker::Succor ? QColor("#2e9e6a")
                      : m.kind == MapMarker::Named  ? QColor("#d64545")
+                     : m.kind == MapMarker::Raid   ? QColor("#8e5bd6")
                      : m.kind == MapMarker::Npc    ? dim
                                                    : QColor("#d28e05");
         if (m.kind == MapMarker::YouBefore) dot.setAlphaF(0.55);
@@ -269,6 +270,8 @@ void MapView2D::paintEvent(QPaintEvent*) {
         } else if (m.kind == MapMarker::Exit) {
             QPolygonF d{{s.x(), s.y() - r}, {s.x() + r, s.y()}, {s.x(), s.y() + r}, {s.x() - r, s.y()}};
             p.drawPolygon(d);
+        } else if (m.kind == MapMarker::Raid) {  // a square: where a raid starts
+            p.drawRect(QRectF(s.x() - r, s.y() - r, 2 * r, 2 * r));
         } else {
             p.drawEllipse(s, r, r);
         }
@@ -359,7 +362,8 @@ void MapView2D::mouseMoveEvent(QMouseEvent* e) {
         text += "  ·  " + mk->text;
         if (mk->kind == MapMarker::YouBefore || mk->kind == MapMarker::You) text += "  " + dateTime(mk->ts);
         if (!mk->detail.isEmpty()) text += "  ·  " + mk->detail;
-        if (!mk->url.isEmpty() && !(mk->kind == MapMarker::Exit && mk->zone >= 0)) text += "  ·  " + tr("Ctrl+click: its wiki page");
+        if (!mk->url.isEmpty() && !(mk->kind == MapMarker::Exit && mk->zone >= 0))
+            text += "  ·  " + (mk->kind == MapMarker::Raid ? tr("Ctrl+click: where it's from") : tr("Ctrl+click: its wiki page"));
         const bool clickable = (mk->kind == MapMarker::Exit && mk->zone >= 0) || (!mk->url.isEmpty() && wantsPage(e->modifiers()));
         setCursor(clickable ? Qt::PointingHandCursor : Qt::ArrowCursor);
     } else {
@@ -1047,7 +1051,7 @@ void WireView::paintEvent(QPaintEvent*) {
         if (m.kind == MapMarker::YouBefore) continue;
         const V3 c = toCam(V3{m.x, -m.y, m.z});
         if (c.z < nearZ * 2 || c.z > (m.kind == MapMarker::Npc ? fog : fog * 1.2f)) continue;
-        const int rank = m.kind == MapMarker::You ? 0 : m.kind == MapMarker::Exit ? 1 : m.kind == MapMarker::Named ? 2 : 3;
+        const int rank = m.kind == MapMarker::You ? 0 : m.kind == MapMarker::Exit || m.kind == MapMarker::Raid ? 1 : m.kind == MapMarker::Named ? 2 : 3;
         // Walking among solid walls, what's behind a wall stays out of sight.
         if (walk_ && solid_ && wall_ > 0 && m.kind != MapMarker::You && hidden(eye_, V3{m.x, -m.y, m.z + 4})) continue;
         pins.push_back({&m, c, rank});
@@ -1060,6 +1064,7 @@ void WireView::paintEvent(QPaintEvent*) {
         if (!rect().contains(s.toPoint())) continue;
         const QColor col = depthShade(m.kind == MapMarker::You    ? QColor(255, 210, 90)
                                       : m.kind == MapMarker::Exit ? words
+                                      : m.kind == MapMarker::Raid ? QColor(190, 150, 255)
                                       : red                       ? QColor(255, 175, 160)  // a named mob, off the red lines
                                                                   : QColor(240, 120, 120),
                                       bucketOf(pin.c.z), kBuckets);
@@ -1067,7 +1072,10 @@ void WireView::paintEvent(QPaintEvent*) {
             p.fillRect(QRectF(s.x() - 1.5, s.y() - 1.5, 3, 3), col);
             continue;
         }
-        const QString text = (m.kind == MapMarker::Exit ? QStringLiteral("> ") : m.kind == MapMarker::Named ? QStringLiteral("! ") : QStringLiteral("* ")) +
+        const QString text = (m.kind == MapMarker::Exit    ? QStringLiteral("> ")
+                              : m.kind == MapMarker::Named ? QStringLiteral("! ")
+                              : m.kind == MapMarker::Raid  ? QStringLiteral("# ")
+                                                           : QStringLiteral("* ")) +
                              m.text.toUpper();
         const QRectF r(s.x() - fm.horizontalAdvance(text) / 2, s.y() - 16 - fm.height(), fm.horizontalAdvance(text), fm.height());
         const bool fits = std::none_of(taken.begin(), taken.end(), [&](const QRectF& o) { return o.intersects(r.adjusted(-3, -1, 3, 1)); });
