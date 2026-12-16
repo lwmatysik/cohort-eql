@@ -1189,10 +1189,12 @@ def build_world(f):
             for to in zs[0]["adjacent"]:
                 links.append((zone_key(title), zone_key(to), "walk", "eqlwiki", None))
     mark_replaced(zones)
-    # Links to a renamed zone's old name are the old page's (Timorous Deep's boat to Firiona Vie),
-    # not the new zone's - which goes by that name too.
+    # The old page's own links ("Firiona Vie"'s adjacent zones) are the old page's, not the new
+    # zone's - which goes by that name too. Links *to* the old name from pages not yet updated
+    # (Lake of Ill Omen's "Firiona Vie") mean the zone you go to, so they're left to find it; the app
+    # drops the ones the game's maps contradict (Timorous Deep's old boat).
     old = old_pages(zones)
-    links = [(old.get(a, a), old.get(b, b), *rest) for a, b, *rest in links]
+    links = [(old.get(a, a), b, *rest) for a, b, *rest in links]
     for src, dst, npc in parse_translocators(page_text(f, "Translocators")):
         links.append((zone_key(src), zone_key(dst), "translocator", "eqlwiki", npc))
     print(f"  {len(zones)} zones from {len(ids)} pages, {len(links)} links", flush=True)

@@ -247,7 +247,8 @@ INSERT INTO zone_aliases VALUES('overthere', 1), ('frontier mountains', 2), ('dr
   ('firiona vie (pre-revamp)', 4), ('firiona vie', 4), ('timorous deep', 5), ('cabilis', 6),
   ('tomar''s terrorfields', 9), ('firiona vie', 9);
 INSERT INTO zone_links VALUES('overthere', 'timorous deep', 'walk', 'eqlwiki', NULL),
-  ('timorous deep', 'overthere', 'walk', 'eqlwiki', NULL), ('cabilis', 'dreadlands', 'walk', 'eqlwiki', NULL);
+  ('timorous deep', 'overthere', 'walk', 'eqlwiki', NULL), ('cabilis', 'dreadlands', 'walk', 'eqlwiki', NULL),
+  ('timorous deep', 'firiona vie', 'walk', 'eqlwiki', NULL);
 )SQL",
                  nullptr, nullptr, nullptr);
     sqlite3_close(db);
@@ -268,7 +269,7 @@ INSERT INTO zone_links VALUES('overthere', 'timorous deep', 'walk', 'eqlwiki', N
         if (e.to == dl && (e.sources & World::FromGame)) toDreadlands = true;
     CHECK(toDreadlands);  // the firiona map's exit is Tomar's, not the old page's
     for (const auto& e : w.edges(ot)) CHECK(e.to != td);
-    for (const auto& e : w.edges(td)) CHECK(e.to != ot);
+    for (const auto& e : w.edges(td)) CHECK(e.to != ot && e.to != w.find("Firiona Vie (Pre-Revamp)"));  // its boat to Firiona Vie too
     const auto r = w.route(ot, tomar, {});
     CHECK_EQ(r.size(), size_t(4));  // The Overthere, Frontier Mountains, Dreadlands, Tomar's Terrorfields
     if (r.size() == 4) CHECK_EQ(r[2].zone, dl);

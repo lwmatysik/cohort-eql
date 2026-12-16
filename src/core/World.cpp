@@ -257,7 +257,14 @@ void World::build(const Knowledge& k, const GameData* game,
                 for (int b : to)
                     if (a != b && (hasGame(a, b) || hasGame(b, a))) pairs.push_back({a, b});
         }
-        if (pairs.empty() && from[0] != to[0]) pairs.push_back({from[0], to[0]});
+        // Else the first, but the zone you can go to over an old page of it ("Firiona Vie" is old
+        // Firiona Vie's page and Tomar's Terrorfields both).
+        const auto live = [&](const std::vector<int>& v) {
+            for (int z : v)
+                if (!zones_[static_cast<size_t>(z)].replaced()) return z;
+            return v[0];
+        };
+        if (pairs.empty() && live(from) != live(to)) pairs.push_back({live(from), live(to)});
         for (auto [a, b] : pairs) {
             Edge& e = edge(a, b, kind);
             e.sources |= FromWiki;
