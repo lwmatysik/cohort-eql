@@ -205,11 +205,13 @@ void fillFeedItem(const Event& ev, FeedItem& f) {
 }
 
 void Engine::onLine(std::string_view line, uint64_t endOffset) {
-    const uint64_t start = endOffset > lineStart_ ? lineStart_ : 0;  // 0 after a truncation
+    const uint64_t start = lineStart_;
     lineStart_ = endOffset;
     if (!parser_.parse(line, ev_)) return;
-    tracker_.setPosition(start, endOffset);
-    tracker_.apply(ev_);
+    Tracker& target = recovery_ ? *recovery_ : tracker_;
+    target.setPosition(start, endOffset);
+    target.apply(ev_);
+    if (recovery_) return;  // already seen by the feed and alerts before the interruption
     ++status_.lines;
     if (ev_.kind == Kind::System && ev_.extra == "outputfile" && !status_.catchingUp) ++status_.exports;  // (live only)
 
@@ -229,21 +231,24 @@ void Engine::onLine(std::string_view line, uint64_t endOffset) {
 }
 
 void Engine::commitPending() {
+    if (recovery_) return;  // keep the original checkpoint until replay is complete
     Pending batch;
     uint64_t offset;
     int64_t logId;
+    std::optional<uint64_t> fightStart;
     {
         std::lock_guard lk(m_);
         std::swap(batch, tracker_.pending());
         offset = tailer_.checkpoint();
         logId = status_.logId;
+        if (const auto* fight = tracker_.active()) fightStart = fight->logStart;
     }
     if (logId == 0) return;
-    unsaved_.push_back({std::move(batch), offset, logId, headSig_});
+    unsaved_.push_back({std::move(batch), offset, logId, tailer_.signature(), fightStart});
     bool saved = false, failedBefore = unsaved_.size() > 1;
     while (!unsaved_.empty()) {
         Unsaved& u = unsaved_.front();
-        if (!store_.commit(u.logId, u.offset, u.headSig, u.batch)) {
+        if (!store_.commit(u.logId, u.offset, u.headSig, u.batch, u.fightStart)) {
             // Kept to try again. A very long outage drops the oldest - the offset saved before it
             // stays put meanwhile, so a restart reads it all from the log again anyway.
             constexpr size_t kMaxUnsaved = 20000;
@@ -282,12 +287,6 @@ void Engine::switchLog(const std::string& path, bool reset) {
         row.offset = 0;
         row.headSig.clear();
     }
-    std::string sig = Tailer::headSignature(path);
-    // A full-length head that no longer matches means the file was replaced, not appended to.
-    if (row.offset > 0 && row.headSig.size() > 4 && row.headSig.substr(row.headSig.size() - 4) == ":256" &&
-        sig != row.headSig)
-        row.offset = 0;
-
     SessionStats session = store_.loadSession(row.id);
     auto recent = store_.recentEncounters(row.id, static_cast<int>(Tracker::Config{}.recentLimit));
     auto pets = store_.pets(row.id);
@@ -296,20 +295,23 @@ void Engine::switchLog(const std::string& path, bool reset) {
     Tracker::Config cfg;
     cfg.encounterTimeout = opt_.encounterTimeout;
     tracker_ = Tracker(cfg);
+    recoveryEnd_ = row.fightStart && *row.fightStart < row.offset ? row.offset : 0;
+    recovery_.reset();
+    if (recoveryEnd_) recovery_.emplace(cfg).seed(session, recent, pets);
     tracker_.seed(std::move(session), std::move(recent), std::move(pets));
     parser_ = Parser(info.character);
     parser_.setSpellMessages(opt_.spellMessages);
-    tailer_.open(path, row.offset);
-    lineStart_ = row.offset;
-    headSig_ = sig;
+    lineStart_ = recoveryEnd_ ? *row.fightStart : row.offset;
+    tailer_.open(path, lineStart_, row.headSig);
+    lastLineTs_ = 0;
     status_ = EngineStatus{};
     status_.path = path;
     status_.character = info.character;
     status_.server = info.server;
     status_.logId = row.id;
-    status_.offset = row.offset;
+    status_.offset = lineStart_;
     status_.size = info.size;
-    status_.catchingUp = info.size > row.offset + kCatchUpSlack;
+    status_.catchingUp = recoveryEnd_ || info.size > lineStart_ + kCatchUpSlack;
     unknown_.clear();
     version_++;
 }
@@ -351,6 +353,7 @@ void Engine::run() {
                 Tracker::Config cfg;
                 cfg.encounterTimeout = *requestTimeout_;
                 tracker_.setConfig(cfg);
+                if (recovery_) recovery_->setConfig(cfg);
                 requestTimeout_.reset();
             }
             for (auto& [pet, owner] : requestPets_) tracker_.setPet(pet, owner, static_cast<int64_t>(std::time(nullptr)));
@@ -381,14 +384,34 @@ void Engine::run() {
         while (!stop_) {
             while (uiWaiting_.load(std::memory_order_acquire) > 0) std::this_thread::yield();  // the UI goes first
             std::lock_guard lk(m_);
-            const Tailer::PollResult r =
-                tailer_.poll(kSliceBytes, [this](std::string_view line, uint64_t end) { onLine(line, end); });
+            const uint64_t budget = recovery_ ? std::min(kSliceBytes, recoveryEnd_ - tailer_.position()) : kSliceBytes;
+            const auto r = tailer_.poll(budget, [this](std::string_view line, uint64_t end) { onLine(line, end); },
+                                        recoveryEnd_);
             bytesRead += r.bytesRead;
+            if (r.missing != status_.missing) version_++;
             status_.missing = r.missing;
             if (!r.missing) status_.size = r.fileSize;
             status_.offset = tailer_.checkpoint();
+            if (r.truncated) {
+                // Finish the old file's fight before taking any lines from its replacement.
+                tracker_.flush();
+                recovery_.reset();
+                recoveryEnd_ = 0;
+                lineStart_ = 0;
+                lastLineTs_ = 0;
+                version_++;
+                continue;
+            }
+            if (recovery_ && tailer_.position() == recoveryEnd_) {
+                recovery_->finishRecovery(tracker_.session());
+                for (const auto& p : tracker_.pending().pets) recovery_->setPet(p.pet, p.owner, p.ts);
+                tracker_ = std::move(*recovery_);
+                recovery_.reset();
+                recoveryEnd_ = 0;
+                version_++;
+            }
             bool wasCatchingUp = status_.catchingUp;
-            status_.catchingUp = status_.size > status_.offset + kCatchUpSlack;
+            status_.catchingUp = recovery_ || status_.size > status_.offset + kCatchUpSlack;
             if (wasCatchingUp) {
                 importBytes += r.bytesRead;
                 double secs = std::chrono::duration<double>(clock::now() - importStart).count();
@@ -400,8 +423,8 @@ void Engine::run() {
                 tracker_.tick(static_cast<int64_t>(std::time(nullptr)));
                 if (had && !tracker_.active()) version_++;
             }
-            if (r.bytesRead < kSliceBytes || bytesRead >= kBatchBytes || requestOpen_) {
-                idle = r.bytesRead < kSliceBytes;
+            if (r.bytesRead < budget || bytesRead >= kBatchBytes || requestOpen_) {
+                idle = r.bytesRead < budget;
                 break;
             }
         }

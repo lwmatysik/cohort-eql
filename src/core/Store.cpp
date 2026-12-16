@@ -23,13 +23,14 @@ constexpr int kDataVersion = 17;  // 10: loot.result, factions; 11: tasks; 12: e
 const char* kDerivedTables[] = {"encounters", "enc_actors", "enc_skills", "enc_targets", "kills", "loot", "coin",
                                 "exp",        "levels",     "deaths",     "zones",       "aa",    "logins",
                                 "enc_procs",  "states",     "locs",        "aa_spend",   "crawls",      "instances",
-                                "factions",   "tasks",      "who",        "sales"};
+                                "factions",   "tasks",      "who",        "sales", "open_fights"};
 
 const char* kSchema = R"SQL(
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS logs(
   id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, character TEXT, server TEXT,
   offset INTEGER NOT NULL DEFAULT 0, head_sig TEXT, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS open_fights(log_id INTEGER PRIMARY KEY, log_start INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS encounters(
   id INTEGER PRIMARY KEY, log_id INTEGER NOT NULL, start_ts INTEGER, end_ts INTEGER, zone TEXT, title TEXT,
   total_dealt INTEGER, total_taken INTEGER, total_healed INTEGER, you_dealt INTEGER,
@@ -290,7 +291,8 @@ LevelInput Store::levelInput(int64_t logId) {
 Store::LogRow Store::logFor(const std::string& path, const std::string& character, const std::string& server) {
     LogRow r;
     {
-        Stmt q(prep("SELECT id, offset, head_sig, character, server FROM logs WHERE path = ?"));
+        Stmt q(prep("SELECT id, offset, head_sig, character, server, COALESCE(log_start, -1) "
+                    "FROM logs LEFT JOIN open_fights ON log_id = id WHERE path = ?"));
         q.b(1, path);
         if (q.step()) {
             r.id = q.i64(0);
@@ -298,6 +300,7 @@ Store::LogRow Store::logFor(const std::string& path, const std::string& characte
             r.headSig = q.str(2);
             r.character = q.str(3);
             r.server = q.str(4);
+            if (q.i64(5) >= 0) r.fightStart = static_cast<uint64_t>(q.i64(5));
             r.path = path;
             return r;
         }
@@ -321,7 +324,8 @@ void Store::resetLog(int64_t logId) {
                                    "DELETE FROM states WHERE log_id = ?", "DELETE FROM locs WHERE log_id = ?",
                                    "DELETE FROM aa_spend WHERE log_id = ?", "DELETE FROM crawls WHERE log_id = ?",
                                    "DELETE FROM instances WHERE log_id = ?", "DELETE FROM factions WHERE log_id = ?",
-                                   "DELETE FROM tasks WHERE log_id = ?",  "DELETE FROM sales WHERE log_id = ?"};
+                                   "DELETE FROM tasks WHERE log_id = ?",  "DELETE FROM sales WHERE log_id = ?",
+                                   "DELETE FROM who WHERE log_id = ?",    "DELETE FROM open_fights WHERE log_id = ?"};
     for (const char* sql : perLog) Stmt(prep(sql)).b(1, logId).run();
     static const char* perEnc[] = {
         "DELETE FROM enc_actors WHERE encounter_id IN (SELECT id FROM encounters WHERE log_id = ?)",
@@ -375,7 +379,8 @@ void Store::insertEncounter(int64_t logId, const Encounter& e) {
     }
 }
 
-bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p) {
+bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p,
+                   std::optional<uint64_t> fightStart) {
     if (!exec("BEGIN")) return false;
     tFailedWrites = 0;
     for (const auto& e : p.encounters) insertEncounter(logId, *e);
@@ -437,6 +442,14 @@ bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, c
         Stmt(prep("INSERT INTO factions(log_id, ts, zone, faction, delta, bound) VALUES(?,?,?,?,?,?)"))
             .b(1, logId).b(2, f.ts).b(3, f.zone).b(4, f.faction).b(5, f.delta).b(6, f.bound).run();
 
+    // A fight isn't in encounters until it closes. Save its start with the checkpoint, including
+    // when the first hit is at byte zero. Closing it removes the marker in the same transaction.
+    if (fightStart)
+        Stmt(prep("INSERT INTO open_fights(log_id, log_start) VALUES(?, ?) ON CONFLICT(log_id) "
+                  "DO UPDATE SET log_start = excluded.log_start WHERE log_start <> excluded.log_start"))
+            .b(1, logId).b(2, static_cast<int64_t>(*fightStart)).run();
+    else
+        Stmt(prep("DELETE FROM open_fights WHERE log_id = ?")).b(1, logId).run();
     Stmt(prep("UPDATE logs SET offset = ?, head_sig = ?, updated_at = ? WHERE id = ?"))
         .b(1, static_cast<int64_t>(offset)).b(2, headSig).b(3, static_cast<int64_t>(std::time(nullptr))).b(4, logId)
         .run();

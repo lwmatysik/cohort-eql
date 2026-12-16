@@ -16,12 +16,14 @@ matches), or jump to a section from the list beside it.
    Proton and Bottles prefixes on Linux, CrossOver on macOS - and follows whichever character
    you're playing. If it can't find yours, use **File > Open Log File**.
 4. The first time it reads a log it imports the whole history (a large log takes a few seconds).
-   After that it only reads what's new.
+   After that it reads what's new. If Cohort stopped unexpectedly during a fight, it also reads
+   that fight again to recover it, without repeating loot or alerts.
 5. Optional but worth it: type `/outputfile inventory` in game now and then. The app picks the
    file up by itself and the **Kits** tab then knows what you're wearing and what you own.
    `/outputfile spellbook` tells it which spells you have, so the buffs overlay can name the buffs
    Quick Buff casts (it reads every class's you've exported). `/outputfile achievements` fills the
-   **Achievements** tab, and `/who` tells it your level, classes and race.
+   **Achievements** tab, and `/who` tells it your level, classes and race. When you switch characters,
+   Cohort checks the new character's inventory and spellbooks right away.
 
    A short list over the game - **Bring Cohort up to date** - shows which of these are missing or
    out of date: the inventory once you've looted something your kit ranks above what you wear (the
@@ -336,8 +338,8 @@ You pick what to restore, and:
 
 - **Keep this computer's screen and graphics settings** - on by default: resolution, full screen,
   window position, graphics quality, frame rate caps and UI scale stay as they are on this
-  computer, and the rest comes from the backup. Window layouts adjust to the screen size by
-  themselves.
+  computer, even if the backup omits some of them. The rest comes from the backup. Window layouts
+  adjust to the screen size by themselves.
 - **as** - a character can be restored as another one of yours: an alt takes on your main's
   hot bars and layout.
 
@@ -401,8 +403,9 @@ settings aren't in the AppImage, so they carry over.
 
 - **Nothing updates** - make sure `/log on` is set in game, and that the status bar names the
   right log. **File > Choose Character** switches between characters.
-- **Numbers look wrong after an update** - **File > Re-import This Log** reads it again from the
-  start.
+- **Numbers look wrong after an update** - **File > Re-import This Log** replaces the history for
+  that log, including `/who` entries, with what the file contains now. If you've rotated the log,
+  keep in mind that older entries may only be in the previous file.
 - **No icon on Cohort's windows, or no menu entry (the Linux AppImage)** - an AppImage installs
   nothing, and on Wayland a window's icon comes from its desktop entry. Cohort offers to add one the
   first time it runs from an AppImage; **Settings > Applications Menu Entry** adds or removes it

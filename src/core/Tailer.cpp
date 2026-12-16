@@ -2,6 +2,7 @@
 #include "core/Paths.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -11,21 +12,18 @@ namespace eqb {
 
 namespace fs = std::filesystem;
 
-void Tailer::open(std::string path, uint64_t offset) {
+void Tailer::open(std::string path, uint64_t offset, std::string signature) {
+    signature_ = std::move(signature);
     path_ = std::move(path);
     offset_ = offset;
     carry_.clear();
 }
 
-std::string Tailer::headSignature(const std::string& path) {
-    std::ifstream in(toPath(path), std::ios::binary);
-    if (!in) return {};
-    char head[256];
-    in.read(head, sizeof(head));
-    std::streamsize n = in.gcount();
+namespace {
+std::string fingerprint(const char* head, size_t n) {
     // FNV-1a over whatever we got; length included so a short file can't collide with a longer one.
     uint64_t h = 1469598103934665603ull;
-    for (std::streamsize i = 0; i < n; ++i) {
+    for (size_t i = 0; i < n; ++i) {
         h ^= static_cast<unsigned char>(head[i]);
         h *= 1099511628211ull;
     }
@@ -34,7 +32,19 @@ std::string Tailer::headSignature(const std::string& path) {
     return out;
 }
 
-Tailer::PollResult Tailer::poll(uint64_t budget, const LineFn& onLine) {
+// A short log's signature covers only the bytes it had before the append.
+bool prefixChanged(const std::string& previous, const char* head, size_t n) {
+    const size_t colon = previous.find(':');
+    if (colon == std::string::npos) return false;
+    size_t length = 0;
+    const char* end = previous.data() + previous.size();
+    const auto parsed = std::from_chars(previous.data() + colon + 1, end, length);
+    return parsed.ec == std::errc{} && parsed.ptr == end &&
+           (length > n || fingerprint(head, length) != previous);
+}
+}  // namespace
+
+Tailer::PollResult Tailer::poll(uint64_t budget, const LineFn& onLine, uint64_t minimumSize) {
     PollResult r;
     std::error_code ec;
     auto p = toPath(path_);
@@ -44,19 +54,27 @@ Tailer::PollResult Tailer::poll(uint64_t budget, const LineFn& onLine) {
         return r;
     }
     r.fileSize = size;
-    if (size < offset_) {
-        // Truncated or replaced with a smaller file: start over.
-        offset_ = 0;
-        carry_.clear();
-        r.truncated = true;
-    }
-    if (size == offset_) return r;
-
     std::ifstream in(p, std::ios::binary);
     if (!in) {
         r.missing = true;
         return r;
     }
+
+    // Check and read through the same handle. A replacement can be as large as the old log.
+    char head[256];
+    const size_t nHead = static_cast<size_t>(std::min<uint64_t>(size, sizeof(head)));
+    if (!in.read(head, static_cast<std::streamsize>(nHead))) {
+        r.missing = true;  // changed between stat and read: try again without moving the checkpoint
+        return r;
+    }
+    const auto sig = fingerprint(head, nHead);
+    if (size < std::max(offset_, minimumSize) || (sig != signature_ && prefixChanged(signature_, head, nHead))) {
+        offset_ = 0;
+        carry_.clear();
+        r.truncated = true;
+    }
+    signature_ = sig;
+    if (r.truncated || size == offset_) return r;
     in.seekg(static_cast<std::streamoff>(offset_));
 
     constexpr size_t kChunk = 1 << 20;

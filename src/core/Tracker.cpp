@@ -632,6 +632,18 @@ void Tracker::setPet(const std::string& pet, const std::string& owner, int64_t t
     pending_.pets.push_back({ts, pet, owner});
 }
 
+void Tracker::finishRecovery(SessionStats saved) {
+    // Only the encounter was missing from the checkpoint. Everything else in this range
+    // (including kills while other mobs were still up) is already in the saved totals and rows.
+    saved.damageDealt = session_.damageDealt;
+    saved.lastTs = session_.lastTs;
+    if (!saved.start) saved.start = session_.start;
+    session_ = std::move(saved);
+    auto fights = std::move(pending_.encounters);
+    pending_.clear();
+    pending_.encounters = std::move(fights);
+}
+
 void Tracker::seed(SessionStats s, std::vector<EncounterPtr> recentNewestFirst,
                    std::vector<std::pair<std::string, std::string>> pets) {
     session_ = std::move(s);

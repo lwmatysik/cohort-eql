@@ -181,12 +181,16 @@ std::string keepLocalDisplay(const std::string& incoming, const std::string& cur
 
     // This computer's [VideoMode] block, and its local keys by section.
     std::vector<std::string> video;
+    std::map<std::string, std::string> headers;
     std::map<std::pair<std::string, std::string>, std::string> mine;
     {
         std::string section;
         for (const auto& l : lines(current)) {
             std::string name;
-            if (header(l, name)) section = name;
+            if (header(l, name)) {
+                section = name;
+                headers[section] = l;
+            }
             if (section == "videomode") {
                 video.push_back(l);
                 continue;
@@ -199,10 +203,26 @@ std::string keepLocalDisplay(const std::string& incoming, const std::string& cur
     const std::string eol = incoming.find("\r\n") != std::string::npos ? "\r\n" : "\n";
     std::string out;
     std::string section;
+    // An older backup may omit individual options or a whole section. Check all occurrences
+    // before adding missing keys, since a section can appear more than once.
+    const auto backup = lines(incoming);
+    auto missing = mine;
+    for (const auto& l : backup) {
+        if (!header(l, section)) missing.erase({section, keyOf(l)});
+    }
+    auto appendMissing = [&](const std::string& group) {
+        auto it = missing.lower_bound({group, ""});
+        while (it != missing.end() && it->first.first == group) {
+            out += it->second + eol;
+            it = missing.erase(it);
+        }
+    };
+    section.clear();
     bool hadVideo = false;
-    for (const auto& l : lines(incoming)) {
+    for (const auto& l : backup) {
         std::string name;
         if (header(l, name)) {
+            appendMissing(section);
             section = name;
             if (section == "videomode" && !video.empty()) {
                 hadVideo = true;
@@ -213,6 +233,12 @@ std::string keepLocalDisplay(const std::string& incoming, const std::string& cur
         const std::string k = keyOf(l);
         auto it = k.empty() ? mine.end() : mine.find({section, k});
         out += (it != mine.end() ? it->second : l) + eol;
+    }
+    appendMissing(section);
+    while (!missing.empty()) {
+        section = missing.begin()->first.first;
+        out += headers.at(section) + eol;
+        appendMissing(section);
     }
     if (!hadVideo && !video.empty())
         for (const auto& v : video) out += v + eol;

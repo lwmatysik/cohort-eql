@@ -6,6 +6,13 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- After a crash, Cohort recovers the unfinished fight from the log without repeating loot or alerts.
+  Replacing a log while Cohort is running no longer counts the replacement's drops twice on restart.
+- Switching characters immediately loads the new character's equipment and spellbooks. Re-importing
+  a log clears its old `/who` history before reading it again.
+- **Restore Game Settings** keeps this computer's graphics options even when the backup leaves
+  some of them out.
+
 - **Classes changed?** no longer asks for `/who` and a spellbook export each time you memorize a
   spell the wiki gives other classes (a Shaman's Levitation: the wiki lists Druids and Wizards).
   A spell in the spellbook you exported as one of your classes is yours.

@@ -421,17 +421,21 @@ TEST(store_commit_is_all_or_nothing) {
         CHECK(sqlite3_open(path.c_str(), &raw) == SQLITE_OK);
         CHECK(sqlite3_exec(raw, "CREATE TRIGGER refuse BEFORE INSERT ON loot BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
                            nullptr, nullptr, nullptr) == SQLITE_OK);
-        CHECK(!s.commit(row.id, 500, "sig", p));
+        CHECK(!s.commit(row.id, 500, "sig", p, 120));
         CHECK(s.lastError().find("disk full") != std::string::npos);
         CHECK_EQ(s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport").offset, uint64_t(0));
+        CHECK(!s.logFor(row.path, "", "").fightStart);
         CHECK_EQ(rows(path, "kills"), int64_t(0));
         // The disk has room again: the same batch, tried again, goes in whole.
         CHECK(sqlite3_exec(raw, "DROP TRIGGER refuse;", nullptr, nullptr, nullptr) == SQLITE_OK);
         sqlite3_close(raw);
-        CHECK(s.commit(row.id, 500, "sig", p));
+        CHECK(s.commit(row.id, 500, "sig", p, 120));
+        CHECK(s.logFor(row.path, "", "").fightStart == 120);
         CHECK_EQ(s.logFor("/logs/eqlog_X_freeport.txt", "X", "freeport").offset, uint64_t(500));
         CHECK_EQ(rows(path, "kills"), int64_t(1));
         CHECK_EQ(rows(path, "loot"), int64_t(1));
+        s.resetLog(row.id);
+        CHECK(!s.logFor(row.path, "", "").fightStart);
     }
 }
 
@@ -501,4 +505,21 @@ TEST(store_protect_starts_over_without_a_backup) {
     Store s;
     CHECK(s.open(path));  // a new one, the logs to read again
     CHECK(s.hunt("Hunter").empty());
+}
+
+TEST(reimport_replaces_who_history_for_this_log_only) {
+    Store db;
+    CHECK(db.open(":memory:"));
+    const auto a = db.logFor("a", "First", "test"), b = db.logFor("b", "Second", "test");
+    Pending p;
+    p.who.push_back({200, 51, "SHD/SHM/NEC", "Human", "West Freeport"});
+    CHECK(db.commit(a.id, 100, "", p));
+    CHECK(db.commit(b.id, 100, "", p));
+    db.resetLog(a.id);
+    CHECK(!db.lastWho(a.id));
+    CHECK(db.lastWho(b.id));
+    p.who.front().ts = 100;
+    CHECK(db.commit(a.id, 80, "", p));
+    CHECK_EQ(db.levelInput(a.id).who.size(), size_t(1));
+    CHECK_EQ(db.exportMarks(a.id).whoTs, 100);
 }

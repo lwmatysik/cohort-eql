@@ -106,3 +106,12 @@ TEST(game_settings_zip_round_trip) {
 TEST(game_settings_crc_matches_zip) {
     CHECK_EQ(crc32("123456789"), 0xCBF43926u);  // the standard check value
 }
+
+TEST(game_settings_keep_local_keys_missing_from_the_backup) {
+    const std::string mine = "[Defaults]\nMaxFPS=144\nUIScale=1.5\nSound=0\n[Options]\nTextureQuality=2\n";
+    const std::string backup = "[defaults]\r\nSound=1\r\n[Chat]\r\nSize=4\r\n";
+    const std::string restored = keepLocalDisplay(backup, mine);
+    CHECK_EQ(restored, "[defaults]\r\nSound=1\r\nMaxFPS=144\r\nUIScale=1.5\r\n[Chat]\r\nSize=4\r\n"
+                       "[Options]\r\nTextureQuality=2\r\n");
+    CHECK_EQ(keepLocalDisplay(restored, mine), restored);
+}

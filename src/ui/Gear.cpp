@@ -45,9 +45,13 @@ void Gear::update(const Snapshot& s, bool dbChanged) {
         learnedStale_ = true;
         logPath_ = s.status.path;
         server_ = s.status.server;
-        invPath_.clear();
-        invTime_ = 0;
-        inventory_.clear();
+        // Never use the previous character's exports, even if the new files can't be read.
+        clearInventory();
+        books_.clear();
+        spellbook_.clear();
+        bookByClass_.clear();
+        exports_ = s.status.exports;
+        invChecked_ = 0;
         reloadInventory();
         loadCharacter();
         return;
@@ -129,6 +133,17 @@ bool Gear::inTrioSpellbook(const std::string& spell) const {
     return false;
 }
 
+void Gear::clearInventory() {
+    invPath_.clear();
+    invTime_ = 0;
+    inventory_.clear();
+    held_.clear();
+    heldByKey_.clear();
+    wornBySlot_.clear();
+    exaltStore_.clear();
+    effectsStale_ = true;
+}
+
 // "/outputfile inventory" writes <Character>_<server>-Inventory.txt into the game folder (the
 // Logs folder's parent): tab-separated Location, Name, ID, Count, Slots. Looked for every 10 s.
 bool Gear::reloadInventory() {
@@ -141,25 +156,14 @@ bool Gear::reloadInventory() {
     const QFileInfo best = found.path.isEmpty() ? QFileInfo() : QFileInfo(found.path);
     if (!best.exists()) {
         const bool had = !inventory_.empty();
-        inventory_.clear();
-        held_.clear();
-        heldByKey_.clear();
-        wornBySlot_.clear();
-        exaltStore_.clear();
-        effectsStale_ = true;
-        invPath_.clear();
+        clearInventory();
         return had;
     }
     const int64_t t = best.lastModified().toSecsSinceEpoch();
     if (S(best.absoluteFilePath()) == invPath_ && t == invTime_) return false;
     QFile file(best.absoluteFilePath());
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
-    inventory_.clear();
-    held_.clear();
-    heldByKey_.clear();
-    wornBySlot_.clear();
-    exaltStore_.clear();
-    effectsStale_ = true;
+    clearInventory();
     // Worn slots in the dump's names, to the kit's; paired slots fill 1 then 2 in file order.
     static const std::unordered_map<std::string, std::vector<std::string>> kWorn = {
         {"Head", {"HEAD"}},   {"Face", {"FACE"}},       {"Ear", {"EAR1", "EAR2"}},   {"Neck", {"NECK"}},

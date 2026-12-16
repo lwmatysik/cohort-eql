@@ -176,6 +176,7 @@ private:
     void loadKits();
     void reloadOwned();
     void reloadHunt();
+    void clearInventory();
     bool reloadInventory();  // true if it changed
     void reloadSpellbook();
     Store& db_;

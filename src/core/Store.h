@@ -55,6 +55,7 @@ public:
         int64_t id = 0;
         std::string path, character, server, headSig;
         uint64_t offset = 0;
+        std::optional<uint64_t> fightStart;  // replay this range up to offset after an interrupted fight
     };
     // Finds or creates the row for this log file.
     LogRow logFor(const std::string& path, const std::string& character, const std::string& server);
@@ -62,7 +63,8 @@ public:
     void resetLog(int64_t logId);
 
     // Persist one batch of records and the new checkpoint atomically.
-    bool commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p);
+    bool commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p,
+                std::optional<uint64_t> fightStart = std::nullopt);
 
     // --- loading on resume ---
     std::vector<EncounterPtr> recentEncounters(int64_t logId, int limit);

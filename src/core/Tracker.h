@@ -193,6 +193,7 @@ public:
     // Seeding from persisted state on resume.
     void seed(SessionStats s, std::vector<EncounterPtr> recentNewestFirst,
               std::vector<std::pair<std::string, std::string>> pets);
+    void finishRecovery(SessionStats saved);
 
     const SessionStats& session() const { return session_; }
     const Encounter* active() const { return active_ ? active_.get() : nullptr; }

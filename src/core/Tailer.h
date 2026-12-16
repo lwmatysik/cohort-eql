@@ -17,26 +17,26 @@ public:
         uint64_t bytesRead = 0;
         uint64_t lines = 0;
         uint64_t fileSize = 0;
-        bool truncated = false;  // file shrank below our offset: restarted from 0
+        bool truncated = false;  // file changed: the next poll starts at 0
         bool missing = false;
     };
 
-    void open(std::string path, uint64_t offset);
+    void open(std::string path, uint64_t offset, std::string signature = {});
+    uint64_t position() const { return offset_; }
+    const std::string& signature() const { return signature_; }
     const std::string& path() const { return path_; }
 
     // Byte offset just past the last complete line handed out. Safe to persist and resume from.
     uint64_t checkpoint() const { return offset_ - carry_.size(); }
 
     // Read up to `budget` bytes of new data and call `onLine` for each complete line, with the
-    // byte offset just past that line's newline (where the next line starts).
+    // byte offset just past that line's newline (where the next line starts). During recovery
+    // minimumSize is the committed offset, even though we're reading earlier in the file.
     using LineFn = std::function<void(std::string_view line, uint64_t endOffset)>;
-    PollResult poll(uint64_t budget, const LineFn& onLine);
-
-    // A short fingerprint of the first bytes of the file, used to notice the file was replaced.
-    static std::string headSignature(const std::string& path);
+    PollResult poll(uint64_t budget, const LineFn& onLine, uint64_t minimumSize = 0);
 
 private:
-    std::string path_;
+    std::string path_, signature_;
     uint64_t offset_ = 0;  // bytes consumed from the file (including the carried partial line)
     std::string carry_;
     std::string buf_;

@@ -145,7 +145,8 @@ private:
     Tailer tailer_;
     Event ev_;
     EngineStatus status_;
-    std::string headSig_;
+    uint64_t recoveryEnd_ = 0;  // replay an interrupted fight up to the last committed offset
+    std::optional<Tracker> recovery_;  // keep partially replayed totals out of UI snapshots
     // Batches the database wouldn't take (disk full, an I/O error), oldest first: tried again
     // before anything newer, so a later commit never moves the offset past one that wasn't saved.
     struct Unsaved {
@@ -153,6 +154,7 @@ private:
         uint64_t offset;
         int64_t logId;
         std::string headSig;
+        std::optional<uint64_t> fightStart;
     };
     std::deque<Unsaved> unsaved_;
     int64_t lastFollowCheck_ = 0;
