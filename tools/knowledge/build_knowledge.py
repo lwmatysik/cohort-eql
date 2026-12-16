@@ -85,7 +85,7 @@ EQLS_CREDIT = "EQL Source, https://eqlsource.com"
 # TrioForge (https://trioforge.pages.dev): game rules with their evidence, and whether each item is
 # actually in EQL. CC BY-SA 4.0 (its client-derived files are Daybreak's and are not used). Pinned
 # to a data release so a rebuild reads the same thing.
-TRIOFORGE_TAG = "data-2026-12-09"
+TRIOFORGE_TAG = "data-2026-12-13"
 TRIOFORGE_RAW = "https://raw.githubusercontent.com/dumpstering/trioforge/" + TRIOFORGE_TAG + "/"
 TRIOFORGE_RELEASE = ("https://github.com/dumpstering/trioforge/releases/download/" + TRIOFORGE_TAG + "/" +
                      TRIOFORGE_TAG + ".tar.gz")

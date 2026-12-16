@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- **Game knowledge refreshed** a week into Rulers of Kunark: 57 more items, more named mobs across
+  15 Kunark zones (Packleader Tomar in Tomar's Terrorfields), and TrioForge's December 13 kits.
+  Cabilis is one zone, as in game: Cabilis East and West find it, with the named of both.
+
 - After a crash, Cohort recovers the unfinished fight from the log without repeating loot or alerts.
   Replacing a log while Cohort is running no longer counts the replacement's drops twice on restart.
 - Switching characters immediately loads the new character's equipment and spellbooks. Re-importing
