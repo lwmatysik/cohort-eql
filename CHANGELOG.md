@@ -6,36 +6,33 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.9.0 - 2026-12-15
+
 - Maps: **where Kunark's raids start** - the Voidling for Faydedar (Lake of Ill Omen), the three
   Skyfire dragons, Drusella Sathir (in the Dreadlands, outside Karnor's Castle) and Trakanon (at
   Juggs in Old Sebilis), and the Chardok Royals' door - a purple square on the map, and a Raid line in
   the zone's notes (with Veeshan's Peak's wall). From Garlaanx's video on YouTube.
-
 - **Game knowledge refreshed** a week into Rulers of Kunark: 57 more items, more named mobs across
   15 Kunark zones (Packleader Tomar in Tomar's Terrorfields), and TrioForge's December 13 kits.
   Cabilis is one zone, as in game: Cabilis East and West find it, with the named of both.
-
-- After a crash, Cohort recovers the unfinished fight from the log without repeating loot or alerts.
-  Replacing a log while Cohort is running no longer counts the replacement's drops twice on restart.
-- Switching characters immediately loads the new character's equipment and spellbooks. Re-importing
-  a log clears its old `/who` history before reading it again.
-- **Restore Game Settings** keeps this computer's graphics options even when the backup leaves
-  some of them out.
-
-- **Classes changed?** no longer asks for `/who` and a spellbook export each time you memorize a
-  spell the wiki gives other classes (a Shaman's Levitation: the wiki lists Druids and Wizards).
-  A spell in the spellbook you exported as one of your classes is yours.
-
 - Maps: **Tomar's Terrorfields** is Legends' Firiona Vie. It's on the Firiona Vie map, on the world
   map and in routes, and "Firiona Vie" or "fv" finds it. The wiki's old Firiona Vie page is greyed out,
   and its named mobs stay with it.
 - Maps: **routes no longer take the old boats** through Timorous Deep (The Overthere to Tomar's
   Terrorfields went that way). A wiki link between two zones whose maps both mark their zone lines,
   neither to the other, isn't a way through: The Overthere goes by Frontier Mountains and Dreadlands.
-
 - **Loot**: merging two of an item into the next tier ("You have successfully merged two items
   together to create a new item: Sarnak Battle Shield +5") shows on the Loot tab, noted "merged",
   and the item's best tier goes up with it. It isn't counted as a drop.
+- **Classes changed?** no longer asks for `/who` and a spellbook export each time you memorize a
+  spell the wiki gives other classes (a Shaman's Levitation: the wiki lists Druids and Wizards).
+  A spell in the spellbook you exported as one of your classes is yours.
+- After a crash, Cohort recovers the unfinished fight from the log without repeating loot or alerts.
+  Replacing a log while Cohort is running no longer counts the replacement's drops twice on restart.
+- Switching characters immediately loads the new character's equipment and spellbooks. Re-importing
+  a log clears its old `/who` history before reading it again.
+- **Restore Game Settings** keeps this computer's graphics options even when the backup leaves
+  some of them out.
 
 ## 0.8.0 - 2026-12-11
 
