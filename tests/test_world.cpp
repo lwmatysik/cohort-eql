@@ -211,3 +211,69 @@ INSERT INTO zone_links VALUES('butcherblock mountains', 'timorous deep', 'walk',
     CHECK_EQ(r.size(), size_t(2));
     CHECK_EQ(w.route(bb, ice, {}).size(), size_t(2));  // still somewhere you can head for
 }
+
+// Legends renamed Firiona Vie to Tomar's Terrorfields: one map, and the zone you can go to has it
+// (its exits, finding it by map name). And the wiki's classic boat The Overthere - Timorous Deep:
+// both maps mark their zone lines, neither to the other, so it's no way through.
+TEST(world_shared_map_goes_to_the_live_zone_and_the_game_overrules_stale_wiki_walks) {
+    const fs::path root = fs::temp_directory_path() / "eqb_test_world_renamed";
+    fs::remove_all(root);
+    fs::create_directories(root / "maps");
+    const std::map<std::string, std::vector<std::string>> labels{
+        {"overthere", {"Frontier_Mountains"}}, {"frontiermtns", {"The_Overthere", "The_Dreadlands"}},
+        {"dreadlands", {"Frontier_Mountains", "Tomar's_Terrorfields"}}, {"firiona", {"The_Dreadlands"}},
+        {"timorous", {"Cabilis"}}, {"cabilis", {}}};
+    for (const auto& [m, to] : labels) {
+        std::ofstream f(root / "maps" / (m + ".txt"));
+        f << "L 0, 0, 0, 100, 0, 0, 0, 0, 0\n";
+        for (const auto& t : to) f << "P 10, 0, 0, 0, 0, 0, 3, to_" << t << "\n";
+    }
+    const std::string kpath = (root / "k.sqlite").string();
+    sqlite3* db = nullptr;
+    sqlite3_open(kpath.c_str(), &db);
+    sqlite3_exec(db, R"SQL(
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE items(id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
+CREATE TABLE zones(id INTEGER PRIMARY KEY, name TEXT NOT NULL, page TEXT, short_name TEXT, levels TEXT, monsters TEXT,
+  npcs TEXT, spawn_timer TEXT, succor TEXT, zem TEXT, min_level TEXT, era TEXT);
+CREATE TABLE zone_aliases(key TEXT NOT NULL, zone_id INTEGER NOT NULL, PRIMARY KEY(key, zone_id)) WITHOUT ROWID;
+CREATE TABLE zone_links(from_key TEXT NOT NULL, to_key TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, note TEXT);
+CREATE TABLE zone_notes(zone_key TEXT NOT NULL, source TEXT NOT NULL, levels TEXT, zem TEXT, url TEXT);
+INSERT INTO zones(id, name, short_name, era) VALUES(1, 'The Overthere', 'overthere', 'Kunark'),
+  (2, 'Frontier Mountains', 'frontiermtns', 'Kunark'), (3, 'Dreadlands', 'dreadlands', 'Kunark'),
+  (4, 'Firiona Vie (Pre-Revamp)', 'firiona', 'Kunark'), (5, 'Timorous Deep', 'timorous', 'Kunark'),
+  (6, 'Cabilis', 'cabilis', 'Kunark'), (9, 'Tomar''s Terrorfields', 'firiona', 'Kunark');
+INSERT INTO zone_aliases VALUES('overthere', 1), ('frontier mountains', 2), ('dreadlands', 3),
+  ('firiona vie (pre-revamp)', 4), ('firiona vie', 4), ('timorous deep', 5), ('cabilis', 6),
+  ('tomar''s terrorfields', 9), ('firiona vie', 9);
+INSERT INTO zone_links VALUES('overthere', 'timorous deep', 'walk', 'eqlwiki', NULL),
+  ('timorous deep', 'overthere', 'walk', 'eqlwiki', NULL), ('cabilis', 'dreadlands', 'walk', 'eqlwiki', NULL);
+)SQL",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(db);
+    Knowledge k;
+    CHECK(k.open(kpath));
+    GameData g;
+    CHECK(g.open(root.string()));
+    World w;
+    w.build(k, &g, g.scanExits(), {});
+    const int ot = w.find("The Overthere"), td = w.find("Timorous Deep"), tomar = w.find("Tomar's Terrorfields"),
+              dl = w.find("Dreadlands"), cab = w.find("Cabilis");
+    CHECK(ot >= 0 && td >= 0 && tomar >= 0 && dl >= 0 && cab >= 0);
+    if (ot < 0 || td < 0 || tomar < 0 || dl < 0 || cab < 0) return;
+    CHECK_EQ(w.findByMap("firiona"), tomar);
+    CHECK_EQ(w.find("Firiona Vie"), tomar);
+    bool toDreadlands = false;
+    for (const auto& e : w.edges(tomar))
+        if (e.to == dl && (e.sources & World::FromGame)) toDreadlands = true;
+    CHECK(toDreadlands);  // the firiona map's exit is Tomar's, not the old page's
+    for (const auto& e : w.edges(ot)) CHECK(e.to != td);
+    for (const auto& e : w.edges(td)) CHECK(e.to != ot);
+    const auto r = w.route(ot, tomar, {});
+    CHECK_EQ(r.size(), size_t(4));  // The Overthere, Frontier Mountains, Dreadlands, Tomar's Terrorfields
+    if (r.size() == 4) CHECK_EQ(r[2].zone, dl);
+    // A wiki walk from a map that marks no exits (Cabilis's) isn't contradicted: it stays.
+    bool cabToDl = false;
+    for (const auto& e : w.edges(cab)) cabToDl |= e.to == dl;
+    CHECK(cabToDl);
+}

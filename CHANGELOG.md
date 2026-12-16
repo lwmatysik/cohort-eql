@@ -20,6 +20,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Maps: **Tomar's Terrorfields** is Legends' Firiona Vie. It's on the Firiona Vie map, on the world
   map and in routes, and "Firiona Vie" or "fv" finds it. The wiki's old Firiona Vie page is greyed out,
   and its named mobs stay with it.
+- Maps: **routes no longer take the old boats** through Timorous Deep (The Overthere to Tomar's
+  Terrorfields went that way). A wiki link between two zones whose maps both mark their zone lines,
+  neither to the other, isn't a way through: The Overthere goes by Frontier Mountains and Dreadlands.
 
 - **Loot**: merging two of an item into the next tier ("You have successfully merged two items
   together to create a new item: Sarnak Battle Shield +5") shows on the Loot tab, noted "merged",

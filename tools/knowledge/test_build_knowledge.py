@@ -77,6 +77,7 @@ class ZoneTest(unittest.TestCase):
         self.assertIn("Firiona Vie", zs[1]["aliases"])
         self.assertIn("FV", zs[1]["aliases"])
         self.assertNotIn("Firiona Vie (Pre-Revamp)", zs[1]["aliases"])
+        self.assertEqual(bk.old_pages(zs), {"firiona vie": "firiona vie (pre-revamp)"})
         # Without the old page (the wiki dropped it), the new one is left as it is.
         zs = bk.mark_replaced(bk.parse_zone("Tomar's Terrorfields", ZONE % "Tomar's Terrorfields", []))
         self.assertEqual([(z["name"], z["short_name"]) for z in zs], [("Tomar's Terrorfields", "")])

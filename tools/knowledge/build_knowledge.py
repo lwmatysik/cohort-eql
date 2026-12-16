@@ -829,6 +829,14 @@ def mark_replaced(zones):
     return zones
 
 
+def old_pages(zones):
+    """After mark_replaced: a renamed zone's old name's key -> its old page's ("firiona vie" ->
+    "firiona vie (pre-revamp)"). The new zone answers to the old name too, so what the wiki files
+    under it - mobs, links - is sent to the old page explicitly."""
+    names = {z["name"] for z in zones}
+    return {zone_key(o): zone_key(f"{o} (Pre-Revamp)") for o in RENAMED.values() if f"{o} (Pre-Revamp)" in names}
+
+
 def parse_translocators(text):
     """The Translocators table -> [(from, to, npc)]."""
     out = []
@@ -1007,8 +1015,7 @@ def write_db(items, icons, out_path, stats, spells=(), spell_icons=None, aas=(),
     alias_keys = {k for (k,) in db.execute("SELECT key FROM zone_aliases")}
     # A renamed zone goes by its old name too (mark_replaced), so mobs filed under the old name go to
     # the old page: "Firiona Vie"'s named aren't Tomar's Terrorfields'.
-    names = {z["name"] for z in zones}
-    old_page = {zone_key(o): zone_key(f"{o} (Pre-Revamp)") for o in RENAMED.values() if f"{o} (Pre-Revamp)" in names}
+    old_page = old_pages(zones)
     for m in mobs:
         for target, label in m["zones"]:
             # [[Freeport|West Freeport]]: the label names the zone when it's one we know.
@@ -1182,6 +1189,10 @@ def build_world(f):
             for to in zs[0]["adjacent"]:
                 links.append((zone_key(title), zone_key(to), "walk", "eqlwiki", None))
     mark_replaced(zones)
+    # Links to a renamed zone's old name are the old page's (Timorous Deep's boat to Firiona Vie),
+    # not the new zone's - which goes by that name too.
+    old = old_pages(zones)
+    links = [(old.get(a, a), old.get(b, b), *rest) for a, b, *rest in links]
     for src, dst, npc in parse_translocators(page_text(f, "Translocators")):
         links.append((zone_key(src), zone_key(dst), "translocator", "eqlwiki", npc))
     print(f"  {len(zones)} zones from {len(ids)} pages, {len(links)} links", flush=True)

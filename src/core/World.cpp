@@ -56,7 +56,11 @@ int World::addZone(Zone z) {
     portsTo_.emplace_back();
     const int id = static_cast<int>(zones_.size()) - 1;
     if (zones_.back().knowledgeId) byKnowledge_[zones_.back().knowledgeId] = id;
-    if (!zones_.back().mapName.empty()) byMap_.emplace(zones_.back().mapName, id);
+    // A map two zones share (old Firiona Vie and Tomar's Terrorfields): the one you can go to has it.
+    if (const std::string& m = zones_.back().mapName; !m.empty()) {
+        auto [it, added] = byMap_.emplace(m, id);
+        if (!added && zones_[static_cast<size_t>(it->second)].replaced() && !zones_.back().replaced()) it->second = id;
+    }
     return id;
 }
 
@@ -259,6 +263,27 @@ void World::build(const Knowledge& k, const GameData* game,
             e.sources |= FromWiki;
             if (kind == Kind::Translocator && !l.note.empty()) e.note = l.note;
         }
+    }
+
+    // 4b. A wiki walk the game contradicts: both maps mark their zone lines, neither to the other.
+    //     The wiki's classic boats (The Overthere - Timorous Deep - Firiona Vie): Legends' Timorous
+    //     Deep is a translocator hub, and neither zone's map has a dock.
+    std::vector<char> marksExits(edges_.size(), 0);
+    for (size_t z = 0; z < edges_.size(); ++z)
+        for (const Edge& e : edges_[z])
+            if (e.sources & FromGame) marksExits[z] = 1;
+    std::vector<char> gameBack;  // (decided before any are removed)
+    for (int a = 0; a < static_cast<int>(edges_.size()); ++a) {
+        auto& list = edges_[static_cast<size_t>(a)];
+        gameBack.assign(list.size(), 0);
+        for (size_t i = 0; i < list.size(); ++i)
+            if (list[i].to >= 0) gameBack[i] = hasGame(list[i].to, a);
+        size_t i = 0;
+        std::erase_if(list, [&](const Edge& e) {
+            const bool back = gameBack[i++];
+            return e.to >= 0 && e.kind == Kind::Walk && e.sources == FromWiki && marksExits[static_cast<size_t>(a)] &&
+                   marksExits[static_cast<size_t>(e.to)] && !back;
+        });
     }
 
     // 5. Port spells: from anywhere to their destination.
