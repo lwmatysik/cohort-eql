@@ -53,6 +53,12 @@ Cohort follows your system's light or dark theme. **Settings > Appearance** pick
 for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a
 dark look of Cohort's own.
 
+**Settings > Draw with the GPU** has your graphics card draw the 3D map - through Vulkan on Linux
+(Wayland or X11), Metal on a Mac and Direct3D on Windows - instead of the CPU: it turns and walks
+more smoothly and leaves the CPU free for the game. It's off unless you turn it on, and switches
+over at once. If the graphics driver won't start, Cohort goes back to the CPU by itself for the
+rest of that run, and the menu says why.
+
 ## Searching everything
 
 The box at the top right of the window (**Ctrl+Shift+F**, or **View > Search Everything**) searches
@@ -426,6 +432,9 @@ settings aren't in the AppImage, so they carry over.
   the file as soon as the game says it's written.
 - **The overlays won't move, or their menus don't open** - **View > Overlays Click Through to the
   Game** is on: turn it off.
+- **The 3D map is blank or flickers with Draw with the GPU on** - turn **Settings > Draw with the
+  GPU** off; the CPU draws the same map. On Linux, a missing or broken Vulkan driver is the usual
+  cause (`vulkaninfo` tells you). Starting Cohort with `EQB_GPU=0` keeps it off for that run.
 - **Cohort feels slow** - start it with `EQB_PROFILE=1` (from a terminal) and it prints, every 30
   seconds, what each part of its work costs, and once, how long each tab takes to refresh. Those
   lines are what to send with a bug report.

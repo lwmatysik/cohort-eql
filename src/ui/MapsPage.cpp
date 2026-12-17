@@ -33,6 +33,7 @@
 #include <optional>
 #include <set>
 #include <cmath>
+#include <cstring>
 
 #include "core/RaidEntrances.h"
 #include "core/Crawl.h"
@@ -1403,6 +1404,11 @@ void MapsPage::captureExtras(const QString& prefix) {
     auto shot = [&](const QString& name) {
         QApplication::processEvents();
         window()->grab().save(QStringLiteral("%1-%2.png").arg(prefix, name));
+#ifdef EQB_GPU
+        if (std::getenv("EQB_GPU_DUMP"))  // debugging the GPU drawing: what the GPU view itself drew
+            for (auto* g : findChildren<GpuView*>())
+                if (g->isVisible()) g->grabFramebuffer().save(QStringLiteral("%1-%2-gpu.png").arg(prefix, name));
+#endif
     };
     struct Pose { const char* zone; int view; Phosphor phosphor; bool walk; const char* name; };
     constexpr Phosphor G = Phosphor::Green, A = Phosphor::Amber, R = Phosphor::Red;
@@ -1429,6 +1435,10 @@ void MapsPage::captureExtras(const QString& prefix) {
             }
         }
         shot(QString::fromLatin1(p.name));
+        // Test runs: how long a frame takes, in the busiest walk and the busiest overview.
+        if (const char* n = std::getenv("EQB_BENCH");
+            n && (std::strcmp(p.name, "hate-walk") == 0 || std::strcmp(p.name, "efp-3d-amber") == 0))
+            wire_->bench(std::max(10, std::atoi(n)));
         wire_->setWalking(false);
     }
     // The zone's loot beside its map.

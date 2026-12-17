@@ -11,9 +11,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
 #include <unordered_map>
 
 #include "core/Raster.h"
+#include "ui/Gpu.h"
+#ifdef EQB_GPU
+#include "ui/GpuView.h"
+#endif
 #include "ui/Util.h"
 
 namespace eqb::ui {
@@ -424,9 +430,184 @@ WireView::WireView(QWidget* parent) : QWidget(parent) {
     settle_.setInterval(150);
     connect(&settle_, &QTimer::timeout, this, [this] {
         resizing_ = false;
-        update();  // the real picture, at the new size
+        redraw();  // the real picture, at the new size
     });
+    pacer_.draw = [this] { redraw(); };
+    useGpu(gpu::enabled());
+    // Queued: a GPU view that fails says so from inside its own drawing, so it's replaced after.
+    connect(gpu::notifier(), &gpu::Notifier::changed, this, [this] { useGpu(gpu::enabled()); }, Qt::QueuedConnection);
 }
+
+void WireView::redraw() {
+#ifdef EQB_GPU
+    if (gpu_) {
+        gpu_->update();
+        layer_->update();
+        return;
+    }
+#endif
+    update();
+}
+
+void WireView::bench(int frames) {
+    auto cpuNow = [] {
+        timespec t{};
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
+        return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) / 1e6;
+    };
+    QElapsedTimer wall;
+    wall.start();
+    const double cpu0 = cpuNow();
+    for (int i = 0; i < frames; ++i) {
+        yaw_ += 0.01f;
+#ifdef EQB_GPU
+        if (gpu_) {
+            const int before = gpu_->frames();
+            redraw();
+            QElapsedTimer t;
+            t.start();
+            while (gpu_->frames() == before && t.elapsed() < 2000) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            continue;
+        }
+#endif
+        repaint();
+    }
+    const double cpu = cpuNow() - cpu0;
+    QString how = QStringLiteral("cpu");
+#ifdef EQB_GPU
+    if (gpu_) how = gpu_->device();
+#endif
+    std::fprintf(stderr, "bench: %s, %d frames %dx%d: %.2f ms CPU, %.2f ms wall a frame\n", qPrintable(how), frames, width(), height(),
+                 cpu / frames, static_cast<double>(wall.elapsed()) / frames);
+}
+
+// The scene on the GPU, the labels and readouts on a layer over it - or both back on the CPU.
+void WireView::useGpu(bool on) {
+#ifdef EQB_GPU
+    if (on == (gpu_ != nullptr)) return;
+    if (!on) {
+        layer_->hide(), gpu_->hide();
+        layer_->deleteLater(), gpu_->deleteLater();
+        layer_ = nullptr;
+        gpu_ = nullptr;
+        update();
+        return;
+    }
+    gpu_ = new GpuView(this);
+    gpu_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    gpu_->setFocusPolicy(Qt::NoFocus);
+    gpu_->setSampleCount(smooth_ ? 4 : 1);
+    meshKey_ = {};
+    gpu_->frame = [this](QSize px) { return gpuFrame(px); };
+    layer_ = new gpu::PaintLayer(this, [this](QPainter& p) {
+        const qreal dpr = devicePixelRatioF();
+        const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
+        const Proj pj = proj(dev, dpr);
+        if (scan_)  // the CPU drawing's dark row every third device pixel, over the GPU's picture
+            for (int y = 2; y < dev.height(); y += 3) p.fillRect(QRectF(0, y / dpr, width(), 1 / dpr), QColor(0, 0, 0, 70));
+        paintOverlay(p, pj);
+    });
+    gpu_->setGeometry(rect());
+    layer_->setGeometry(rect());
+    gpu_->show();
+    layer_->show();
+    layer_->raise();
+#else
+    (void)on;
+#endif
+}
+
+#ifdef EQB_GPU
+// One GPU frame: the walls, floors and grid sent again when they changed, and the camera.
+GpuView::Frame WireView::gpuFrame(QSize px) {
+    ensureShape();
+    const MeshKey key{shapeGen_, wall_, solid_, floors_, static_cast<int>(phosphor_)};
+    if (!(key == meshKey_)) {
+        meshKey_ = key;
+        const QColor bg = screenColour(), base = ink();
+        const bool mapColours = phosphor_ == Phosphor::MapColours;
+        auto colourOf = [&](QRgb rgb) {
+            if (!mapColours) return base;
+            QColor c = QColor::fromRgb(rgb);
+            return c.lightness() < 110 ? QColor(215, 220, 225) : c;
+        };
+        auto mixWith = [&](const QColor& c, double k) {
+            return QColor::fromRgbF(bg.redF() + (c.redF() - bg.redF()) * k, bg.greenF() + (c.greenF() - bg.greenF()) * k,
+                                    bg.blueF() + (c.blueF() - bg.blueF()) * k);
+        };
+        std::vector<GpuView::Vertex> v;
+        std::vector<GpuView::Draw> draws;
+        auto put = [&](const V3& p, const QColor& c, float dim) {
+            v.push_back({p.x, p.y, p.z, static_cast<float>(c.redF()), static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), dim});
+        };
+        auto range = [&](GpuView::Pass pass, size_t from) {
+            if (v.size() > from) draws.push_back({pass, static_cast<quint32>(from), static_cast<quint32>(v.size() - from)});
+        };
+        const bool haveFloor = floors_ && !floor_.tris.empty();
+        const bool solid = solid_ && (wall_ > 0 || haveFloor);
+        if (solid) {
+            // Walls in the screen colour and floors faintly tinted, hiding what's behind them.
+            const size_t from = v.size();
+            if (wall_ > 0)
+                for (const Seg& s : segs_) {
+                    const V3 a = s.a, b = s.b, bt{s.b.x, s.b.y, s.b.z + wall_}, at{s.a.x, s.a.y, s.a.z + wall_};
+                    for (const V3& p : {a, b, bt, a, bt, at}) put(p, bg, 0);
+                }
+            if (haveFloor) {
+                const QColor fill = mixWith(base, 0.13);
+                for (const auto& t : floor_.tris)
+                    for (int k = 0; k < 3; ++k) put(V3{t.x[static_cast<size_t>(k)], t.y[static_cast<size_t>(k)], t.z[static_cast<size_t>(k)]}, fill, 0);
+            }
+            range(GpuView::Pass::Fill, from);
+        }
+        const GpuView::Pass linePass = solid ? GpuView::Pass::Lines : GpuView::Pass::LinesOver;
+        {
+            // Floor grid: a little brighter than the floor when solid, dim when see-through.
+            const size_t from = v.size();
+            if (haveFloor) {
+                const QColor grid = solid ? mixWith(base, 0.5) : base;
+                const float dim = solid ? 0 : 3;
+                for (const auto& g : floor_.grid) {
+                    put(V3{g[0], g[1], g[2]}, grid, dim);
+                    put(V3{g[3], g[4], g[5]}, grid, dim);
+                }
+            }
+            range(linePass, from);
+        }
+        {
+            // The map's lines; raised into walls, their tops and corner posts too.
+            const size_t from = v.size();
+            for (const Seg& s : segs_) {
+                const QColor col = colourOf(s.rgb);
+                put(s.a, col, 0), put(s.b, col, 0);
+                if (wall_ > 0) {
+                    const V3 at{s.a.x, s.a.y, s.a.z + wall_}, bt{s.b.x, s.b.y, s.b.z + wall_};
+                    put(at, col, 0), put(bt, col, 0);
+                    put(s.a, col, 0), put(at, col, 0);
+                    put(s.b, col, 0), put(bt, col, 0);
+                }
+            }
+            range(linePass, from);
+        }
+        gpu_->setMesh(std::move(v), std::move(draws));
+    }
+    const qreal dpr = devicePixelRatioF();
+    const Proj pj = proj(px, dpr);
+    const Cam& c = pj.cam;
+    QMatrix4x4 projM, view;
+    projM.perspective(70.0f, pj.w / std::max(1.0f, pj.h), pj.nearZ, std::max(pj.fog * 1.5f, pj.nearZ * 10));
+    view.lookAt(QVector3D(c.pos.x, c.pos.y, c.pos.z), QVector3D(c.pos.x + c.fwd.x, c.pos.y + c.fwd.y, c.pos.z + c.fwd.z),
+                QVector3D(c.up.x, c.up.y, c.up.z));
+    GpuView::Frame f;
+    f.viewProj = projM * view;
+    f.camPos = QVector3D(c.pos.x, c.pos.y, c.pos.z);
+    f.camFwd = QVector3D(c.fwd.x, c.fwd.y, c.fwd.z);
+    f.bg = screenColour();
+    f.fog = pj.fog;
+    f.buckets = kShadeBuckets;
+    return f;
+}
+#endif
 
 // Dragging a divider resizes the view on every mouse move: drawing the whole zone each time can't
 // keep up (and a new frame buffer each time). So while it's being resized the last picture is
@@ -438,6 +619,9 @@ void WireView::resizeEvent(QResizeEvent* e) {
         settle_.start();
     }
     QWidget::resizeEvent(e);
+#ifdef EQB_GPU
+    if (gpu_) gpu_->setGeometry(rect()), layer_->setGeometry(rect());
+#endif
 }
 
 QColor WireView::ink() const { return phosphorInk(phosphor_); }
@@ -447,7 +631,8 @@ FramePacer::FramePacer(QWidget* view) : QObject(view), view_(view) {
     timer_.setTimerType(Qt::PreciseTimer);
     connect(&timer_, &QTimer::timeout, this, [this] {
         last_.start();
-        view_->update();
+        if (draw) draw();
+        else view_->update();
     });
 }
 
@@ -458,18 +643,24 @@ void FramePacer::request() {
     timer_.start(static_cast<int>(std::max<qint64>(0, kFrameMs - since)));
 }
 
-void WireView::setSmooth(bool on) { smooth_ = on, update(); }
-void WireView::setScanlines(bool on) { scan_ = on, update(); }
-void WireView::setPhosphor(Phosphor p) { phosphor_ = p, ++look_, update(); }
-void WireView::setSolid(bool on) { solid_ = on, update(); }
+void WireView::setSmooth(bool on) {
+    smooth_ = on;
+#ifdef EQB_GPU
+    if (gpu_) gpu_->setSampleCount(on ? 4 : 1);  // smooth lines: multisampling
+#endif
+    redraw();
+}
+void WireView::setScanlines(bool on) { scan_ = on, redraw(); }
+void WireView::setPhosphor(Phosphor p) { phosphor_ = p, ++look_, redraw(); }
+void WireView::setSolid(bool on) { solid_ = on, redraw(); }
 void WireView::setCollide(bool on) { collide_ = on; }
-void WireView::setMinimap(bool on) { minimap_ = on, update(); }
+void WireView::setMinimap(bool on) { minimap_ = on, redraw(); }
 void WireView::setAutoOrbit(bool on) {
     autoOrbit_ = on;
     wake();
 }
-void WireView::setWallHeight(float h) { wall_ = h, update(); }
-void WireView::setFloors(bool on) { floors_ = on, update(); }
+void WireView::setWallHeight(float h) { wall_ = h, redraw(); }
+void WireView::setFloors(bool on) { floors_ = on, redraw(); }
 
 void WireView::setContent(const MapContent& c, bool reset, const QString& title) {
     ++look_;  // a picture from before is of something else now
@@ -490,7 +681,7 @@ void WireView::setContent(const MapContent& c, bool reset, const QString& title)
         fly_.active = false;
     }
     if (reset) resetView();
-    update();
+    redraw();
 }
 
 // What it was told to show but hadn't built while hidden.
@@ -506,6 +697,7 @@ void WireView::ensureShape() {
 
 void WireView::buildShape() {
     shapeDirty_ = false;
+    ++shapeGen_;
     segs_.clear();
     grid_.clear();
     bool first = true;
@@ -656,7 +848,7 @@ void WireView::resetView() {
     yaw_ = -kPi / 2 + 0.5f;  // looking roughly north-east
     pitch_ = -0.62f;
     if (walk_) placeWalker();
-    update();
+    redraw();
 }
 
 void WireView::faceOpenSpace() {
@@ -715,7 +907,7 @@ void WireView::setWalking(bool on) {
         resetView();
     }
     emit walkingChanged(walk_);
-    update();
+    redraw();
 }
 
 void WireView::flyTo(float mapX, float mapY, float mapZ) {
@@ -784,72 +976,92 @@ WireView::Cam WireView::camera() const {
     return c;
 }
 
+WireView::Proj WireView::proj(QSize dev, qreal dpr) const {
+    Proj pj;
+    pj.cam = camera();
+    pj.dpr = dpr;
+    pj.w = static_cast<float>(dev.width()), pj.h = static_cast<float>(dev.height());
+    pj.focal = (pj.h / 2) / std::tan(35.0f * kPi / 180);
+    pj.nearZ = walk_ ? 0.5f : std::max(1.0f, dist_ * 0.01f);
+    const float size = std::max({hi_.x - lo_.x, hi_.y - lo_.y, 100.0f});
+    pj.fog = walk_ ? std::min(1100.0f, size) : dist_ + size * 0.75f;
+    return pj;
+}
+
+WireView::V3 WireView::Proj::toCam(const V3& v) const {
+    const V3 d{v.x - cam.pos.x, v.y - cam.pos.y, v.z - cam.pos.z};
+    return V3{d.x * cam.right.x + d.y * cam.right.y + d.z * cam.right.z, d.x * cam.up.x + d.y * cam.up.y + d.z * cam.up.z,
+              d.x * cam.fwd.x + d.y * cam.fwd.y + d.z * cam.fwd.z};
+}
+
+QPointF WireView::Proj::toScreen(const V3& c) const { return QPointF(w / 2 + c.x * focal / c.z, h / 2 - c.y * focal / c.z); }
+
+// A camera-space segment clipped at the near plane, on screen; false if nothing's left.
+bool WireView::Proj::clipLine(V3 a, V3 b, QLineF& out) const {
+    if (a.z < nearZ && b.z < nearZ) return false;
+    if (a.z < nearZ || b.z < nearZ) {
+        const float t = (nearZ - a.z) / (b.z - a.z);
+        const V3 m{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, nearZ};
+        (a.z < nearZ ? a : b) = m;
+    }
+    out = QLineF(toScreen(a), toScreen(b));
+    const QRectF screen(-w, -h, 3 * w, 3 * h);
+    if (!screen.contains(out.p1()) && !screen.contains(out.p2())) return false;
+    return std::abs(out.dx()) + std::abs(out.dy()) >= 1.5;  // sub-pixel fragments are just grain
+}
+
+int WireView::Proj::bucketOf(float depth) const {
+    return std::clamp(static_cast<int>(depth / fog * kShadeBuckets), 0, kShadeBuckets - 1);
+}
+
 void WireView::paintEvent(QPaintEvent*) {
     ensureShape();
+    if (gpu_) return;  // drawn by the GPU view and the layer over it
     QPainter p(this);
     if (resizing_ && !frame_.isNull() && frameLook_ == look_) {  // mid-resize: the last picture, stretched (see resizeEvent)
         p.fillRect(rect(), screenColour());
         p.drawImage(QRectF(rect()), frame_);
         return;
     }
-    const QColor bg = screenColour();
-    hits_.clear();
-    const QColor base = ink(), words = phosphorText(phosphor_);  // lines, and the words on them
-    const bool red = phosphor_ == Phosphor::Red;
-    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    mono.setPointSizeF(std::max(8.0, mono.pointSizeF() * 0.95));
-    p.setFont(mono);
-    const QFontMetricsF fm(mono);
-    if (segs_.empty()) {
-        p.fillRect(rect(), bg);
-        p.setPen(words);
-        p.drawText(rect(), Qt::AlignCenter, c_.map ? tr("NOTHING TO DRAW AT THIS HEIGHT") : tr("NO MAP IN YOUR GAME FOLDER"));
-        return;
-    }
     // Draw in the screen's own pixels, then copy over 1:1. Painting straight onto the widget at
     // a fractional scale (1.05, 1.25) smears every 1-pixel line across two rows: blur.
     const qreal dpr = devicePixelRatioF();
     const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
+    const Proj pj = proj(dev, dpr);
+    if (segs_.empty()) {
+        p.fillRect(rect(), screenColour());
+        paintOverlay(p, pj);
+        return;
+    }
     if (frame_.size() != dev) frame_ = QImage(dev, QImage::Format_RGB32);
     frameLook_ = look_;
     frame_.setDevicePixelRatio(1);
-    frame_.fill(bg);
+    frame_.fill(screenColour());
+    paintScene(pj);
+    frame_.setDevicePixelRatio(dpr);
+    p.drawImage(QPointF(0, 0), frame_);
+    paintOverlay(p, pj);
+}
 
-    const Cam cam = camera();
-    const float w = static_cast<float>(dev.width()), h = static_cast<float>(dev.height());
-    const float focal = (h / 2) / std::tan(35.0f * kPi / 180);
-    const float nearZ = walk_ ? 0.5f : std::max(1.0f, dist_ * 0.01f);
-    const float size = std::max({hi_.x - lo_.x, hi_.y - lo_.y, 100.0f});
-    const float fog = walk_ ? std::min(1100.0f, size) : dist_ + size * 0.75f;
-    constexpr int kBuckets = 6;
+// The walls, floors and lines, into frame_ (device pixels), on the CPU.
+void WireView::paintScene(const Proj& pj) {
+    [[maybe_unused]] const Cam& cam = pj.cam;
+    [[maybe_unused]] const float w = pj.w, h = pj.h, nearZ = pj.nearZ, fog = pj.fog;
+    [[maybe_unused]] const qreal dpr = pj.dpr;
+    constexpr int kBuckets = kShadeBuckets;
+    auto toCam = [&](const V3& v) { return pj.toCam(v); };
+    [[maybe_unused]] auto toScreen = [&](const V3& c) { return pj.toScreen(c); };
+    auto clipLine = [&](V3 a, V3 b, QLineF& out) { return pj.clipLine(a, b, out); };
+    auto bucketOf = [&](float depth) { return pj.bucketOf(depth); };
+    const QColor bg = screenColour();
+    [[maybe_unused]] const QColor base = ink(), words = phosphorText(phosphor_);  // lines, and the words on them
     const bool mapColours = phosphor_ == Phosphor::MapColours;
     auto colourOf = [&](QRgb rgb) {
         if (!mapColours) return base;
         QColor c = QColor::fromRgb(rgb);
         return c.lightness() < 110 ? QColor(215, 220, 225) : c;
     };
-    auto bucketOf = [&](float depth) { return std::clamp(static_cast<int>(depth / fog * kBuckets), 0, kBuckets - 1); };
-
-    auto toCam = [&](const V3& v) {
-        const V3 d{v.x - cam.pos.x, v.y - cam.pos.y, v.z - cam.pos.z};
-        return V3{d.x * cam.right.x + d.y * cam.right.y + d.z * cam.right.z, d.x * cam.up.x + d.y * cam.up.y + d.z * cam.up.z,
-                  d.x * cam.fwd.x + d.y * cam.fwd.y + d.z * cam.fwd.z};
-    };
-    auto toScreen = [&](const V3& c) { return QPointF(w / 2 + c.x * focal / c.z, h / 2 - c.y * focal / c.z); };
-    const QRectF screen(-w, -h, 3 * w, 3 * h);
-    // A camera-space segment clipped at the near plane, on screen; false if nothing's left.
-    auto clipLine = [&](V3 a, V3 b, QLineF& out) {
-        if (a.z < nearZ && b.z < nearZ) return false;
-        if (a.z < nearZ || b.z < nearZ) {
-            const float t = (nearZ - a.z) / (b.z - a.z);
-            const V3 m{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, nearZ};
-            (a.z < nearZ ? a : b) = m;
-        }
-        out = QLineF(toScreen(a), toScreen(b));
-        if (!screen.contains(out.p1()) && !screen.contains(out.p2())) return false;
-        return std::abs(out.dx()) + std::abs(out.dy()) >= 1.5;  // sub-pixel fragments are just grain
-    };
-
+    const QSize dev = frame_.size();
     // Before the painter opens, so it never sees the image detach.
     Raster raster(reinterpret_cast<uint32_t*>(frame_.bits()), frame_.bytesPerLine() / 4, frame_.width(), frame_.height());
     QPainter ip(&frame_);
@@ -1053,9 +1265,32 @@ void WireView::paintEvent(QPaintEvent*) {
     if (scan_)  // one dark row in three real pixels: crisp at any scale
         for (int y = 2; y < dev.height(); y += 3) ip.fillRect(0, y, dev.width(), 1, QColor(0, 0, 0, 70));
     ip.end();
-    frame_.setDevicePixelRatio(dpr);
-    p.drawImage(QPointF(0, 0), frame_);
+}
 
+// What's drawn over the scene: your /loc trail, the labels, the readout and the minimap (widget
+// coordinates). Also where clicks on exits and links are worked out.
+void WireView::paintOverlay(QPainter& p, const Proj& pj) {
+    [[maybe_unused]] const Cam& cam = pj.cam;
+    [[maybe_unused]] const float w = pj.w, h = pj.h, nearZ = pj.nearZ, fog = pj.fog;
+    [[maybe_unused]] const qreal dpr = pj.dpr;
+    constexpr int kBuckets = kShadeBuckets;
+    auto toCam = [&](const V3& v) { return pj.toCam(v); };
+    [[maybe_unused]] auto toScreen = [&](const V3& c) { return pj.toScreen(c); };
+    auto clipLine = [&](V3 a, V3 b, QLineF& out) { return pj.clipLine(a, b, out); };
+    auto bucketOf = [&](float depth) { return pj.bucketOf(depth); };
+    const QColor bg = screenColour();
+    [[maybe_unused]] const QColor base = ink(), words = phosphorText(phosphor_);  // lines, and the words on them
+    const bool red = phosphor_ == Phosphor::Red;
+    hits_.clear();
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    mono.setPointSizeF(std::max(8.0, mono.pointSizeF() * 0.95));
+    p.setFont(mono);
+    const QFontMetricsF fm(mono);
+    if (segs_.empty()) {
+        p.setPen(words);
+        p.drawText(rect(), Qt::AlignCenter, c_.map ? tr("NOTHING TO DRAW AT THIS HEIGHT") : tr("NO MAP IN YOUR GAME FOLDER"));
+        return;
+    }
     // Breadcrumbs: your /loc trail, just above the floor you stood on.
     if (!c_.crumbs.empty()) {
         QColor trail(255, 210, 90);
@@ -1255,7 +1490,7 @@ void WireView::tick() {
         yaw_ += 0.12f * dt;
         moved = true;
     }
-    if (moved) update();
+    if (moved) redraw();
     if (keys_.isEmpty() && !fly_.active && !fallen_) {
         if (orbiting()) timer_.setInterval(40);  // back to the gentle idle pace
         else timer_.stop();

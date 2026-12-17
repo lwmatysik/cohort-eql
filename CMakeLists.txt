@@ -214,6 +214,27 @@ if(EQB_BUILD_GUI)
     target_link_libraries(cohort-eql PRIVATE Qt6::DBus)
     target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_DBUS)
   endif()
+  # Optional GPU drawing (Settings > Draw with the GPU): Qt's RHI - Vulkan, Metal, Direct3D, OpenGL -
+  # through QRhiWidget (Qt 6.7+), which needs Qt's private Gui API, and Qt Shader Tools to build the
+  # shaders for every backend. Without them it's left out and the setting is hidden.
+  option(EQB_GPU "Build the optional GPU drawing (Qt RHI)" ON)
+  option(EQB_REQUIRE_GPU "Fail if the GPU drawing can't be built (release builds)" OFF)
+  target_sources(cohort-eql PRIVATE src/ui/Gpu.cpp)
+  if(EQB_GPU OR EQB_REQUIRE_GPU)
+    find_package(Qt6 QUIET COMPONENTS GuiPrivate ShaderTools)
+    if(TARGET Qt6::GuiPrivate AND COMMAND qt_add_shaders AND Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
+      target_sources(cohort-eql PRIVATE src/ui/GpuView.cpp)
+      target_link_libraries(cohort-eql PRIVATE Qt6::GuiPrivate)
+      target_compile_definitions(cohort-eql PRIVATE EQB_GPU)
+      qt_add_shaders(cohort-eql "shaders" PREFIX "/shaders" BASE src/ui/shaders
+        FILES src/ui/shaders/lines.vert src/ui/shaders/lines.frag)
+      message(STATUS "GPU drawing: built in (Qt ${Qt6_VERSION} RHI)")
+    elseif(EQB_REQUIRE_GPU)
+      message(FATAL_ERROR "GPU drawing needs Qt 6.7+ with its private Gui headers and Qt Shader Tools")
+    else()
+      message(STATUS "GPU drawing: left out (needs Qt 6.7+, its private Gui headers and Qt Shader Tools)")
+    endif()
+  endif()
   # Development runs find the item knowledge in the source tree; installs carry their own copy.
   target_compile_definitions(cohort-eql PRIVATE EQB_DEV_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
   target_compile_options(cohort-eql PRIVATE ${EQB_WARNINGS})

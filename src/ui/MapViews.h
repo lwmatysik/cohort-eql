@@ -14,6 +14,9 @@
 
 #include "core/Floor.h"
 #include "core/GameData.h"
+#ifdef EQB_GPU
+#include "ui/GpuView.h"
+#endif
 
 namespace eqb::ui {
 
@@ -23,6 +26,7 @@ class FramePacer : public QObject {
 public:
     explicit FramePacer(QWidget* view);
     void request();
+    std::function<void()> draw;  // how to redraw the view (default: its update())
 
 private:
     QWidget* view_;
@@ -114,6 +118,11 @@ QColor depthShade(const QColor& c, int bucket, int buckets);
 // The 3D view: vector lines on black, darker when far, like an early-80s dungeon crawl.
 // Orbit with the mouse, or walk (W A S D, mouse or arrows to turn, Q/E or Space/C up and down,
 // Shift to run). Redraws only when something moves.
+namespace gpu { class PaintLayer; }
+#ifndef EQB_GPU
+class GpuView;
+#endif
+
 class WireView : public QWidget {
     Q_OBJECT
 public:
@@ -164,6 +173,42 @@ private:
     struct Seg { V3 a, b; QRgb rgb; };
     struct Cam { V3 pos, fwd, right, up; };
     Cam camera() const;
+    // The camera's projection onto a picture `dev` device pixels big: shared by the CPU drawing, the
+    // GPU drawing and the overlay over either.
+    static constexpr int kShadeBuckets = 6;  // depth bands, near (bright) to far (dim)
+    struct Proj {
+        Cam cam;
+        float w = 1, h = 1, focal = 1, nearZ = 1, fog = 1;
+        qreal dpr = 1;
+        V3 toCam(const V3& v) const;
+        QPointF toScreen(const V3& c) const;  // camera space to device pixels
+        bool clipLine(V3 a, V3 b, QLineF& out) const;
+        int bucketOf(float depth) const;
+    };
+    Proj proj(QSize dev, qreal dpr) const;
+    void paintScene(const Proj& pj);
+    void paintOverlay(QPainter& p, const Proj& pj);
+    // Drawn by the GPU (Settings > Draw with the GPU): the scene on gpu_, the overlay on layer_ over
+    // it; otherwise both by paintEvent, on the CPU.
+    void redraw();
+    void useGpu(bool on);
+public:
+    // Test runs: turn the camera `frames` times, drawing each; prints the CPU and wall time a frame.
+    void bench(int frames);
+private:
+#ifdef EQB_GPU
+    GpuView::Frame gpuFrame(QSize px);
+#endif
+    GpuView* gpu_ = nullptr;
+    gpu::PaintLayer* layer_ = nullptr;
+    uint64_t shapeGen_ = 0;  // counts buildShape()s, so the GPU knows when to send the walls again
+    struct MeshKey {
+        uint64_t shape = ~0ull;
+        float wall = -1;
+        bool solid = false, floors = false;
+        int phosphor = -1;
+        bool operator==(const MeshKey&) const = default;
+    } meshKey_;
     void tick();
     void wake();  // make sure the timer runs while something needs animating
     void placeWalker();
