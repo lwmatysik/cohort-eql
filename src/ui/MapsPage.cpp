@@ -1404,11 +1404,6 @@ void MapsPage::captureExtras(const QString& prefix) {
     auto shot = [&](const QString& name) {
         QApplication::processEvents();
         window()->grab().save(QStringLiteral("%1-%2.png").arg(prefix, name));
-#ifdef EQB_GPU
-        if (std::getenv("EQB_GPU_DUMP"))  // debugging the GPU drawing: what the GPU view itself drew
-            for (auto* g : findChildren<GpuView*>())
-                if (g->isVisible()) g->grabFramebuffer().save(QStringLiteral("%1-%2-gpu.png").arg(prefix, name));
-#endif
     };
     struct Pose { const char* zone; int view; Phosphor phosphor; bool walk; const char* name; };
     constexpr Phosphor G = Phosphor::Green, A = Phosphor::Amber, R = Phosphor::Red;

@@ -225,7 +225,7 @@ if(EQB_BUILD_GUI)
     find_package(Qt6 QUIET COMPONENTS ShaderTools)
     find_package(Qt6 QUIET COMPONENTS GuiPrivate)
     if(TARGET Qt6::GuiPrivate AND COMMAND qt_add_shaders AND Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
-      target_sources(cohort-eql PRIVATE src/ui/GpuView.cpp)
+      target_sources(cohort-eql PRIVATE src/ui/GpuCanvas.cpp)
       target_link_libraries(cohort-eql PRIVATE Qt6::GuiPrivate)
       target_compile_definitions(cohort-eql PRIVATE EQB_GPU)
       qt_add_shaders(cohort-eql "shaders" PREFIX "/shaders" BASE src/ui/shaders

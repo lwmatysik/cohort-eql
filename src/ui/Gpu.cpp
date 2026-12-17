@@ -1,7 +1,5 @@
 #include "ui/Gpu.h"
 
-#include <QPainter>
-
 #include <cstdlib>
 #include <cstring>
 
@@ -59,17 +57,6 @@ QString apiName() {
 Notifier* notifier() {
     static Notifier n;
     return &n;
-}
-
-PaintLayer::PaintLayer(QWidget* parent, std::function<void(QPainter&)> paint) : QWidget(parent), paint_(std::move(paint)) {
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-    setAttribute(Qt::WA_NoSystemBackground);
-    setFocusPolicy(Qt::NoFocus);
-}
-
-void PaintLayer::paintEvent(QPaintEvent*) {
-    QPainter p(this);
-    if (paint_) paint_(p);
 }
 
 }  // namespace eqb::ui::gpu

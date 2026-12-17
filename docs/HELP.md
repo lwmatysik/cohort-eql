@@ -53,9 +53,9 @@ Cohort follows your system's light or dark theme. **Settings > Appearance** pick
 for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a
 dark look of Cohort's own.
 
-**Settings > Draw with the GPU** has your graphics card draw the 3D map - through Vulkan on Linux
-(Wayland or X11), Metal on a Mac and Direct3D on Windows - instead of the CPU: it turns and walks
-more smoothly and leaves the CPU free for the game. It's off unless you turn it on, and switches
+**Settings > Draw with the GPU** has your graphics card draw the maps - 3D, 2D and the world map,
+through Vulkan on Linux (Wayland or X11), Metal on a Mac and Direct3D on Windows - instead of the
+CPU: they turn, walk and pan more smoothly and leave the CPU free for the game. It's off unless you turn it on, and switches
 over at once. If the graphics driver won't start, Cohort goes back to the CPU by itself for the
 rest of that run, and the menu says why.
 

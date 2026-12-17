@@ -10,7 +10,7 @@ class QVariantAnimation;
 
 #include "ui/MapViews.h"
 #ifdef EQB_GPU
-#include "ui/GpuView.h"
+#include "ui/GpuCanvas.h"
 #endif
 #include <memory>
 
@@ -68,6 +68,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void hideEvent(QHideEvent*) override;  // lets go of its GPU memory
     void wheelEvent(QWheelEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
@@ -89,15 +90,12 @@ private:
     template <class Line>
     void eachLine(Line&& line) const;
     void paintOver(QPainter& p, const Cam& k);
-    // Drawn by the GPU (Settings > Draw with the GPU): the lines there, the rest on a layer over them.
-    void redraw();
-    void useGpu(bool on);
+    // The lines drawn by the GPU (Settings > Draw with the GPU) into frame_; false if it can't, and
+    // the CPU draws them.
+    bool paintGpu(const Cam& k, QSize dev);
     uint64_t gen_ = 0, meshGen_ = ~0ull;  // changes to the lines, and the last the GPU got
 #ifdef EQB_GPU
-    GpuView::Frame gpuFrame(GpuView& v, QSize px);
-    std::unique_ptr<GpuHost> gpu_;
-#else
-    void* gpu_ = nullptr;
+    std::unique_ptr<GpuCanvas> gpu_;
 #endif
 
     std::vector<AtlasZone> zones_;

@@ -15,7 +15,7 @@
 #include "core/Floor.h"
 #include "core/GameData.h"
 #ifdef EQB_GPU
-#include "ui/GpuView.h"
+#include "ui/GpuCanvas.h"
 #endif
 
 namespace eqb::ui {
@@ -26,7 +26,6 @@ class FramePacer : public QObject {
 public:
     explicit FramePacer(QWidget* view);
     void request();
-    std::function<void()> draw;  // how to redraw the view (default: its update())
 
 private:
     QWidget* view_;
@@ -83,6 +82,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void hideEvent(QHideEvent*) override;  // lets go of its GPU memory
     void wheelEvent(QWheelEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
@@ -98,15 +98,11 @@ private:
 public:
     void bench(int frames);  // test runs: pan `frames` frames, printing the time a frame
 private:
-    // Drawn by the GPU (Settings > Draw with the GPU): the lines there, the marks on a layer over them.
-    void redraw();
-    void useGpu(bool on);
+    // The lines drawn by the GPU (Settings > Draw with the GPU), as a picture; null if it can't.
+    QImage gpuLines();
     uint64_t linesGen_ = 0, meshGen_ = ~0ull;  // rebuild()s, and the one the GPU last got
 #ifdef EQB_GPU
-    GpuView::Frame gpuFrame(GpuView& v, QSize px);
-    std::unique_ptr<GpuHost> gpu_;
-#else
-    void* gpu_ = nullptr;
+    std::unique_ptr<GpuCanvas> gpu_;
 #endif
 
     MapContent c_;
@@ -132,10 +128,6 @@ QColor depthShade(const QColor& c, int bucket, int buckets);
 // The 3D view: vector lines on black, darker when far, like an early-80s dungeon crawl.
 // Orbit with the mouse, or walk (W A S D, mouse or arrows to turn, Q/E or Space/C up and down,
 // Shift to run). Redraws only when something moves.
-namespace gpu { class PaintLayer; }
-#ifndef EQB_GPU
-class GpuView;
-#endif
 
 class WireView : public QWidget {
     Q_OBJECT
@@ -202,21 +194,16 @@ private:
     Proj proj(QSize dev, qreal dpr) const;
     void paintScene(const Proj& pj);
     void paintOverlay(QPainter& p, const Proj& pj);
-    // Drawn by the GPU (Settings > Draw with the GPU): the scene on gpu_, the overlay on layer_ over
-    // it; otherwise both by paintEvent, on the CPU.
-    void redraw();
-    void useGpu(bool on);
+    // The scene drawn by the GPU (Settings > Draw with the GPU) into frame_; false if it can't, and
+    // the CPU draws it.
+    bool paintGpu(const Proj& pj, QSize dev);
 public:
     // Test runs: turn the camera `frames` times, drawing each; prints the CPU and wall time a frame.
     void bench(int frames);
 private:
 #ifdef EQB_GPU
-    GpuView::Frame gpuFrame(GpuView& v, QSize px);
-#endif
-#ifdef EQB_GPU
-    std::unique_ptr<GpuHost> gpu_;
-#else
-    void* gpu_ = nullptr;
+    GpuCanvas::Frame gpuFrame(const Proj& pj);
+    std::unique_ptr<GpuCanvas> gpu_;
 #endif
     uint64_t shapeGen_ = 0;  // counts buildShape()s, so the GPU knows when to send the walls again
     struct MeshKey {

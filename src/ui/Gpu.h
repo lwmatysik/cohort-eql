@@ -5,9 +5,6 @@
 // fall back on (no GPU, a driver that won't start, screenshots, test runs).
 #include <QObject>
 #include <QString>
-#include <QWidget>
-
-#include <functional>
 
 namespace eqb::ui::gpu {
 
@@ -31,18 +28,5 @@ signals:
     void changed();
 };
 Notifier* notifier();
-
-// A see-through layer over a GPU view: QPainter drawing (labels, readouts) composited on top.
-// Mouse events go through it to the view underneath.
-class PaintLayer : public QWidget {
-public:
-    explicit PaintLayer(QWidget* parent, std::function<void(QPainter&)> paint);
-
-protected:
-    void paintEvent(QPaintEvent*) override;
-
-private:
-    std::function<void(QPainter&)> paint_;
-};
 
 }  // namespace eqb::ui::gpu

@@ -407,7 +407,7 @@ void MainWindow::buildMenus() {
                                 : gpu::apiName() == "opengl" ? QStringLiteral("OpenGL")
                                                              : QStringLiteral("Vulkan");
             g->setToolTip(gpu::failure().isEmpty()
-                              ? tr("The 3D map drawn by your graphics card (%1) instead of the CPU: smoother, and lighter on "
+                              ? tr("The maps drawn by your graphics card (%1) instead of the CPU: smoother, and lighter on "
                                    "the CPU while you play. Off draws everything on the CPU, as before.").arg(api)
                               : tr("Off for now: %1. Cohort went back to drawing on the CPU; it tries again next start.")
                                     .arg(gpu::failure()));

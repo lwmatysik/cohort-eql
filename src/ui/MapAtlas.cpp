@@ -134,46 +134,28 @@ AtlasView::AtlasView(QWidget* parent) : QWidget(parent) {
     glide_->setEasingCurve(QEasingCurve::OutCubic);
     connect(glide_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
         target_ = v.toPointF();
-        redraw();
-    });
-    pacer_.draw = [this] { redraw(); };
-    useGpu(gpu::enabled());
-    connect(gpu::notifier(), &gpu::Notifier::changed, this, [this] { useGpu(gpu::enabled()); }, Qt::QueuedConnection);
-}
-
-void AtlasView::redraw() {
-#ifdef EQB_GPU
-    if (gpu_) return gpu_->redraw();
-#endif
-    update();
-}
-
-void AtlasView::useGpu(bool on) {
-#ifdef EQB_GPU
-    if (on == (gpu_ != nullptr)) return;
-    if (!on) {
-        gpu_.reset();
         update();
-        return;
-    }
-    meshGen_ = ~0ull;
-    gpu_ = std::make_unique<GpuHost>(
-        this, [this](GpuView& v, QSize px) { return gpuFrame(v, px); },
-        [this](QPainter& p) {
-            const qreal dpr = devicePixelRatioF();
-            paintOver(p, camFor(QSize(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr))), dpr));
-        },
-        smooth_ ? 4 : 1);
-#else
-    (void)on;
-#endif
+    });
+    connect(gpu::notifier(), &gpu::Notifier::changed, this, qOverload<>(&QWidget::update));
 }
 
+void AtlasView::hideEvent(QHideEvent* e) {
 #ifdef EQB_GPU
-GpuView::Frame AtlasView::gpuFrame(GpuView& gv, QSize px) {
+    gpu_.reset();  // its GPU memory, until it's shown again
+#endif
+    QWidget::hideEvent(e);
+}
+
+bool AtlasView::paintGpu(const Cam& k, QSize dev) {
+#ifdef EQB_GPU
+    if (!gpu::enabled()) {
+        gpu_.reset();
+        return false;
+    }
+    if (!gpu_) gpu_ = std::make_unique<GpuCanvas>(), meshGen_ = ~0ull;
     if (meshGen_ != gen_) {
         meshGen_ = gen_;
-        std::vector<GpuView::Vertex> v;
+        std::vector<GpuCanvas::Vertex> v;
         eachLine([&](float x1, float y1, float z1, float x2, float y2, float z2, const QColor& col, int extraDim) {
             const float r = static_cast<float>(col.redF()), g = static_cast<float>(col.greenF()), b = static_cast<float>(col.blueF());
             const auto dim = static_cast<float>(extraDim);
@@ -181,13 +163,12 @@ GpuView::Frame AtlasView::gpuFrame(GpuView& gv, QSize px) {
             v.push_back({x2, y2, z2, r, g, b, dim});
         });
         const auto count = static_cast<quint32>(v.size());
-        gv.setMesh(std::move(v), {{GpuView::Pass::LinesOver, 0, count}});
+        gpu_->setMesh(std::move(v), {{GpuCanvas::Pass::LinesOver, 0, count}});
     }
-    const Cam k = camFor(px, devicePixelRatioF());
     QMatrix4x4 proj, view;
     proj.perspective(70.0f, k.w / std::max(1.0f, k.h), k.nearZ, k.far * 4);
     view.lookAt(QVector3D(k.px, k.py, k.pz), QVector3D(k.px + k.fx, k.py + k.fy, k.pz + k.fz), QVector3D(k.ux, k.uy, k.uz));
-    GpuView::Frame f;
+    GpuCanvas::Frame f;
     f.viewProj = proj * view;
     f.camPos = QVector3D(k.px, k.py, k.pz);
     f.camFwd = QVector3D(k.fx, k.fy, k.fz);
@@ -195,9 +176,23 @@ GpuView::Frame AtlasView::gpuFrame(GpuView& gv, QSize px) {
     f.fog = k.far;
     f.buckets = kBuckets;
     f.clampFar = true;  // past the far distance: the dimmest band, not gone
-    return f;
-}
+    QImage img = gpu_->render(dev, smooth_ ? 4 : 1, f);
+    if (img.isNull()) {
+        gpu_.reset();
+        return false;
+    }
+    frame_ = std::move(img);
+    frame_.setDevicePixelRatio(1);
+    if (scan_) {  // one dark row in three real pixels, as the CPU drawing has
+        QPainter ip(&frame_);
+        for (int y = 2; y < dev.height(); y += 3) ip.fillRect(0, y, dev.width(), 1, QColor(0, 0, 0, 70));
+    }
+    return true;
+#else
+    (void)k, (void)dev;
+    return false;
 #endif
+}
 
 void AtlasView::setWorld(std::vector<AtlasZone> zones, std::vector<AtlasLink> links) {
     zones_ = std::move(zones);
@@ -212,13 +207,13 @@ void AtlasView::setTile(int index, std::vector<QLineF> tile) {
     if (index < 0 || index >= static_cast<int>(zones_.size())) return;
     zones_[static_cast<size_t>(index)].tile = std::move(tile);
     ++gen_;
-    redraw();
+    update();
 }
 
 void AtlasView::setVisits(const std::vector<int>& visits) {
     for (size_t i = 0; i < zones_.size() && i < visits.size(); ++i) zones_[i].visits = visits[i];
     ++gen_;
-    redraw();
+    update();
 }
 
 int AtlasView::indexOfZone(int zone) const {
@@ -233,25 +228,22 @@ void AtlasView::setState(int currentZone, int selectedZone, const std::vector<in
     route_.clear();
     for (int z : route) route_.push_back(indexOfZone(z));
     ++gen_;
-    redraw();
+    update();
 }
 
 void AtlasView::setJourney(const QString& title, std::vector<JourneyRow> rows, const QString& foot) {
     journeyTitle_ = title;
     journey_ = std::move(rows);
     journeyFoot_ = foot;
-    redraw();
+    update();
 }
 
-void AtlasView::setPhosphor(Phosphor p) { phosphor_ = p, ++gen_, redraw(); }
+void AtlasView::setPhosphor(Phosphor p) { phosphor_ = p, ++gen_, update(); }
 void AtlasView::setSmooth(bool on) {
     smooth_ = on;
-#ifdef EQB_GPU
-    if (gpu_) gpu_->view()->setSampleCount(on ? 4 : 1);  // smooth lines: multisampling
-#endif
-    redraw();
+    update();
 }
-void AtlasView::setScanlines(bool on) { scan_ = on, redraw(); }
+void AtlasView::setScanlines(bool on) { scan_ = on, update(); }
 
 void AtlasView::centerOn(int zone) {
     const int i = indexOfZone(zone);
@@ -274,7 +266,7 @@ void AtlasView::resetView() {
     dist_ = static_cast<float>(std::max(600.0, std::max(x1 - x0, y1 - y0)) * 0.72);
     yaw_ = -kPi / 2;  // looking north, from the south
     pitch_ = -0.9f;
-    redraw();
+    update();
 }
 
 AtlasView::Cam AtlasView::camFor(QSize dev, qreal dpr) const {
@@ -371,16 +363,19 @@ void AtlasView::eachLine(Line&& line) const {
 }
 
 void AtlasView::paintEvent(QPaintEvent*) {
-    if (gpu_) return;  // the lines on the GPU, the rest on a layer over them
     QPainter p(this);
     const QColor bg = screenColour();
     const qreal dpr = devicePixelRatioF();
     const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
-    if (frame_.size() != dev) frame_ = QImage(dev, QImage::Format_RGB32);
-    frame_.setDevicePixelRatio(1);
-    frame_.fill(bg);
     const Cam k = camFor(dev, dpr);
-    if (!zones_.empty()) {
+    if (!zones_.empty() && paintGpu(k, dev)) {
+        // drawn by the GPU into frame_
+    } else {
+        if (frame_.size() != dev || frame_.format() != QImage::Format_RGB32) frame_ = QImage(dev, QImage::Format_RGB32);
+        frame_.setDevicePixelRatio(1);
+        frame_.fill(bg);
+    }
+    if (!zones_.empty() && frame_.format() == QImage::Format_RGB32) {
         QPainter ip(&frame_);
         ip.setRenderHint(QPainter::Antialiasing, smooth_);
         const qreal penW = smooth_ ? 1.0 : 0.0;
@@ -418,10 +413,6 @@ void AtlasView::paintOver(QPainter& p, const Cam& k) {
     auto scr = [&](const Cam::C& c) { return k.scr(c); };
     auto bucket = [&](float z) { return k.bucket(z); };
     using C = Cam::C;
-    if (gpu_ && scan_) {  // the CPU drawing's dark row every third device pixel, over the GPU's picture
-        const int devH = static_cast<int>(std::ceil(height() * dpr));
-        for (int y = 2; y < devH; y += 3) p.fillRect(QRectF(0, y / dpr, width(), 1 / dpr), QColor(0, 0, 0, 70));
-    }
     if (zones_.empty()) {
         p.setPen(words);
         p.drawText(rect(), Qt::AlignCenter, tr("NO ZONES TO SHOW"));
@@ -556,7 +547,7 @@ void AtlasView::mouseMoveEvent(QMouseEvent* e) {
         closeHover_ = onClose;
         setCursor(h >= 0 || onClose ? Qt::PointingHandCursor : Qt::ArrowCursor);
         setToolTip(onClose ? tr("Drop this route") : QString());
-        redraw();
+        update();
     }
     if (button_ == Qt::NoButton) return;
     const QPoint d = e->pos() - last_;
