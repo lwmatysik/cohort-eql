@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.10.0 - 2026-12-17
+
 - Quests: the wiki's walkthrough is laid out instead of shown as one block of small text. Each part
   of a quest gets a heading and its steps a numbered list, optional steps are greyed, warnings
   ("MAKE 100% CERTAIN you are indifferent...") sit in a highlighted box, dialogue reads as a
