@@ -25,7 +25,7 @@ struct Uniforms {
     float camPos[4];
     float camFwd[4];
     float bg[4];
-    float params[4];  // fog, buckets
+    float params[4];  // fog, buckets, clamp past the fog
 };
 static_assert(sizeof(Uniforms) == 128);
 }  // namespace
@@ -149,6 +149,7 @@ void GpuView::render(QRhiCommandBuffer* cb) {
     un.bg[3] = 1;
     un.params[0] = f.fog;
     un.params[1] = static_cast<float>(std::max(1, f.buckets));
+    un.params[2] = f.clampFar ? 1.0f : 0.0f;
     u->updateDynamicBuffer(ubuf_.get(), 0, sizeof un, &un);
 
     if (std::getenv("EQB_GPU_DEBUG")) {

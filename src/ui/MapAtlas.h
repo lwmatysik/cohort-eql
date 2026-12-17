@@ -9,6 +9,10 @@ class QVariantAnimation;
 #include <vector>
 
 #include "ui/MapViews.h"
+#ifdef EQB_GPU
+#include "ui/GpuView.h"
+#endif
+#include <memory>
 
 namespace eqb::ui {
 
@@ -72,6 +76,29 @@ protected:
 
 private:
     int hitTest(QPointF pos) const;
+    // The orbit camera, for a picture `dev` device pixels big.
+    struct Cam {
+        struct C { float x, y, z; };
+        float px, py, pz, fx, fy, fz, rx, ry, ux, uy, uz, w, h, focal, nearZ, far;
+        qreal dpr;
+        C cam(float x, float y, float z) const;  // world to camera space
+        QPointF scr(const C& c) const;           // camera space to device pixels
+        int bucket(float z) const;               // its depth band
+    };
+    Cam camFor(QSize dev, qreal dpr) const;
+    template <class Line>
+    void eachLine(Line&& line) const;
+    void paintOver(QPainter& p, const Cam& k);
+    // Drawn by the GPU (Settings > Draw with the GPU): the lines there, the rest on a layer over them.
+    void redraw();
+    void useGpu(bool on);
+    uint64_t gen_ = 0, meshGen_ = ~0ull;  // changes to the lines, and the last the GPU got
+#ifdef EQB_GPU
+    GpuView::Frame gpuFrame(GpuView& v, QSize px);
+    std::unique_ptr<GpuHost> gpu_;
+#else
+    void* gpu_ = nullptr;
+#endif
 
     std::vector<AtlasZone> zones_;
     std::vector<AtlasLink> links_;

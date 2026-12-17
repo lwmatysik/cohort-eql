@@ -37,6 +37,7 @@ public:
         QColor bg = Qt::black;
         float fog = 1e30f;
         int buckets = 1;
+        bool clampFar = false;  // past the fog: the dimmest band rather than nothing
     };
 
     explicit GpuView(QWidget* parent = nullptr);
