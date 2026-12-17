@@ -24,6 +24,12 @@
 
 namespace eqb::ui {
 
+#ifdef EQB_GPU
+namespace {
+constexpr float kGlow = 1.1f;  // Settings > GPU Drawing > Phosphor Glow: how strong
+}
+#endif
+
 namespace {
 constexpr double kCrumbGap = 300;  // seconds: /locs further apart than this aren't joined in the trail
 }  // namespace
@@ -196,8 +202,11 @@ QImage MapView2D::gpuLines() {
     GpuCanvas::Frame f;
     f.viewProj = toClip * QMatrix4x4(view());
     f.bg = palette().color(QPalette::Base);
-    // Multisampled zoomed out, as QPainter antialiases there; crisp single pixels zoomed in.
-    QImage img = gpu_->render(dev, scale_ < 2.5 ? 4 : 1, f);  // one depth band, no fog: flat colours
+    f.smoothLines = gpu::smoothLines();
+    f.glow = gpu::glow() ? kGlow : 0;
+    // Multisampled zoomed out, as QPainter antialiases there, and crisp single pixels zoomed in -
+    // unless Smooth Edges asks for it everywhere.
+    QImage img = gpu_->render(dev, gpu::smoothEdges() || scale_ < 2.5 ? 4 : 1, f);  // one depth band, no fog: flat colours
     if (img.isNull()) gpu_.reset();
     else img.setDevicePixelRatio(dpr);
     return img;
@@ -541,7 +550,11 @@ bool WireView::paintGpu(const Proj& pj, QSize dev) {
         return false;
     }
     if (!gpu_) gpu_ = std::make_unique<GpuCanvas>(), meshKey_ = {};
-    QImage img = gpu_->render(dev, smooth_ ? 4 : 1, gpuFrame(pj));
+    GpuCanvas::Frame f = gpuFrame(pj);
+    f.smoothLines = gpu::smoothLines();
+    f.lineWidth = smooth_ ? static_cast<float>(devicePixelRatioF()) : 1.0f;  // as the CPU's pens
+    f.glow = gpu::glow() ? kGlow : 0;
+    QImage img = gpu_->render(dev, smooth_ || gpu::smoothEdges() ? 4 : 1, f);
     if (img.isNull()) {
         gpu_.reset();
         return false;

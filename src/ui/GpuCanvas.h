@@ -17,14 +17,19 @@ namespace eqb::ui {
 class GpuCanvas {
 public:
     // Position, colour; `dim` darkens it that many depth bands more (the 3D view's dim floor grid);
-    // `a`, its opacity (blended over what's drawn already; the charts' area fills).
-    struct Vertex { float x, y, z, r, g, b, dim, a = 1; };
+    // `a`, its opacity (blended over what's drawn already; the charts' area fills); `w`, a line's
+    // width in device pixels with smooth lines (0: the frame's lineWidth; taken from a line's
+    // first end).
+    struct Vertex { float x, y, z, r, g, b, dim, a = 1, w = 0; };
     enum class Pass {
         Fill,       // triangles that hide what's behind them (pushed back a little, so their own
                     // outlines draw on top)
         Lines,      // lines hidden behind fills
         LinesOver,  // lines with no hiding: see-through drawings, 2D maps
         Flat,       // triangles drawn in order, no hiding: the charts (wide lines as thin quads)
+        LinesOnce,  // see-through lines, each pixel covered once per z: with smooth lines, a
+                    // translucent polyline's joins don't show darker (give each polyline its own
+                    // z, nearer than the one before); otherwise as LinesOver
     };
     struct Draw { Pass pass; quint32 first, count; };
     // Per frame. `bg` is the picture's ground (transparent for a layer to paint over something);
@@ -38,6 +43,12 @@ public:
         float fog = 1e30f;
         int buckets = 1;
         bool clampFar = false;
+        // Lines (the Lines, LinesOver and LinesOnce passes) as smooth strips, `lineWidth` device
+        // pixels wide unless a vertex says otherwise; otherwise the card's one-pixel lines.
+        bool smoothLines = false;
+        float lineWidth = 1;
+        // A phosphor glow around what's brighter than bg, this strong (0: none).
+        float glow = 0;
     };
 
     GpuCanvas();
@@ -60,6 +71,10 @@ private:
     std::vector<Vertex> verts_;
     std::vector<Draw> draws_;
     bool meshDirty_ = true;
+    // Smooth lines: each line pair of the line draws as one instance; which instances each draw
+    // has (by draws_ index), and whether they're on the GPU for the current mesh.
+    std::vector<std::pair<quint32, quint32>> wide_;
+    bool wideReady_ = false;
 };
 
 }  // namespace eqb::ui

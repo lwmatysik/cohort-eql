@@ -12,6 +12,7 @@
 #include <QVulkanInstance>
 #endif
 
+#include <cstddef>
 #include <cstring>
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -28,15 +29,37 @@ QShader loadShader(const char* name) {
     return f.open(QIODevice::ReadOnly) ? QShader::fromSerialized(f.readAll()) : QShader();
 }
 
-// The uniform block, std140: mat4, then four vec4s.
+// The uniform block, std140: mat4, then five vec4s.
 struct Uniforms {
     float viewProj[16];
     float camPos[4];
     float camFwd[4];
     float bg[4];
-    float params[4];  // fog, buckets, clamp past the fog
+    float params[4];    // fog, buckets, clamp past the fog
+    float viewport[4];  // device pixels: width, height, default line width
 };
-static_assert(sizeof(Uniforms) == 128);
+static_assert(sizeof(Uniforms) == 144);
+
+// The glow passes' block: a step or strength, the flip; the ground, premultiplied.
+struct PostUniforms {
+    float p[4];
+    float bg[4];
+};
+static_assert(sizeof(PostUniforms) == 32);
+
+// A smooth line, one instance: its ends, colour (and extra depth bands), opacity and width.
+struct Wide {
+    float a[3], b[3], rgb[3], dim, alpha, width;
+};
+static_assert(sizeof(Wide) == 48);
+// The six corners each smooth line's strip is made of: side, which end.
+constexpr float kCorners[12] = {-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1};
+// One triangle over the whole picture, for the glow's passes.
+constexpr float kScreenTri[6] = {-1, -1, 3, -1, -1, 3};
+
+bool isLinePass(GpuCanvas::Pass p) {
+    return p == GpuCanvas::Pass::Lines || p == GpuCanvas::Pass::LinesOver || p == GpuCanvas::Pass::LinesOnce;
+}
 
 // One GPU device for every canvas, made the first time one draws. Its resources are released
 // before it goes (the canvases' own, via their destructors; whatever's left when Cohort quits).
@@ -46,7 +69,7 @@ struct Device {
 #endif
     std::unique_ptr<QOffscreenSurface> glSurface;
     std::unique_ptr<QRhi> rhi;
-    QShader vs, fs;
+    QShader vs, fs, wideVs, wideFs, postVs, blurFs, glowFs;
     bool tried = false;
     int canvases = 0;  // alive; with none for a while the device goes too (the driver's memory)
     QTimer* idle = nullptr;
@@ -145,7 +168,13 @@ QRhi* rhi() {
     }
     d.vs = loadShader("lines.vert");
     d.fs = loadShader("lines.frag");
-    if (!d.vs.isValid() || !d.fs.isValid()) {
+    d.wideVs = loadShader("wide.vert");
+    d.wideFs = loadShader("wide.frag");
+    d.postVs = loadShader("post.vert");
+    d.blurFs = loadShader("blur.frag");
+    d.glowFs = loadShader("glow.frag");
+    if (!d.vs.isValid() || !d.fs.isValid() || !d.wideVs.isValid() || !d.wideFs.isValid() || !d.postVs.isValid() ||
+        !d.blurFs.isValid() || !d.glowFs.isValid()) {
         d.rhi.reset();
         gpu::markFailed(QObject::tr("its shaders are missing from this build"));
         return nullptr;
@@ -179,18 +208,38 @@ struct GpuCanvas::Res {
     std::unique_ptr<QRhiBuffer> vbuf, ubuf;
     std::unique_ptr<QRhiShaderResourceBindings> srb;
     std::unique_ptr<QRhiGraphicsPipeline> fill, lines, over, flat;
+    // Smooth lines: the corners, the lines (instances), and their pipelines (none if the card
+    // can't draw instanced: then the card's own lines).
+    std::unique_ptr<QRhiBuffer> corners, wbuf;
+    std::unique_ptr<QRhiGraphicsPipeline> wideLines, wideOver, wideOnce;
+    // The glow: the picture blurred one way into a, the other into b (half size), then added over
+    // the picture into out, which is what's read back.
+    std::unique_ptr<QRhiTexture> glowA, glowB, out;
+    std::unique_ptr<QRhiTextureRenderTarget> rtA, rtB, rtOut;
+    std::unique_ptr<QRhiRenderPassDescriptor> rpA, rpB, rpOut;
+    std::unique_ptr<QRhiSampler> sampler;
+    std::unique_ptr<QRhiBuffer> screenTri, uH, uV, uOut;
+    std::unique_ptr<QRhiShaderResourceBindings> srbH, srbV, srbOut;
+    std::unique_ptr<QRhiGraphicsPipeline> blur, composite;
     QRhiReadbackResult readback;
 
+    void releaseGlow() {
+        blur.reset(), composite.reset(), srbH.reset(), srbV.reset(), srbOut.reset();
+        rtA.reset(), rtB.reset(), rtOut.reset(), rpA.reset(), rpB.reset(), rpOut.reset();
+        glowA.reset(), glowB.reset(), out.reset();
+    }
     void releaseTarget() {
-        fill.reset(), lines.reset(), over.reset(), flat.reset();
+        releaseGlow();
+        fill.reset(), lines.reset(), over.reset(), flat.reset(), wideLines.reset(), wideOver.reset(), wideOnce.reset();
         rt.reset(), rp.reset(), depth.reset(), msaa.reset(), tex.reset();
     }
     ~Res() {
         // Only while the device lives (a canvas outliving Cohort's shutdown has nothing left to free).
         if (gpuDevice().rhi.get() != rhi) {
-            (void)fill.release(), (void)lines.release(), (void)over.release(), (void)flat.release(), (void)rt.release(), (void)rp.release();
-            (void)depth.release(), (void)msaa.release(), (void)tex.release(), (void)vbuf.release(), (void)ubuf.release();
-            (void)srb.release();
+            auto forget = [](auto&... ptrs) { ((void)ptrs.release(), ...); };
+            forget(fill, lines, over, flat, wideLines, wideOver, wideOnce, blur, composite);
+            forget(rt, rtA, rtB, rtOut, rp, rpA, rpB, rpOut, depth, msaa, tex, glowA, glowB, out, sampler);
+            forget(vbuf, ubuf, corners, wbuf, screenTri, uH, uV, uOut, srb, srbH, srbV, srbOut);
         }
     }
 };
@@ -298,11 +347,108 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
         r.lines = make(QRhiGraphicsPipeline::Lines, true, false, 0);
         r.over = make(QRhiGraphicsPipeline::Lines, false, false, 0);
         r.flat = make(QRhiGraphicsPipeline::Triangles, false, false, 0);
+        if (rhi->isFeatureSupported(QRhi::Instancing)) {
+            // Smooth lines: six corners per line from one buffer, the line itself per instance.
+            auto makeWide = [&](bool depthTest, bool depthWrite, QRhiGraphicsPipeline::CompareOp op) {
+                std::unique_ptr<QRhiGraphicsPipeline> p(rhi->newGraphicsPipeline());
+                p->setShaderStages({{QRhiShaderStage::Vertex, gpuDevice().wideVs}, {QRhiShaderStage::Fragment, gpuDevice().wideFs}});
+                QRhiVertexInputLayout layout;
+                layout.setBindings({QRhiVertexInputBinding(2 * sizeof(float)),
+                                    QRhiVertexInputBinding(sizeof(Wide), QRhiVertexInputBinding::PerInstance)});
+                layout.setAttributes({QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float2, 0),
+                                      QRhiVertexInputAttribute(1, 1, QRhiVertexInputAttribute::Float3, offsetof(Wide, a)),
+                                      QRhiVertexInputAttribute(1, 2, QRhiVertexInputAttribute::Float3, offsetof(Wide, b)),
+                                      QRhiVertexInputAttribute(1, 3, QRhiVertexInputAttribute::Float4, offsetof(Wide, rgb)),
+                                      QRhiVertexInputAttribute(1, 4, QRhiVertexInputAttribute::Float2, offsetof(Wide, alpha))});
+                p->setVertexInputLayout(layout);
+                p->setShaderResourceBindings(r.srb.get());
+                p->setRenderPassDescriptor(r.rp.get());
+                p->setSampleCount(want);
+                p->setTopology(QRhiGraphicsPipeline::Triangles);
+                p->setDepthTest(depthTest);
+                p->setDepthWrite(depthWrite);
+                p->setDepthOp(op);
+                QRhiGraphicsPipeline::TargetBlend blend;
+                blend.enable = true;
+                blend.srcColor = blend.srcAlpha = QRhiGraphicsPipeline::One;
+                blend.dstColor = blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+                p->setTargetBlends({blend});
+                if (!p->create()) ok = false;
+                return p;
+            };
+            r.wideLines = makeWide(true, false, QRhiGraphicsPipeline::LessOrEqual);
+            r.wideOver = makeWide(false, false, QRhiGraphicsPipeline::Always);
+            r.wideOnce = makeWide(true, true, QRhiGraphicsPipeline::Less);
+        }
         if (!ok) {
             r_.reset();
             gpu::markFailed(QObject::tr("the GPU couldn't set up a %1x%2 picture").arg(px.width()).arg(px.height()));
             return {};
         }
+    }
+
+    // The glow's targets, half size, and the picture it's added to: made when it's first wanted.
+    const bool glow = f.glow > 0;
+    if (!glow && r.out) r.releaseGlow();
+    if (glow && !r.out) {
+        bool ok = true;
+        const QSize half((px.width() + 1) / 2, (px.height() + 1) / 2);
+        auto target = [&](QSize size, std::unique_ptr<QRhiTexture>& tex, std::unique_ptr<QRhiTextureRenderTarget>& rt,
+                          std::unique_ptr<QRhiRenderPassDescriptor>& rp, QRhiTexture::Flags extra) {
+            tex.reset(rhi->newTexture(r.format, size, 1, QRhiTexture::RenderTarget | extra));
+            ok = ok && tex->create();
+            rt.reset(rhi->newTextureRenderTarget(QRhiTextureRenderTargetDescription(QRhiColorAttachment(tex.get()))));
+            rp.reset(rt->newCompatibleRenderPassDescriptor());
+            rt->setRenderPassDescriptor(rp.get());
+            ok = ok && rt->create();
+        };
+        target(half, r.glowA, r.rtA, r.rpA, {});
+        target(half, r.glowB, r.rtB, r.rpB, {});
+        target(px, r.out, r.rtOut, r.rpOut, QRhiTexture::UsedAsTransferSource);
+        if (!r.sampler) {
+            r.sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None, QRhiSampler::ClampToEdge,
+                                            QRhiSampler::ClampToEdge));
+            ok = ok && r.sampler->create();
+            r.screenTri.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof kScreenTri));
+            ok = ok && r.screenTri->create();
+            for (auto* u : {&r.uH, &r.uV, &r.uOut}) {
+                u->reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(PostUniforms)));
+                ok = ok && (*u)->create();
+            }
+        }
+        const auto stages = QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
+        auto bindings = [&](QRhiBuffer* u, QRhiTexture* a, QRhiTexture* b) {
+            std::unique_ptr<QRhiShaderResourceBindings> srb(rhi->newShaderResourceBindings());
+            QList<QRhiShaderResourceBinding> list{QRhiShaderResourceBinding::uniformBuffer(0, stages, u),
+                                                  QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, a, r.sampler.get())};
+            if (b) list << QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, b, r.sampler.get());
+            srb->setBindings(list.cbegin(), list.cend());
+            ok = ok && srb->create();
+            return srb;
+        };
+        r.srbH = bindings(r.uH.get(), r.tex.get(), nullptr);
+        r.srbV = bindings(r.uV.get(), r.glowA.get(), nullptr);
+        r.srbOut = bindings(r.uOut.get(), r.tex.get(), r.glowB.get());
+        auto post = [&](const QShader& fs, QRhiShaderResourceBindings* srb, QRhiRenderPassDescriptor* rp) {
+            std::unique_ptr<QRhiGraphicsPipeline> p(rhi->newGraphicsPipeline());
+            p->setShaderStages({{QRhiShaderStage::Vertex, gpuDevice().postVs}, {QRhiShaderStage::Fragment, fs}});
+            QRhiVertexInputLayout layout;
+            layout.setBindings({QRhiVertexInputBinding(2 * sizeof(float))});
+            layout.setAttributes({QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float2, 0)});
+            p->setVertexInputLayout(layout);
+            p->setShaderResourceBindings(srb);
+            p->setRenderPassDescriptor(rp);
+            ok = ok && p->create();
+            return p;
+        };
+        r.blur = post(gpuDevice().blurFs, r.srbH.get(), r.rpA.get());
+        r.composite = post(gpuDevice().glowFs, r.srbOut.get(), r.rpOut.get());
+        if (!ok) {
+            r_.reset();
+            gpu::markFailed(QObject::tr("the GPU couldn't set up the glow"));
+            return {};
+        }
+        meshDirty_ = true;  // and the triangle uploaded with this frame's updates
     }
 
     QRhiCommandBuffer* cb = nullptr;
@@ -312,15 +458,51 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
         return {};
     }
     QRhiResourceUpdateBatch* u = rhi->nextResourceUpdateBatch();
-    if (meshDirty_ && !verts_.empty()) {
-        const auto bytes = static_cast<quint32>(verts_.size() * sizeof(Vertex));
-        if (!r.vbuf || r.vbuf->size() < bytes) {
-            r.vbuf.reset(rhi->newBuffer(QRhiBuffer::Static, QRhiBuffer::VertexBuffer, bytes));
-            r.vbuf->create();
+    const bool smooth = f.smoothLines && r.wideOver;
+    if (meshDirty_) {
+        if (!verts_.empty()) {
+            const auto bytes = static_cast<quint32>(verts_.size() * sizeof(Vertex));
+            if (!r.vbuf || r.vbuf->size() < bytes) {
+                r.vbuf.reset(rhi->newBuffer(QRhiBuffer::Static, QRhiBuffer::VertexBuffer, bytes));
+                r.vbuf->create();
+            }
+            u->uploadStaticBuffer(r.vbuf.get(), 0, bytes, verts_.data());
         }
-        u->uploadStaticBuffer(r.vbuf.get(), 0, bytes, verts_.data());
+        if (r.screenTri) u->uploadStaticBuffer(r.screenTri.get(), kScreenTri);
+        wideReady_ = false;
     }
     meshDirty_ = false;
+    if (smooth && !wideReady_) {
+        // Each line pair of the line draws, as one instance.
+        std::vector<Wide> wide;
+        wide_.assign(draws_.size(), {0, 0});
+        for (size_t i = 0; i < draws_.size(); ++i) {
+            const Draw& d = draws_[i];
+            if (!isLinePass(d.pass)) continue;
+            const auto first = static_cast<quint32>(wide.size());
+            for (quint32 k = d.first; k + 1 < d.first + d.count && k + 1 < verts_.size(); k += 2) {
+                const Vertex& a = verts_[k];
+                const Vertex& b = verts_[k + 1];
+                wide.push_back({{a.x, a.y, a.z}, {b.x, b.y, b.z}, {a.r, a.g, a.b}, a.dim, a.a, a.w});
+            }
+            wide_[i] = {first, static_cast<quint32>(wide.size()) - first};
+        }
+        if (!r.corners) {
+            r.corners.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof kCorners));
+            r.corners->create();
+            u->uploadStaticBuffer(r.corners.get(), kCorners);
+        }
+        if (!wide.empty()) {
+            const auto bytes = static_cast<quint32>(wide.size() * sizeof(Wide));
+            if (!r.wbuf || r.wbuf->size() < bytes) {
+                r.wbuf.reset(rhi->newBuffer(QRhiBuffer::Static, QRhiBuffer::VertexBuffer, bytes));
+                r.wbuf->create();
+            }
+            u->uploadStaticBuffer(r.wbuf.get(), 0, bytes, wide.data());
+        }
+        wideReady_ = true;
+    }
+    if (!smooth && r.wbuf) r.wbuf.reset(), wideReady_ = false;  // its memory, while the setting's off
     Uniforms un{};
     const QMatrix4x4 mvp = rhi->clipSpaceCorrMatrix() * f.viewProj;
     std::memcpy(un.viewProj, mvp.constData(), sizeof un.viewProj);
@@ -331,14 +513,45 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
     un.params[0] = f.fog;
     un.params[1] = static_cast<float>(std::max(1, f.buckets));
     un.params[2] = f.clampFar ? 1.0f : 0.0f;
+    un.viewport[0] = static_cast<float>(px.width()), un.viewport[1] = static_cast<float>(px.height());
+    un.viewport[2] = f.lineWidth;
     u->updateDynamicBuffer(r.ubuf.get(), 0, sizeof un, &un);
+    if (glow) {
+        // The backend's textures run the other way up from its clip space (Direct3D, Metal).
+        const float flip = rhi->isYUpInNDC() != rhi->isYUpInFramebuffer() ? 1.0f : 0.0f;
+        const float a = static_cast<float>(f.bg.alphaF());
+        const PostUniforms h{{1.0f / static_cast<float>(r.glowA->pixelSize().width()), 0, 0, flip}, {}};
+        const PostUniforms v{{0, 1.0f / static_cast<float>(r.glowA->pixelSize().height()), 0, flip}, {}};
+        const PostUniforms o{{f.glow, 0, 0, flip},
+                             {static_cast<float>(f.bg.redF()) * a, static_cast<float>(f.bg.greenF()) * a, static_cast<float>(f.bg.blueF()) * a, a}};
+        u->updateDynamicBuffer(r.uH.get(), 0, sizeof h, &h);
+        u->updateDynamicBuffer(r.uV.get(), 0, sizeof v, &v);
+        u->updateDynamicBuffer(r.uOut.get(), 0, sizeof o, &o);
+    }
 
     cb->beginPass(r.rt.get(), f.bg, {1.0f, 0}, u);
-    if (r.vbuf && !draws_.empty()) {
-        const QRhiCommandBuffer::VertexInput input(r.vbuf.get(), 0);
+    const QRhiViewport viewport(0, 0, static_cast<float>(px.width()), static_cast<float>(px.height()));
+    if (!draws_.empty()) {
         QRhiGraphicsPipeline* bound = nullptr;
-        for (const Draw& d : draws_) {
+        for (size_t i = 0; i < draws_.size(); ++i) {
+            const Draw& d = draws_[i];
             if (d.count == 0) continue;
+            if (smooth && isLinePass(d.pass)) {
+                const auto [first, count] = wide_[i];
+                if (count == 0 || !r.wbuf) continue;
+                QRhiGraphicsPipeline* p = d.pass == Pass::Lines ? r.wideLines.get() : d.pass == Pass::LinesOnce ? r.wideOnce.get() : r.wideOver.get();
+                if (p != bound) {
+                    cb->setGraphicsPipeline(p);
+                    cb->setViewport(viewport);
+                    cb->setShaderResources(r.srb.get());
+                    bound = p;
+                }
+                const QRhiCommandBuffer::VertexInput in[] = {{r.corners.get(), 0}, {r.wbuf.get(), first * static_cast<quint32>(sizeof(Wide))}};
+                cb->setVertexInput(0, 2, in);
+                cb->draw(6, count, 0, 0);
+                continue;
+            }
+            if (!r.vbuf) continue;
             QRhiGraphicsPipeline* p = d.pass == Pass::Fill    ? r.fill.get()
                                       : d.pass == Pass::Lines ? r.lines.get()
                                       : d.pass == Pass::Flat  ? r.flat.get()
@@ -346,8 +559,9 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
             if (p != bound) {
                 cb->setGraphicsPipeline(p);
                 // After the pipeline: Vulkan and Metal take the viewport as part of its state.
-                cb->setViewport({0, 0, static_cast<float>(px.width()), static_cast<float>(px.height())});
+                cb->setViewport(viewport);
                 cb->setShaderResources(r.srb.get());
+                const QRhiCommandBuffer::VertexInput input(r.vbuf.get(), 0);
                 cb->setVertexInput(0, 1, &input);
                 bound = p;
             }
@@ -355,8 +569,28 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
         }
     }
     QRhiResourceUpdateBatch* back = rhi->nextResourceUpdateBatch();
-    back->readBackTexture(QRhiReadbackDescription(r.tex.get()), &r.readback);
-    cb->endPass(back);
+    if (!glow) {
+        back->readBackTexture(QRhiReadbackDescription(r.tex.get()), &r.readback);
+        cb->endPass(back);
+    } else {
+        cb->endPass();
+        const QRhiCommandBuffer::VertexInput tri(r.screenTri.get(), 0);
+        auto pass = [&](QRhiTextureRenderTarget* rt, QRhiGraphicsPipeline* p, QRhiShaderResourceBindings* srb, QSize size,
+                        QRhiResourceUpdateBatch* after) {
+            cb->beginPass(rt, QColor(0, 0, 0, 0), {1.0f, 0});
+            cb->setGraphicsPipeline(p);
+            cb->setViewport({0, 0, static_cast<float>(size.width()), static_cast<float>(size.height())});
+            cb->setShaderResources(srb);
+            cb->setVertexInput(0, 1, &tri);
+            cb->draw(3);
+            cb->endPass(after);
+        };
+        const QSize half = r.glowA->pixelSize();
+        pass(r.rtA.get(), r.blur.get(), r.srbH.get(), half, nullptr);  // across
+        pass(r.rtB.get(), r.blur.get(), r.srbV.get(), half, nullptr);  // down
+        back->readBackTexture(QRhiReadbackDescription(r.out.get()), &r.readback);
+        pass(r.rtOut.get(), r.composite.get(), r.srbOut.get(), px, back);  // over the picture
+    }
     rhi->endOffscreenFrame();  // waits for the GPU: the picture is read back when this returns
 
     const QByteArray& data = r.readback.data;
@@ -394,10 +628,16 @@ int gpu::selfTest(const QString& outFile) {
         GpuCanvas::Frame f;
         f.viewProj.ortho(0, 64, 48, 0, -1, 1);  // widget-style: y down
         f.bg = QColor(10, 20, 30);
-        for (int samples : {1, 4}) {
+        // Plain at 1x and 4x; smooth lines; smooth lines with the glow.
+        struct Way { int samples; bool smooth; float glow; const char* name; };
+        for (const Way& w : {Way{1, false, 0, "1x"}, Way{4, false, 0, "4x"}, Way{4, true, 0, "smooth lines"}, Way{4, true, 1, "glow"}}) {
+            const int samples = w.samples;
+            f.smoothLines = w.smooth;
+            f.glow = w.glow;
+            const int before = bad;
             const QImage img = c.render(QSize(64, 48), samples, f);
             if (img.isNull()) {
-                report << QStringLiteral("render (%1x): FAILED - %2").arg(samples).arg(failure());
+                report << QStringLiteral("render (%1): FAILED - %2").arg(QLatin1String(w.name), failure());
                 ++bad;
                 break;
             }
@@ -406,16 +646,27 @@ int gpu::selfTest(const QString& outFile) {
                 const bool ok = std::abs(got.red() - want.red()) < 40 && std::abs(got.green() - want.green()) < 40 &&
                                 std::abs(got.blue() - want.blue()) < 40;
                 if (!ok) {
-                    report << QStringLiteral("  (%1x) pixel %2,%3: got %4, wanted %5").arg(samples).arg(x).arg(y).arg(got.name(), want.name());
+                    report << QStringLiteral("  (%1) pixel %2,%3: got %4, wanted %5").arg(QLatin1String(w.name)).arg(x).arg(y).arg(got.name(), want.name());
                     ++bad;
                 }
             };
             near(32, 4, Qt::red);                  // the line, at the top: not upside down
             near(4, 44, Qt::green);                // inside the triangle
-            near(60, 30, QColor(10, 20, 30));      // outside it: the background
             near(32, 40, Qt::green);               // the triangle's middle
             near(32, 14, QColor(128, 128, 128));   // the grey line: colours come through as given
-            report << QStringLiteral("render (%1x): %2").arg(samples).arg(bad ? QStringLiteral("wrong pixels") : QStringLiteral("ok"));
+            if (w.glow == 0) {
+                near(60, 30, QColor(10, 20, 30));  // outside it: the background
+                near(32, 7, QColor(10, 20, 30));   // beside the red line: nothing
+            } else {
+                // The glow: beside the red line, redder than the ground; far from everything, none.
+                const QColor beside = img.pixelColor(32, 7);
+                if (beside.red() < 10 + 12) {
+                    report << QStringLiteral("  (glow) pixel 32,7: got %1, wanted a red glow").arg(beside.name());
+                    ++bad;
+                }
+                near(60, 26, QColor(10, 20, 30));
+            }
+            report << QStringLiteral("render (%1): %2").arg(QLatin1String(w.name), bad > before ? QStringLiteral("wrong pixels") : QStringLiteral("ok"));
         }
         report << QStringLiteral("device: %1").arg(GpuCanvas::device());
     }

@@ -14,6 +14,7 @@ layout(std140, binding = 0) uniform Frame {
     vec4 camFwd;
     vec4 bg;
     vec4 params;  // x = fog distance, y = depth bands
+    vec4 viewport;  // device pixels: width, height; z = default line width (smooth lines)
 };
 
 void main() {

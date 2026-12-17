@@ -229,7 +229,8 @@ if(EQB_BUILD_GUI)
       target_link_libraries(cohort-eql PRIVATE Qt6::GuiPrivate)
       target_compile_definitions(cohort-eql PRIVATE EQB_GPU)
       qt_add_shaders(cohort-eql "shaders" PREFIX "/shaders" BASE src/ui/shaders
-        FILES src/ui/shaders/lines.vert src/ui/shaders/lines.frag)
+        FILES src/ui/shaders/lines.vert src/ui/shaders/lines.frag src/ui/shaders/wide.vert src/ui/shaders/wide.frag
+              src/ui/shaders/post.vert src/ui/shaders/blur.frag src/ui/shaders/glow.frag)
       message(STATUS "GPU drawing: built in (Qt ${Qt6_VERSION} RHI)")
     elseif(EQB_REQUIRE_GPU)
       message(FATAL_ERROR "GPU drawing needs Qt 6.7+ with its private Gui headers and Qt Shader Tools")

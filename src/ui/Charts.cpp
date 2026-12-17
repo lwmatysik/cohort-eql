@@ -194,18 +194,34 @@ struct GpuLines {
     std::vector<GpuCanvas::Vertex> v;
     std::vector<GpuCanvas::Draw> draws;
     quint32 begun = 0;
+    GpuCanvas::Pass pass = GpuCanvas::Pass::Flat;  // of what's been put since `begun`
+    // Smooth lines (Settings > GPU Drawing): lines handed to the GPU as lines, which it draws as
+    // smooth strips with round joins. Otherwise thin quads, here.
+    const bool smooth = gpu::smoothLines();
+    float z = -0.9f;  // each polyline nearer than the last, so a see-through one covers a pixel once
 
-    void put(QPointF p, const QColor& c, float a) {
-        v.push_back({static_cast<float>(p.x()), static_cast<float>(p.y()), 0, static_cast<float>(c.redF()),
-                     static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 0, a});
+    void put(QPointF p, const QColor& c, float a, float w = 0) {
+        v.push_back({static_cast<float>(p.x()), static_cast<float>(p.y()), z, static_cast<float>(c.redF()),
+                     static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 0, a, w});
     }
-    // One step of a line `width` wide. Opaque lines run on half the width past both ends, so the
-    // steps overlap at the joints (round joins, near enough at these widths); see-through ones
-    // don't, or each joint would show darker where two steps cover it.
+    void use(GpuCanvas::Pass p) {  // the next vertices in this pass: a new draw if it's another
+        if (p != pass) close(), pass = p;
+    }
+    // A new polyline: its own z.
+    void next() { z += 1e-4f; }
+    // One step of a line `width` wide. As quads, opaque lines run on half the width past both
+    // ends, so the steps overlap at the joints (round joins, near enough at these widths);
+    // see-through ones don't, or each joint would show darker where two steps cover it.
     void segment(QPointF a, QPointF b, const QColor& c, double width) {
         const double dx = b.x() - a.x(), dy = b.y() - a.y(), len = std::hypot(dx, dy);
         if (len < 1e-6) return;
         const float al = static_cast<float>(c.alphaF());
+        if (smooth) {
+            use(al < 1 ? GpuCanvas::Pass::LinesOnce : GpuCanvas::Pass::LinesOver);
+            put(a, c, al, static_cast<float>(width)), put(b, c, al, static_cast<float>(width));
+            return;
+        }
+        use(GpuCanvas::Pass::Flat);
         const QPointF u(dx / len * width / 2, dy / len * width / 2), n(-u.y(), u.x());
         if (al >= 1) a -= u, b += u;
         put(a + n, c, al), put(b + n, c, al), put(b - n, c, al);
@@ -213,12 +229,13 @@ struct GpuLines {
     }
     // The area under a step down to `base`, `c` at opacity `a`.
     void under(QPointF p0, QPointF p1, double base, const QColor& c, float a) {
+        use(GpuCanvas::Pass::Flat);
         put(p0, c, a), put(p1, c, a), put({p1.x(), base}, c, a);
         put(p0, c, a), put({p1.x(), base}, c, a), put({p0.x(), base}, c, a);
     }
     void close() {  // what's been put so far: one draw, in order
         const auto n = static_cast<quint32>(v.size());
-        if (n > begun) draws.push_back({GpuCanvas::Pass::Flat, begun, n - begun});
+        if (n > begun) draws.push_back({pass, begun, n - begun});
         begun = n;
     }
     // Draw it all over `area` (widget coordinates) onto `p`; false if the GPU couldn't.
@@ -227,11 +244,13 @@ struct GpuLines {
         const QSize px = (area.size() * dpr).toSize();
         if (px.isEmpty()) return false;
         if (!gpu) gpu = std::make_unique<GpuCanvas>();
+        for (auto& x : v) x.w *= static_cast<float>(dpr);  // line widths in device pixels
         gpu->setMesh(std::move(v), std::move(draws));
         GpuCanvas::Frame f;
         f.viewProj.ortho(static_cast<float>(area.left()), static_cast<float>(area.right()), static_cast<float>(area.bottom()),
                          static_cast<float>(area.top()), -1, 1);
         f.bg = Qt::transparent;
+        f.smoothLines = smooth;
         QImage img = gpu->render(px, 4, f);
         if (img.isNull()) {
             gpu.reset();
@@ -277,8 +296,10 @@ bool TimeChart::paintSeriesGpu([[maybe_unused]] QPainter& p, [[maybe_unused]] co
         if (s.area)
             for (size_t i = 0; i + 1 < s.values.size(); ++i) g.under(at(i, s.values[i]), at(i + 1, s.values[i + 1]), pr.bottom(), s.colour, 55.0f / 255);
     g.close();
-    for (const auto& s : series_)
+    for (const auto& s : series_) {
+        g.next();
         for (size_t i = 0; i + 1 < s.values.size(); ++i) g.segment(at(i, s.values[i]), at(i + 1, s.values[i + 1]), s.colour, 2);
+    }
     if (g.paint(gpu_, p, pr.adjusted(-3, -3, 3, 3), devicePixelRatioF())) return true;
     return false;
 #else
@@ -833,6 +854,7 @@ void LineChart::paintLines(QPainter& p, const QRectF& r) {
             for (auto it = series_.rbegin(); it != series_.rend(); ++it) {  // the first given on top
                 const Series& s = *it;
                 if (s.colour.isValid() != (pass == 1)) continue;
+                g.next();
                 for (size_t i = 0; i + 1 < s.points.size(); ++i)
                     if (!std::isnan(s.points[i].y()) && !std::isnan(s.points[i + 1].y()))
                         g.segment(map(s.points[i], r), map(s.points[i + 1], r), pass ? s.colour : grey, pass ? 2.0 : 1.3);

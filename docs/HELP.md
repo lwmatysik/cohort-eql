@@ -53,13 +53,22 @@ Cohort follows your system's light or dark theme. **Settings > Appearance** pick
 for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a
 dark look of Cohort's own.
 
-**Settings > Draw with the GPU** has your graphics card draw the maps - 3D, 2D and the world map -
+**Settings > GPU Drawing > Draw with the GPU** has your graphics card draw the maps - 3D, 2D and the world map -
 and the charts' lines, through Vulkan on Linux (Wayland or X11), Metal on a Mac and Direct3D on
 Windows, instead of the CPU: they turn, walk and pan more smoothly and leave the CPU free for the
 game. It's off unless you turn it on, and switches over at once. If the graphics driver won't
 start, or it's a software one (what a virtual machine or a computer without a working graphics
 driver has, slower than Cohort's own drawing), Cohort draws on the CPU for the rest of that run,
 and the menu says why. Text is always drawn on the CPU either way.
+
+The same menu has three choices for how the GPU draws, each its own toggle:
+
+- **Smooth Edges** (on): the maps multisampled everywhere - the 3D view's edges, and the 2D map
+  zoomed in, which the CPU drawing leaves crisp.
+- **Smooth Lines** (on): map and chart lines drawn with soft edges and round ends and joins, the
+  same on every graphics card. Off, they're the card's own one-pixel lines.
+- **Phosphor Glow** (off): a soft glow around the maps' lines, like an old phosphor screen - at its
+  best with the 3D view's green, amber or red look.
 
 ## Searching everything
 
@@ -434,8 +443,8 @@ settings aren't in the AppImage, so they carry over.
   the file as soon as the game says it's written.
 - **The overlays won't move, or their menus don't open** - **View > Overlays Click Through to the
   Game** is on: turn it off.
-- **The maps or charts are blank or flicker with Draw with the GPU on** - turn **Settings > Draw
-  with the GPU** off; the CPU draws the same pictures. On Linux, a missing or broken Vulkan driver is the usual
+- **The maps or charts are blank or flicker with Draw with the GPU on** - turn **Settings > GPU
+  Drawing > Draw with the GPU** off; the CPU draws the same pictures. On Linux, a missing or broken Vulkan driver is the usual
   cause (`vulkaninfo` tells you). Starting Cohort with `EQB_GPU=0` keeps it off for that run.
 - **Cohort feels slow** - start it with `EQB_PROFILE=1` (from a terminal) and it prints, every 30
   seconds, what each part of its work costs, and once, how long each tab takes to refresh. Those

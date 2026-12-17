@@ -36,6 +36,22 @@ void setEnabled(bool on) {
     emit notifier()->changed();
 }
 
+namespace {
+bool option(const char* key, bool fallback) { return settings().value(QLatin1String(key), fallback).toBool(); }
+void setOption(const char* key, bool fallback, bool on) {
+    if (option(key, fallback) == on) return;
+    settings().setValue(QLatin1String(key), on);
+    emit notifier()->changed();
+}
+}  // namespace
+
+bool smoothEdges() { return option("Display/GpuSmoothEdges", true); }
+void setSmoothEdges(bool on) { setOption("Display/GpuSmoothEdges", true, on); }
+bool smoothLines() { return option("Display/GpuSmoothLines", true); }
+void setSmoothLines(bool on) { setOption("Display/GpuSmoothLines", true, on); }
+bool glow() { return option("Display/GpuGlow", false); }
+void setGlow(bool on) { setOption("Display/GpuGlow", false, on); }
+
 void markFailed(const QString& why) {
     if (!failed().isEmpty()) return;
     failed() = why.isEmpty() ? QObject::tr("the graphics driver didn't start") : why;

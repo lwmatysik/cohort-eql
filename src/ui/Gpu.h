@@ -16,6 +16,18 @@ void setEnabled(bool on);
 // A GPU view couldn't start (no driver, an error): everything goes back to the CPU for the rest of
 // this session, and Settings says why.
 void markFailed(const QString& why);
+// How the GPU draws, each its own setting (Settings > GPU Drawing), for when it's on:
+// - smoothEdges: the maps multisampled (4x) always, not only where the CPU drawing would smooth
+//   them; on by default.
+// - smoothLines: lines drawn as strips whose shader fades their edges, with round ends and joins,
+//   instead of the card's own one-pixel lines; on by default.
+// - glow: a soft phosphor glow around the maps' lines; off by default.
+bool smoothEdges();
+void setSmoothEdges(bool on);
+bool smoothLines();
+void setSmoothLines(bool on);
+bool glow();
+void setGlow(bool on);
 QString failure();
 // Which graphics API this platform uses: "vulkan", "metal", "d3d11" (or "opengl", "d3d12", or
 // whatever EQB_GPU_API names). For the settings' wording and the views.
