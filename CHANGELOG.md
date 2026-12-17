@@ -6,6 +6,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Maps: the zone list shows **Legends' zones only**. The game folder's maps are retail EverQuest's -
+  Luclin, the rebuilt Freeport, guild halls and the like - and those aren't listed any more (one is,
+  while you're standing in it).
+
 ## 0.9.0 - 2026-12-15
 
 - Maps: **where Kunark's raids start** - the Voidling for Faydedar (Lake of Ill Omen), the three

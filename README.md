@@ -88,7 +88,7 @@ crash or power cut can't cost anything the log doesn't still have.
   wiki's base values in brackets, and which sockets are open. Its **exaltation** - the focus,
   click, worn effect or proc it can give up - shows on the page, the card and the Loot tab, green
   when it's new to you or better than yours.
-- **Maps**: every zone map in your own game folder, drawn top-down (pan, zoom, map layers,
+- **Maps**: every Legends zone map in your own game folder, drawn top-down (pan, zoom, map layers,
   height slices for dungeons with stacked floors, labels, clickable zone exits, the wiki's succor
   point, named mobs or every NPC with a spawn point on the wiki - level, respawn, spawn chance and
   how many you've killed on hover, click for the wiki page - and every `/loc` you've typed in that zone) or as a **3D wireframe** in glowing vector

@@ -88,7 +88,9 @@ empty box for the searches you ran lately.
   that item. The wiki's drops it's never given you are listed too, greyed, with how unlikely that
   makes them ("never in 14 kills: under 16%"). Double-click an item for its page.
 - **History** - experience, kills, fights, loot and coin per day.
-- **Maps** - every zone map from your game folder, in 2D or 3D, with your /loc and named spawns.
+- **Maps** - every Legends zone's map from your game folder, in 2D or 3D, with your /loc and named spawns.
+  (The folder also holds retail EverQuest's maps - Luclin, the rebuilt Freeport, guild halls - which
+  aren't listed.)
   Kunark's raids are marked where they start - the Voidling to hail (a purple square), or the
   Chardok door - with the zone's notes naming the raid.
   Pick a zone to look at it: the way there from where you are is listed and drawn on the world map.

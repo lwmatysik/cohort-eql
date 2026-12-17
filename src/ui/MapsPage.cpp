@@ -631,9 +631,13 @@ void MapsPage::fillList() {
     QSet<QString> mapped, listed;
     for (const auto& zone : world_.zones())
         if (!zone.mapName.empty()) mapped.insert(U(zone.name).toLower());
+    // Legends' zones only: the client's maps folder is retail EverQuest's, with every map it has
+    // ever had (Luclin, the Freeport rebuild, guild halls...). A map the wiki has no zone for
+    // is listed only while you're in it.
     std::vector<int> wiki, other;
     for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
         const auto& zone = world_.zones()[static_cast<size_t>(z)];
+        if (!zone.knowledgeId && z != current_) continue;
         if (!q.isEmpty() && !U(zone.name).contains(q, Qt::CaseInsensitive) && !U(zone.shortName).contains(q, Qt::CaseInsensitive))
             continue;
         const QString key = U(zone.name).toLower();
@@ -672,7 +676,7 @@ void MapsPage::fillList() {
     };
     for (int z : wiki) add(z);
     if (!other.empty()) {
-        auto* sep = new QListWidgetItem(tr("Other maps in your game folder"), list_);
+        auto* sep = new QListWidgetItem(tr("You're here: a map the wiki has no zone for"), list_);
         sep->setFlags(Qt::NoItemFlags);
         sep->setData(Qt::UserRole, -1);
         QFont f = sep->font();
