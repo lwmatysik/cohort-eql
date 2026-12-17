@@ -45,7 +45,7 @@ QString entryText(const QString& appImagePath) {
                "TryExec=%2\n"
                "Icon=cohort-eql\n"
                "Terminal=false\n"
-               "Categories=Game;Utility;\n"
+               "Categories=Game;\n"
                "Keywords=EverQuest;Legends;EQ;EQL;log;parser;DPS;meter;overlay;leveling;\n"
                "StartupWMClass=cohort-eql\n"
                "X-Cohort-Version=%4\n"

@@ -6,6 +6,6 @@ Comment=Meters, checklists, alerts and answers from your EverQuest Legends log
 Exec=cohort-eql
 Icon=cohort-eql
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 Keywords=EverQuest;Legends;EQ;EQL;log;parser;DPS;meter;overlay;leveling;
 StartupWMClass=cohort-eql

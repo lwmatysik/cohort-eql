@@ -31,6 +31,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   Katana, Coif of Wrath, Demi Lich Skullcap, Spell: Bristlebane's Bundle...) and named mobs updated in
   12 zones, among them Emerald Jungle, Field of Bone, Frontier Mountains and Trakanon's Teeth.
 
+- Linux: Cohort's menu entry is listed under Games only, not Games and Utilities, so menus that
+  show both no longer list it twice. The AppImage's entry is updated the next time a new version
+  starts.
+
 ## 0.9.0 - 2026-12-15
 
 - Maps: **where Kunark's raids start** - the Voidling for Faydedar (Lake of Ill Omen), the three
