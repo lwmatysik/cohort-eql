@@ -7,7 +7,7 @@ FROM ${BASE}
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       cmake ninja-build g++ pkg-config dpkg-dev file xz-utils python3 \
-      qt6-base-dev qt6-multimedia-dev qt6-speech-dev \
+      qt6-base-dev qt6-base-private-dev qt6-shadertools-dev qt6-multimedia-dev qt6-speech-dev libvulkan-dev \
       liblayershellqtinterface-dev libwayland-dev libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
 ENV HOME=/tmp

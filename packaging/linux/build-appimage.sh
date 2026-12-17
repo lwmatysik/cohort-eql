@@ -6,7 +6,7 @@ version="$1"
 # -Wno-restrict: GCC 12 warns falsely about std::string's operator+ at -O3 (GCC bug 105329).
 cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
   -DCMAKE_CXX_FLAGS=-Wno-restrict \
-  -DCMAKE_INSTALL_PREFIX=/usr -DEQB_REQUIRE_LAYER_SHELL=ON -DEQB_BUNDLED_SQLITE=ON -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF
+  -DCMAKE_INSTALL_PREFIX=/usr -DEQB_REQUIRE_LAYER_SHELL=ON -DEQB_REQUIRE_GPU=ON -DEQB_BUNDLED_SQLITE=ON -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF
 cmake --build /tmp/build
 rm -rf /tmp/AppDir
 DESTDIR=/tmp/AppDir cmake --install /tmp/build

@@ -10,13 +10,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libfreetype-dev \
       libdbus-1-dev libwayland-dev libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
       libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libpulse0 libasound2 \
-      libxrandr2 libspeechd2 pkg-config wayland-protocols libwayland-bin \
+      libxrandr2 libspeechd2 pkg-config wayland-protocols libwayland-bin libvulkan-dev \
     && rm -rf /var/lib/apt/lists/*
 # The compilers by their versioned names (there's no plain cc/c++): for every build below.
 ENV CC=gcc-12 CXX=g++-12
 
 RUN pip3 install --no-cache-dir "cmake>=3.27,<4" "aqtinstall>=3.2,<4" \
-    && aqt install-qt linux desktop ${QT_VERSION} linux_gcc_64 -m qtmultimedia qtspeech -O /opt/qt
+    && aqt install-qt linux desktop ${QT_VERSION} linux_gcc_64 -m qtmultimedia qtspeech qtshadertools -O /opt/qt
 
 # KDE's layer-shell-qt, built against this Qt: on Wayland the overlays are overlay-layer surfaces,
 # the only way a Wayland window stays above a game (a plain one can't keep itself on top). It needs
