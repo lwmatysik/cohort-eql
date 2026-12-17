@@ -311,8 +311,19 @@ CombatPanel::CombatPanel(Engine& engine, Store& db, QWidget* parent) : QWidget(p
     logView_->setFont(mono);
     logView_->verticalHeader()->setDefaultSectionSize(QFontMetrics(mono).height() + 4);
     logView_->horizontalHeader()->hide();
-    logView_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    logView_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    // The time and type columns fit their widest possible text, worked out once: sizing them to
+    // their contents measured every line of the fight on each update (a fifth of a live fight's CPU).
+    {
+        const QFontMetrics fm(mono);
+        int typeW = 0;
+        for (int k = 0; k < static_cast<int>(Kind::Count_); ++k)
+            typeW = std::max(typeW, fm.horizontalAdvance(QString::fromLatin1(kindName(static_cast<Kind>(k)))));
+        const int pad = 2 * logView_->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, logView_) + 12;
+        logView_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+        logView_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+        logView_->horizontalHeader()->resizeSection(0, fm.horizontalAdvance(QStringLiteral("00:00:00")) + pad);
+        logView_->horizontalHeader()->resizeSection(1, typeW + pad);
+    }
     logView_->setAlternatingRowColors(false);
     logCard_->body()->addLayout(logBar);
     logCard_->body()->addWidget(logView_, 1);
@@ -774,6 +785,7 @@ void CombatPanel::rebuildMobs(const Encounter& e) {
 void CombatPanel::reloadLog(const Encounter* fight, bool force) {
     if (!fight) {
         logAll_.clear();
+        logClipped_ = false;
         logKeyStart_ = logKeyEnd_ = 0;
         logNote_->setText(scopeGroup_->checkedId() == 1 ? tr("Pick a single fight to see its log lines.") : QString());
         filterLog();
@@ -781,11 +793,26 @@ void CombatPanel::reloadLog(const Encounter* fight, bool force) {
     }
     if (!force && fight->logStart == logKeyStart_ && fight->logEnd == logKeyEnd_) return;
     const bool sameFight = fight->logStart == logKeyStart_;
+    const uint64_t was = logKeyEnd_;
     logKeyStart_ = fight->logStart;
     logKeyEnd_ = fight->logEnd;
-    bool clipped = false;
-    logAll_ = readLogRange(snap_.status.path, snap_.status.character, fight->logStart, fight->logEnd, kMaxLogLines, &clipped,
-                           3, Tracker::kCastWindow);  // the lead-in tells pulled nukes from procs on the timeline
+    bool clipped = logClipped_;
+    if (!force && sameFight && fight->logEnd > was && was > fight->logStart && !logAll_.empty()) {
+        // A live fight that went on: read only what's new, not the whole fight again (up to 20,000
+        // lines, every tick). The aftermath read last time past its old end is read again as part of it.
+        logAll_.erase(std::find_if(logAll_.begin(), logAll_.end(), [&](const LogLine& l) { return !l.lead && l.offset >= was; }),
+                      logAll_.end());
+        const auto shown = static_cast<size_t>(std::count_if(logAll_.begin(), logAll_.end(), [](const LogLine& l) { return !l.lead; }));
+        if (shown < kMaxLogLines) {
+            auto more = readLogRange(snap_.status.path, snap_.status.character, was, fight->logEnd, kMaxLogLines - shown, &clipped, 3, 0);
+            logAll_.insert(logAll_.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
+        }
+    } else {
+        clipped = false;
+        logAll_ = readLogRange(snap_.status.path, snap_.status.character, fight->logStart, fight->logEnd, kMaxLogLines, &clipped,
+                               3, Tracker::kCastWindow);  // the lead-in tells pulled nukes from procs on the timeline
+    }
+    logClipped_ = clipped;
     if (logAll_.empty())
         logNote_->setText(fight->logEnd ? tr("The log file no longer holds this fight.") : tr("Re-import the log to see this fight's lines."));
     else

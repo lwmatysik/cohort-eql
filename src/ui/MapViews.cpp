@@ -478,11 +478,34 @@ void WireView::setContent(const MapContent& c, bool reset, const QString& title)
     const bool sameShape = c_.map == c.map && c_.layers == c.layers && c_.zMin == c.zMin && c_.zMax == c.zMax && c_.crumbs == c.crumbs;
     c_ = c;
     title_ = title;
-    if (sameShape) {
-        if (reset) resetView();
-        update();
+    if (!sameShape) shapeDirty_ = true;
+    // Hidden (the 2D map showing, or another tab): the walls and floors wait until it's shown, so a
+    // zone change or a new /loc doesn't build a 3D floor nobody sees.
+    if (shapeDirty_ && !isVisible()) {
+        resetPending_ = resetPending_ || reset;
         return;
     }
+    if (shapeDirty_) {
+        buildShape();
+        fly_.active = false;
+    }
+    if (reset) resetView();
+    update();
+}
+
+// What it was told to show but hadn't built while hidden.
+void WireView::ensureShape() {
+    if (!shapeDirty_) return;
+    buildShape();
+    fly_.active = false;
+    if (resetPending_) {
+        resetPending_ = false;
+        resetView();
+    }
+}
+
+void WireView::buildShape() {
+    shapeDirty_ = false;
     segs_.clear();
     grid_.clear();
     bool first = true;
@@ -538,9 +561,6 @@ void WireView::setContent(const MapContent& c, bool reset, const QString& title)
         for (const auto& crumb : c_.crumbs) crumbs.push_back({crumb[0], -crumb[1], crumb[2]});
         floor_ = buildFloor(walls, bands, 16, 3, crumbs);
     }
-    fly_.active = false;
-    if (reset) resetView();
-    update();
 }
 
 template <class F>
@@ -625,6 +645,11 @@ float WireView::floorUnder(const V3& eye, bool* found) const {
 }
 
 void WireView::resetView() {
+    if (shapeDirty_ && !isVisible()) {  // fit what it will show, once it's built
+        resetPending_ = true;
+        return;
+    }
+    ensureShape();
     target_ = {(lo_.x + hi_.x) / 2, (lo_.y + hi_.y) / 2, (lo_.z + hi_.z) / 2};
     const float size = std::max({hi_.x - lo_.x, hi_.y - lo_.y, 100.0f});
     dist_ = size * 0.95f;
@@ -677,6 +702,7 @@ void WireView::placeWalker() {
 }
 
 void WireView::setWalking(bool on) {
+    ensureShape();
     ++look_;
     if (walk_ == on) return;
     walk_ = on;
@@ -693,6 +719,7 @@ void WireView::setWalking(bool on) {
 }
 
 void WireView::flyTo(float mapX, float mapY, float mapZ) {
+    ensureShape();
     const V3 p{mapX, -mapY, mapZ};
     fly_ = {};
     fly_.active = true;
@@ -723,6 +750,7 @@ void WireView::wake() {
 }
 
 void WireView::showEvent(QShowEvent*) {
+    ensureShape();
     resizing_ = false;  // (showing it draws it fresh)
     settle_.stop();
     wake();
@@ -757,6 +785,7 @@ WireView::Cam WireView::camera() const {
 }
 
 void WireView::paintEvent(QPaintEvent*) {
+    ensureShape();
     QPainter p(this);
     if (resizing_ && !frame_.isNull() && frameLook_ == look_) {  // mid-resize: the last picture, stretched (see resizeEvent)
         p.fillRect(rect(), screenColour());

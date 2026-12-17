@@ -80,22 +80,28 @@ public:
     void setData(std::vector<Series> series, const QString& unit);
     void setEmptyText(const QString& t);
     // How an x index reads on the axis and in the readout (default: elapsed m:ss).
-    void setXLabel(std::function<QString(int)> f) { xLabel_ = std::move(f); }
+    void setXLabel(std::function<QString(int)> f) { xLabel_ = std::move(f), dirty_ = true; }
     QSize sizeHint() const override { return QSize(600, 190); }
 
 protected:
     void paintEvent(QPaintEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void leaveEvent(QEvent*) override;
+    void changeEvent(QEvent*) override;
 
 private:
     QRectF plotRect() const;
+    void paintChart(QPainter& p);  // everything but the hover readout
     std::vector<Series> series_;
     QString unit_, empty_;
     std::function<QString(int)> xLabel_;
     double yMax_ = 1;
     int n_ = 0;
     int hover_ = -1;
+    // The chart drawn once per change of data, size or look: a live fight repaints it every tick
+    // and hovering on every mouse move, and stroking its antialiased lines is the costly part.
+    QPixmap cache_;
+    bool dirty_ = true;
 };
 
 // A handful of bars from a common baseline, each with its own hover tooltip.

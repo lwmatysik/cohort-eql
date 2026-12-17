@@ -170,6 +170,8 @@ private:
     void faceOpenSpace();  // turn the walker toward the longest clear view
     QColor ink() const;
     // Walking: segments near a point (map axes east/north), via a coarse grid.
+    void buildShape();   // walls, wall corners, the walking grid and the floors, from c_
+    void ensureShape();  // build them if they changed while hidden
     template <class F> void nearby(float x, float y, float radius, F&& f) const;
     bool blocked(const V3& from, const V3& to) const;
     // Walking with solid walls: is a wall between the eye and this point?
@@ -183,6 +185,7 @@ private:
     std::vector<V3> posts_;  // wall corners, once each (see-through mode)
     std::unordered_map<qint64, std::vector<int>> grid_;
     FloorMesh floor_;
+    bool shapeDirty_ = false, resetPending_ = false;
     bool floors_ = true;
     bool fallen_ = false;  // mid-fall: keep the timer running until we land
     V3 lo_{0, 0, 0}, hi_{0, 0, 0};

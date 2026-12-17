@@ -134,6 +134,7 @@ private:
     std::vector<LogLine> logAll_;
     std::vector<const LogLine*> logShown_;
     uint64_t logKeyStart_ = 0, logKeyEnd_ = 0;
+    bool logClipped_ = false;  // the fight's lines stop at kMaxLogLines
 };
 
 }  // namespace eqb::ui

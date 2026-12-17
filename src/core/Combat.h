@@ -18,6 +18,7 @@ struct LogLine {
     std::string actor, target, skill;  // as the parser read them ("You" for you)
     int64_t amount = 0;
     bool lead = false;  // before the fight: context only (the cast that opened it), not shown
+    uint64_t offset = 0;  // where the line starts in the log file
 };
 
 // Parse the lines in [start, end) of `path`, plus any that follow within `graceSeconds` of the

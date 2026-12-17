@@ -3,6 +3,8 @@
 #include <fstream>
 
 #include "check.h"
+
+#include <algorithm>
 #include "core/Combat.h"
 #include "core/Parser.h"
 #include "core/Tailer.h"
@@ -88,6 +90,19 @@ TEST(a_fight_can_be_reread_from_the_log) {
         CHECK_EQ(lines.back().kind, Kind::Loot);
     }
     CHECK(readLogRange(path, check::me(), 1u << 30, (1u << 30) + 10, 100).empty());  // past EOF
+
+    // A live fight read in two goes, as the Combat tab does (the aftermath read past the first end
+    // dropped and read again), gives the same lines as reading it whole.
+    const uint64_t mid = lines.size() == 5 ? lines[2].offset : e.logEnd;  // the slain line: the fight "so far" ends there
+    CHECK(mid > e.logStart && mid < e.logEnd);
+    auto first = readLogRange(path, check::me(), e.logStart, mid, 100);
+    first.erase(std::find_if(first.begin(), first.end(), [&](const LogLine& l) { return l.offset >= mid; }), first.end());
+    for (auto& l : readLogRange(path, check::me(), mid, e.logEnd, 100)) first.push_back(std::move(l));
+    CHECK_EQ(first.size(), lines.size());
+    for (size_t i = 0; i < std::min(first.size(), lines.size()); ++i) {
+        CHECK_EQ(first[i].offset, lines[i].offset);
+        CHECK_EQ(first[i].text, lines[i].text);
+    }
     std::remove(path.c_str());
 }
 

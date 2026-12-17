@@ -16,6 +16,19 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   Luclin, the rebuilt Freeport, guild halls and the like - and those aren't listed any more (one is,
   while you're standing in it).
 
+- Lighter during fights: about a quarter less CPU in a busy fight. The Combat tab's log reads only a
+  live fight's new lines instead of the whole fight again on every update (up to 20,000 lines in a
+  long raid), its time and type columns no longer measure every line, and the damage chart is drawn
+  once per new second instead of on every update and every mouse move over it.
+- Maps: the 3D view builds its walls and floors only when it's showing, so changing zones or taking a
+  /loc on the 2D map no longer costs up to 70 ms of building a 3D floor nobody sees.
+- Assistant: building its search index no longer leaves the index database open behind it (about
+  2 MB each time it's rebuilt). That could also stop the new index from replacing the old one on
+  Windows.
+- Game data refreshed on Dec 17 from the wiki: 20 new items (Katana of Enduring Stone, Orchid Bloom
+  Katana, Coif of Wrath, Demi Lich Skullcap, Spell: Bristlebane's Bundle...) and named mobs updated in
+  12 zones, among them Emerald Jungle, Field of Bone, Frontier Mountains and Trakanon's Teeth.
+
 ## 0.9.0 - 2026-12-15
 
 - Maps: **where Kunark's raids start** - the Voidling for Faydedar (Lake of Ill Omen), the three

@@ -181,6 +181,12 @@ TimeChart::TimeChart(QWidget* parent) : QWidget(parent) {
 }
 
 void TimeChart::setData(std::vector<Series> series, const QString& unit) {
+    auto same = [](const Series& a, const Series& b) {
+        return a.name == b.name && a.colour == b.colour && a.area == b.area && a.values == b.values;
+    };
+    if (unit == unit_ && series.size() == series_.size() && std::equal(series.begin(), series.end(), series_.begin(), same))
+        return;  // the same fight, no new second yet: nothing to draw again
+    dirty_ = true;
     series_ = std::move(series);
     unit_ = unit;
     n_ = 0;
@@ -195,8 +201,15 @@ void TimeChart::setData(std::vector<Series> series, const QString& unit) {
 }
 
 void TimeChart::setEmptyText(const QString& t) {
+    if (t == empty_) return;
     empty_ = t;
+    dirty_ = true;
     update();
+}
+
+void TimeChart::changeEvent(QEvent* e) {
+    if (e->type() == QEvent::PaletteChange || e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange) dirty_ = true;
+    QWidget::changeEvent(e);
 }
 
 QRectF TimeChart::plotRect() const {
@@ -208,8 +221,74 @@ QRectF TimeChart::plotRect() const {
 }
 
 void TimeChart::paintEvent(QPaintEvent*) {
+    const qreal dpr = devicePixelRatioF();
+    const QSize px = (QSizeF(size()) * dpr).toSize();
+    if (dirty_ || cache_.size() != px || cache_.devicePixelRatio() != dpr) {
+        cache_ = QPixmap(px);
+        cache_.setDevicePixelRatio(dpr);
+        cache_.fill(Qt::transparent);
+        QPainter cp(&cache_);
+        cp.setRenderHint(QPainter::Antialiasing);
+        cp.setFont(font());
+        paintChart(cp);
+        dirty_ = false;
+    }
     QPainter p(this);
+    p.drawPixmap(0, 0, cache_);
+    if (n_ < 2 || hover_ < 0 || hover_ >= n_) return;
     p.setRenderHint(QPainter::Antialiasing);
+    const QFontMetrics fm = fontMetrics();
+    const QRectF pr = plotRect();
+    auto X = [&](double i) { return pr.left() + pr.width() * i / (n_ - 1); };
+    auto Y = [&](double v) { return pr.bottom() - pr.height() * std::min(v, yMax_) / yMax_; };
+    // Crosshair readout.
+    {
+        const double x = X(hover_);
+        QColor hair = colours::text();
+        hair.setAlpha(110);
+        p.setPen(QPen(hair, 1));
+        p.drawLine(QPointF(x, pr.top()), QPointF(x, pr.bottom()));
+
+        QStringList rows;
+        for (const auto& s : series_) {
+            if (hover_ >= static_cast<int>(s.values.size())) continue;
+            const QPointF pt(x, Y(s.values[static_cast<size_t>(hover_)]));
+            p.setPen(QPen(colours::surface(), 2));  // 2px surface ring keeps the marker readable on the line
+            p.setBrush(s.colour);
+            p.drawEllipse(pt, 4.5, 4.5);
+        }
+        const QString head = xLabel_ ? xLabel_(hover_) : duration(hover_);
+        int boxW = fm.horizontalAdvance(head);
+        for (const auto& s : series_) {
+            const double v = hover_ < static_cast<int>(s.values.size()) ? s.values[static_cast<size_t>(hover_)] : 0;
+            boxW = std::max(boxW, 16 + fm.horizontalAdvance(s.name + "  " + compact(v) + " " + unit_));
+        }
+        boxW += 16;
+        const int boxH = fm.height() * static_cast<int>(1 + series_.size()) + 12;
+        double bx = x + 12;
+        if (bx + boxW > width()) bx = x - 12 - boxW;
+        const QRectF box(bx, pr.top(), boxW, boxH);
+        p.setPen(QPen(colours::grid(), 1));
+        p.setBrush(colours::raised());
+        p.drawRoundedRect(box, 5, 5);
+        double y = box.top() + 6;
+        p.setPen(colours::textDim());
+        p.drawText(QRectF(box.left() + 8, y, boxW - 16, fm.height()), Qt::AlignVCenter, head);
+        for (const auto& s : series_) {
+            y += fm.height();
+            const double v = hover_ < static_cast<int>(s.values.size()) ? s.values[static_cast<size_t>(hover_)] : 0;
+            p.setPen(Qt::NoPen);
+            p.setBrush(s.colour);
+            p.drawRoundedRect(QRectF(box.left() + 8, y + fm.height() / 2.0 - 4, 8, 8), 2, 2);
+            p.setPen(colours::text());
+            p.drawText(QRectF(box.left() + 22, y, boxW - 30, fm.height()), Qt::AlignVCenter, s.name);
+            p.drawText(QRectF(box.left() + 22, y, boxW - 30, fm.height()), Qt::AlignVCenter | Qt::AlignRight,
+                       compact(v) + " " + unit_);
+        }
+    }
+}
+
+void TimeChart::paintChart(QPainter& p) {
     const QFontMetrics fm = fontMetrics();
     if (n_ < 2) {
         p.setPen(colours::textDim());
@@ -278,52 +357,6 @@ void TimeChart::paintEvent(QPaintEvent*) {
             p.setPen(QPen(it->colour, 2, Qt::SolidLine, Qt::RoundCap));
             p.drawLine(QPointF(x, fm.height() / 2.0), QPointF(x + 12, fm.height() / 2.0));
             x -= 14;
-        }
-    }
-
-    // Crosshair readout.
-    if (hover_ >= 0 && hover_ < n_) {
-        const double x = X(hover_);
-        QColor hair = colours::text();
-        hair.setAlpha(110);
-        p.setPen(QPen(hair, 1));
-        p.drawLine(QPointF(x, pr.top()), QPointF(x, pr.bottom()));
-
-        QStringList rows;
-        for (const auto& s : series_) {
-            if (hover_ >= static_cast<int>(s.values.size())) continue;
-            const QPointF pt(x, Y(s.values[static_cast<size_t>(hover_)]));
-            p.setPen(QPen(colours::surface(), 2));  // 2px surface ring keeps the marker readable on the line
-            p.setBrush(s.colour);
-            p.drawEllipse(pt, 4.5, 4.5);
-        }
-        const QString head = xLabel_ ? xLabel_(hover_) : duration(hover_);
-        int boxW = fm.horizontalAdvance(head);
-        for (const auto& s : series_) {
-            const double v = hover_ < static_cast<int>(s.values.size()) ? s.values[static_cast<size_t>(hover_)] : 0;
-            boxW = std::max(boxW, 16 + fm.horizontalAdvance(s.name + "  " + compact(v) + " " + unit_));
-        }
-        boxW += 16;
-        const int boxH = fm.height() * static_cast<int>(1 + series_.size()) + 12;
-        double bx = x + 12;
-        if (bx + boxW > width()) bx = x - 12 - boxW;
-        const QRectF box(bx, pr.top(), boxW, boxH);
-        p.setPen(QPen(colours::grid(), 1));
-        p.setBrush(colours::raised());
-        p.drawRoundedRect(box, 5, 5);
-        double y = box.top() + 6;
-        p.setPen(colours::textDim());
-        p.drawText(QRectF(box.left() + 8, y, boxW - 16, fm.height()), Qt::AlignVCenter, head);
-        for (const auto& s : series_) {
-            y += fm.height();
-            const double v = hover_ < static_cast<int>(s.values.size()) ? s.values[static_cast<size_t>(hover_)] : 0;
-            p.setPen(Qt::NoPen);
-            p.setBrush(s.colour);
-            p.drawRoundedRect(QRectF(box.left() + 8, y + fm.height() / 2.0 - 4, 8, 8), 2, 2);
-            p.setPen(colours::text());
-            p.drawText(QRectF(box.left() + 22, y, boxW - 30, fm.height()), Qt::AlignVCenter, s.name);
-            p.drawText(QRectF(box.left() + 22, y, boxW - 30, fm.height()), Qt::AlignVCenter | Qt::AlignRight,
-                       compact(v) + " " + unit_);
         }
     }
 }

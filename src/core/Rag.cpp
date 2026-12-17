@@ -26,6 +26,10 @@ struct Q {
         if (sqlite3_prepare_v2(db, sql, -1, &s, nullptr) != SQLITE_OK) s = nullptr;
     }
     ~Q() { sqlite3_finalize(s); }
+    void finalize() {  // before closing the database: sqlite3_close refuses while a statement is open
+        sqlite3_finalize(s);
+        s = nullptr;
+    }
     Q(const Q&) = delete;
     Q& operator=(const Q&) = delete;
     explicit operator bool() const { return s != nullptr; }
@@ -703,7 +707,14 @@ bool build(const std::string& knowledgePath, const std::string& outPath, std::st
         put("docs", std::to_string(st.docs));
     }
     ok = ok && exec(db, "COMMIT", err);
-    sqlite3_close(db);
+    // The writer's statements are still open: finalize them, or the close below fails (SQLITE_BUSY),
+    // leaving the connection and its cache behind and the file open - which Windows won't rename.
+    w.doc.finalize();
+    w.title.finalize();
+    if (sqlite3_close(db) != SQLITE_OK) {
+        if (err) *err = std::string("cannot close the new index: ") + sqlite3_errmsg(db);
+        ok = false;
+    }
     sqlite3_close(kb);
     if (!ok) return false;
     std::filesystem::rename(toPath(tmp), toPath(outPath), ec);

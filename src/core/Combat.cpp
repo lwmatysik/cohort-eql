@@ -31,13 +31,14 @@ std::vector<LogLine> readLogRange(const std::string& path, const std::string& ch
     size_t shown = 0;
     bool skipPartial = from > 0 && from < start;
     std::vector<LogLine> lead;
+    uint64_t lineStart = from;
     auto make = [&](bool isLead) {
         return LogLine{ev.ts, ev.kind, ev.dtype, std::string(ev.text), std::string(ev.actor), std::string(ev.target),
-                       std::string(ev.skill), ev.amount, isLead};
+                       std::string(ev.skill), ev.amount, isLead, lineStart};
     };
     // getline on a binary stream: lines end in "\r\n" in EverQuest logs, so strip the '\r'.
     while (std::getline(in, line)) {
-        const uint64_t lineStart = pos;
+        lineStart = pos;
         pos += line.size() + 1;
         if (skipPartial) {
             skipPartial = false;
