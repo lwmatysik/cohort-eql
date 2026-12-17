@@ -48,6 +48,10 @@ private:
     void showDetail();
     const Quest* current() const;
     QString partState(const std::string& item, bool* have) const;
+    QString pageHtml(const Quest& q) const;
+public:
+    void captureExtras(const QString& prefix);  // screenshot tour: a few quest pages, whole
+private:
     void saveMarks();
 
     Gear& gear_;

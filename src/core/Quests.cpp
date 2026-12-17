@@ -65,6 +65,133 @@ bool questReward(std::string_view item, std::string_view pageText, const std::ve
     return false;
 }
 
+namespace {
+// "Capt Linarius says 'Hail" / "Camlend Serbold says, 'I say": the speaker, and what follows the quote.
+bool npcSays(sv l, std::string& who, std::string& said) {
+    const size_t at = findStr(l, " says");
+    if (at == sv::npos || at == 0 || at > 48) return false;
+    sv rest = l.substr(at + 5);
+    eatPrefix(rest, ",");
+    rest = trim(rest);
+    if (!eatPrefix(rest, "'") && !eatPrefix(rest, "\"")) return false;
+    const sv name = l.substr(0, at);
+    if (!(name[0] >= 'A' && name[0] <= 'Z') || contains(name, ". ") || contains(name, ",")) return false;
+    eatSuffix(rest, "'");
+    who = std::string(name);
+    said = std::string(trim(rest));
+    return true;
+}
+
+// Mostly capitals, as the wiki's warnings are written ("MAKE 100% CERTAIN", "DO NOT HAND IN").
+bool shouted(sv l) {
+    if (contains(l, "IMPORTANT") || contains(l, "DO NOT") || contains(l, "DONT ") || contains(l, "MAKE SURE") ||
+        contains(l, "CERTAIN"))
+        return true;
+    int upper = 0, letters = 0;
+    for (char c : l)
+        if (std::isalpha(static_cast<unsigned char>(c))) {
+            ++letters;
+            if (c >= 'A' && c <= 'Z') ++upper;
+        }
+    return letters >= 12 && upper * 10 >= letters * 7;
+}
+// "2. harmony" / "10) Kill": how much of the line is the number, 0 if it isn't numbered.
+size_t numbered(sv l) {
+    size_t i = 0;
+    while (i < l.size() && i < 2 && isDigit(l[i])) ++i;
+    if (i == 0 || i + 1 >= l.size() || (l[i] != '.' && l[i] != ')') || l[i + 1] != ' ') return 0;
+    return i + 2;
+}
+}  // namespace
+
+std::vector<QuestLine> questLines(std::string_view text) {
+    using K = QuestLine::Kind;
+    static const sv kShown[] = {"Start Zone:", "Quest Giver:", "Minimum Level:", "Recommended Level:", "Classes:"};
+    std::vector<QuestLine> out;
+    bool header = true;  // before the first heading or step: "Key: value" lines are facts
+    for (size_t a = 0; a <= text.size();) {
+        size_t e = text.find('\n', a);
+        if (e == sv::npos) e = text.size();
+        sv l = trim(text.substr(a, e - a));
+        a = e + 1;
+        if (l.empty() || (startsWith(l, "__") && endsWith(l, "__"))) continue;
+        if (header && std::any_of(std::begin(kShown), std::end(kShown), [&](sv k) { return startsWith(l, k); })) continue;
+        QuestLine q;
+        std::string who, said;
+        sv body = l;
+        if (eatPrefix(body, "- ") || eatPrefix(body, "* ")) {
+            q.kind = K::Step;
+            body = trim(body);
+            if (istartsWith(body, "(optional)")) {
+                q.optional = true;
+                body = trim(body.substr(10));
+            }
+            if (icontains(body, "[optional")) q.optional = true;
+            q.text = std::string(body);
+            header = false;
+        } else if (size_t d = numbered(body)) {
+            q.kind = K::Numbered;
+            q.text = std::string(trim(body.substr(d)));
+        } else if (istartsWith(body, "you say, '") || istartsWith(body, "you say '")) {
+            q.kind = K::YouSay;
+            body = body.substr(body.find('\'') + 1);
+            eatSuffix(body, "'");
+            q.text = std::string(trim(body));
+        } else if (npcSays(body, who, said)) {
+            q.kind = K::NpcSays;
+            q.who = std::move(who);
+            q.text = std::move(said);
+        } else if (endsWith(body, ":") && body.size() <= 60 && !contains(body, ". ") && body[0] != '(') {
+            q.kind = K::Heading;
+            q.text = std::string(trim(body.substr(0, body.size() - 1)));
+            header = header && (ieq(q.text, "Rewards") || ieq(q.text, "Reward"));
+        } else if (istartsWith(body, "note") || istartsWith(body, "(important") || istartsWith(body, "important") ||
+                   istartsWith(body, "warning")) {
+            q.kind = K::Note;
+            q.important = shouted(body);
+            sv b = body;
+            // "(IMPORTANT NOTE: With Ornate...)", "IMPORTANT: ...": the box says Important already.
+            for (sv p : {sv("(important note"), sv("(important"), sv("important note"), sv("important"), sv("warning")})
+                if (istartsWith(b, p)) {
+                    const bool paren = b[0] == '(';
+                    b = trim(b.substr(p.size()));
+                    while (!b.empty() && (b[0] == ':' || b[0] == '-' || b[0] == '!')) b = trim(b.substr(1));
+                    if (paren && endsWith(b, ")")) b = trim(b.substr(0, b.size() - 1));
+                    if (paren && endsWith(b, ").")) b = b.substr(0, b.size() - 2);  // "...lest your turn ins be eaten)."
+
+                    q.important = true;
+                    break;
+                }
+            if (istartsWith(b, "note")) {
+                b = b.substr(4);
+                const sv rest = trim(b);
+                if (!rest.empty() && (rest[0] == ':' || rest[0] == '-' || std::isupper(static_cast<unsigned char>(rest[0])))) {
+                    b = rest;
+                    while (!b.empty() && (b[0] == ':' || b[0] == '-')) b = trim(b.substr(1));
+                } else {
+                    b = body;  // "Notes on faction: ..." and the like read as they are
+                }
+            }
+            q.text = std::string(b);
+        } else if (sv k, v; header && splitFirst(body, ": ", k, v) && k.size() <= 24 && !trim(v).empty() &&
+                                     std::isupper(static_cast<unsigned char>(k[0]))) {
+            q.kind = K::Fact;
+            q.who = std::string(trim(k));
+            q.text = std::string(trim(v));
+        } else if (!out.empty() && out.back().kind == K::Note && out.back().important && shouted(body)) {
+            out.back().text += ' ';  // "IF YOU ARE NOT WARMLY FACTION YOU WILL LOSE YOUR ITEMS": the warning goes on
+            out.back().text += body;
+            continue;
+        } else {
+            q.kind = K::Text;
+            q.text = std::string(body);
+        }
+        if (q.kind == K::Note && !q.text.empty() && q.text[0] >= 'a' && q.text[0] <= 'z') q.text[0] = char(q.text[0] - 'a' + 'A');
+        out.push_back(std::move(q));
+    }
+    return out;
+}
+
 void ZoneGraph::add(int64_t from, int64_t to, const std::string& kind, const std::string& note) {
     if (from == to) return;
     auto put = [&](int64_t a, int64_t b) {

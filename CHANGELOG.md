@@ -6,6 +6,12 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Quests: the wiki's walkthrough is laid out instead of shown as one block of small text. Each part
+  of a quest gets a heading and its steps a numbered list, optional steps are greyed, warnings
+  ("MAKE 100% CERTAIN you are indifferent...") sit in a highlighted box, dialogue reads as a
+  conversation, and the quest's items are linked where the steps name them, with ✓ on the ones you
+  have. The page's own rewards list no longer repeats the Rewards line, and long pages aren't cut off.
+
 - Maps: the zone list shows **Legends' zones only**. The game folder's maps are retail EverQuest's -
   Luclin, the rebuilt Freeport, guild halls and the like - and those aren't listed any more (one is,
   while you're standing in it).

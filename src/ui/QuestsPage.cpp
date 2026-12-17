@@ -1,20 +1,26 @@
 #include "ui/QuestsPage.h"
 
+#include <QAbstractTextDocumentLayout>
+#include <QApplication>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QImage>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QSplitter>
 #include <QTableView>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cstring>
 
 #include "core/Kits.h"
 #include "core/Knowledge.h"
@@ -362,14 +368,177 @@ void QuestsPage::showDetail() {
                 "mark the quest turned in yourself.") +
              "</small></p>";
     }
-    // The page itself, as the wiki writes it (plain text: nothing in it is markup).
-    QString text = U(q->text).toHtmlEscaped();
-    if (text.size() > 6000) text = text.left(6000) + "...";
-    h += "<hr><p style='white-space:pre-wrap'><small>" + text + "</small></p>";
+    h += "<hr>" + pageHtml(*q);
     if (q->page.rfind("https://eqlwiki.com/", 0) == 0)
         h += QString("<p><a href=\"%1\">%2</a></p>").arg(U(q->page).toHtmlEscaped(), tr("The wiki's page"));
     h += "<p><small>" + tr("From the EverQuest Legends wiki (CC BY-SA 4.0).") + "</small></p>";
     detail_->setHtml(h);
+}
+
+// The wiki's page laid out: its sections as headings, steps as a numbered list, its warnings in a
+// box, dialogue as a conversation, and the quest's items linked (✓ where you have one).
+QString QuestsPage::pageHtml(const Quest& q) const {
+    const QPalette pal = palette();
+    const QColor base = pal.color(QPalette::Base), text = pal.color(QPalette::Text);
+    auto mix = [](const QColor& a, const QColor& b, double t) {
+        return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t, a.greenF() + (b.greenF() - a.greenF()) * t,
+                                a.blueF() + (b.blueF() - a.blueF()) * t)
+            .name();
+    };
+    const QString dim = mix(base, text, 0.55), accent = pal.color(QPalette::Link).name();
+    const QString noteBg = mix(base, QColor(70, 140, 230), 0.16), warnBg = mix(base, QColor(235, 160, 40), 0.20);
+    const QString warnFg = mix(text, QColor(245, 170, 50), 0.55), sayBg = mix(base, text, 0.06);
+
+    // The quest's own items, longest first, so "Head of the Valiant" wins over a shorter name in it.
+    std::vector<std::pair<QString, bool>> items;  // name, have it (rewards: false)
+    for (const auto& i : q.parts) {
+        bool have = false;
+        partState(i, &have);
+        items.emplace_back(U(i), have);
+    }
+    for (const auto& i : q.rewards) items.emplace_back(U(i), false);
+    std::sort(items.begin(), items.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+    auto letter = [](QChar c) { return c.isLetterOrNumber() || c == '\'' || c == '`'; };
+    auto linked = [&](const std::string& raw) {
+        const QString s = U(raw);
+        QString out;
+        int at = 0;
+        while (at < s.size()) {
+            int best = -1;
+            size_t which = 0;
+            for (size_t k = 0; k < items.size(); ++k) {
+                for (int f = s.indexOf(items[k].first, at, Qt::CaseInsensitive); f >= 0;
+                     f = s.indexOf(items[k].first, f + 1, Qt::CaseInsensitive)) {
+                    const int end = f + static_cast<int>(items[k].first.size());
+                    if ((f > 0 && letter(s[f - 1])) || (end < s.size() && letter(s[end]))) continue;  // inside a word
+                    if (best < 0 || f < best) best = f, which = k;
+                    break;
+                }
+            }
+            if (best < 0) break;
+            const auto& [name, have] = items[which];
+            out += s.mid(at, best - at).toHtmlEscaped();
+            out += QString("<a href=\"item:%1\">%2</a>")
+                       .arg(QString(QUrl::toPercentEncoding(name)), s.mid(best, name.size()).toHtmlEscaped());
+            if (have) out += QString("<span style='color:%1'>&nbsp;✓</span>").arg(kHave.name());
+            at = best + static_cast<int>(name.size());
+        }
+        return out + s.mid(at).toHtmlEscaped();
+    };
+
+    using K = QuestLine::Kind;
+    const auto lines = questLines(q.text);
+    QString h, facts;
+    K open = K::Text;  // the list or conversation being written, if any
+    auto close = [&] {
+        if (open == K::Step || open == K::Numbered) h += "</ol>";
+        else if (open == K::YouSay) h += "</table>";
+        open = K::Text;
+    };
+    auto isItem = [&](const std::string& s) {
+        return std::any_of(items.begin(), items.end(), [&](const auto& i) { return i.first.compare(U(s), Qt::CaseInsensitive) == 0; });
+    };
+    auto isReward = [&](const std::string& s) {
+        return std::any_of(q.rewards.begin(), q.rewards.end(), [&](const std::string& r) { return ieq(r, s); });
+    };
+    // "The Beginning", "Quick way to raise your TrueSpirit faction": a title without its colon.
+    auto title = [&](const std::string& s) {
+        if (s.empty() || s.size() > 50 || !std::isupper(static_cast<unsigned char>(s[0])) || isItem(s)) return false;
+        if (std::strchr(".!?):;,'\"", s.back())) return false;
+        return std::count(s.begin(), s.end(), ' ') < 8;
+    };
+    bool rewards = false;  // in the page's own "Rewards:" list, which the Rewards line above already gives
+    std::vector<QuestLine> kept;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const QuestLine& l = lines[i];
+        if (l.kind == K::Heading) {
+            rewards = (ieq(l.text, "Rewards") || ieq(l.text, "Reward")) && !q.rewards.empty();
+            if (rewards) {  // the heading too, unless something in it isn't one of the rewards above
+                bool all = true;
+                for (size_t j = i + 1; j < lines.size() && lines[j].kind == K::Text; ++j) all = all && isReward(lines[j].text);
+                if (all) continue;
+            }
+        } else if (rewards && l.kind == K::Text && isReward(l.text)) {
+            continue;
+        } else if (l.kind != K::Text) {
+            rewards = false;
+        }
+        if (l.kind == K::Fact && (ieq(l.text, "Various") || ieq(l.text, "None") || ieq(l.text, "N/A"))) continue;
+        kept.push_back(l);
+    }
+    for (const QuestLine& l : kept) {
+        const K want = l.kind == K::NpcSays ? K::YouSay : l.kind;
+        if (want != open) close();
+        switch (l.kind) {
+        case K::Fact:
+            facts += QString("<span style='color:%1'>%2:</span> %3<br>").arg(dim, U(l.who).toHtmlEscaped(), linked(l.text));
+            break;
+        case K::Heading:
+            h += QString("<h4 style='margin-top:14px; margin-bottom:4px; color:%1'>%2</h4>").arg(accent, U(l.text).toHtmlEscaped());
+            break;
+        case K::Step:
+        case K::Numbered:
+            if (open != l.kind) h += "<ol style='margin-top:2px; margin-bottom:6px'>", open = l.kind;
+            if (l.optional)
+                h += QString("<li style='margin-bottom:3px; color:%1'><i>%2</i> · %3</li>").arg(dim, tr("optional"), linked(l.text));
+            else
+                h += "<li style='margin-bottom:3px'>" + linked(l.text) + "</li>";
+            break;
+        case K::Note:
+            h += QString("<table width='100%' cellpadding=8 cellspacing=0 style='margin-top:6px; margin-bottom:6px; "
+                         "background-color:%1'><tr><td>%2%3</td></tr></table>")
+                     .arg(l.important ? warnBg : noteBg,
+                          l.important ? QString("<b style='color:%1'>%2</b> ").arg(warnFg, tr("⚠ Important"))
+                          : istartsWith(l.text, "note") ? QString()  // "Notes on faction: ..." labels itself
+                                                         : QString("<b style='color:%1'>%2</b> ").arg(accent, tr("Note")),
+                          linked(l.text));
+            break;
+        case K::YouSay:
+        case K::NpcSays:
+            if (open != K::YouSay)
+                h += QString("<table width='100%' cellpadding=4 cellspacing=0 style='margin-top:4px; margin-bottom:6px; "
+                             "background-color:%1'>").arg(sayBg),
+                    open = K::YouSay;
+            h += QString("<tr><td width='22%' valign=top style='color:%1'><b>%2</b></td><td><i>%3</i></td></tr>")
+                     .arg(l.kind == K::YouSay ? accent : dim,
+                          l.kind == K::YouSay ? tr("You") : U(l.who).toHtmlEscaped(), linked(l.text));
+            break;
+        case K::Text:
+            if (title(l.text))
+                h += "<p style='margin-top:10px; margin-bottom:2px'><b>" + U(l.text).toHtmlEscaped() + "</b></p>";
+            else
+                h += "<p style='margin-top:4px; margin-bottom:4px'>" + linked(l.text) + "</p>";
+            break;
+        }
+    }
+    close();
+    if (!facts.isEmpty()) h = "<p>" + facts + "</p>" + h;
+    return h;
+}
+
+void QuestsPage::captureExtras(const QString& prefix) {
+    const int classes = classes_->currentIndex(), show = show_->currentIndex();
+    classes_->setCurrentIndex(1);  // "Any class"
+    show_->setCurrentIndex(0);
+    int k = 0;
+    for (const char* name : {"Shadow Knight Epic Quest", "Aegis of Life Quest", "Wizard Epic Quest"}) {
+        find(name);
+        table_->selectRow(0);
+        QApplication::processEvents();
+        QTextDocument* doc = detail_->document();
+        doc->setTextWidth(detail_->viewport()->width());
+        QImage img(detail_->viewport()->width(), static_cast<int>(doc->size().height()) + 8, QImage::Format_ARGB32);
+        img.fill(detail_->palette().color(QPalette::Base));
+        QPainter p(&img);
+        QAbstractTextDocumentLayout::PaintContext ctx;
+        ctx.palette = detail_->palette();
+        doc->documentLayout()->draw(&p, ctx);
+        p.end();
+        img.save(QString("%1-quest%2.png").arg(prefix).arg(k++));
+    }
+    find(QString());
+    classes_->setCurrentIndex(classes);
+    show_->setCurrentIndex(show);
 }
 
 void QuestsPage::find(const QString& text) { search_->setText(text); }

@@ -26,6 +26,27 @@ bool questForClasses(std::string_view classesLine, const std::vector<std::string
 // collect and hand in.
 bool questReward(std::string_view item, std::string_view pageText, const std::vector<std::string>& listedRewards);
 
+// A quest page's text, line by line, as the Quests tab lays it out. The header lines the tab shows
+// on its own (start zone, giver, level, classes) and wiki leftovers ("__NOTOC__") are dropped.
+struct QuestLine {
+    enum class Kind {
+        Heading,  // "The Dusty Tome:" (without the colon)
+        Step,     // "- Give the letter to Duriek" (without the dash)
+        Numbered, // "2. harmony. Just harmony the NPCs" (without the number)
+        Note,     // "NOTE: ...", "(IMPORTANT NOTE: ...", "Note: ..." (a "Note:" prefix dropped)
+        YouSay,   // "You say, 'Hail, Capt Linarius": what you say
+        NpcSays,  // "Capt Linarius says 'Hail, traveler!": who, and what
+        Fact,     // "Related Zones: Various" before the walkthrough: key, and value
+        Text,
+    };
+    Kind kind = Kind::Text;
+    std::string text;
+    std::string who;        // NpcSays: the speaker; Fact: the key
+    bool optional = false;  // Step: "(Optional) ..." (dropped from text) or "[OPTIONAL ..."
+    bool important = false; // Note: shouted ("MAKE 100% CERTAIN", "IMPORTANT", "DO NOT")
+};
+std::vector<QuestLine> questLines(std::string_view text);
+
 // Zones and how they join (the wiki's walking connections and translocators), by zone id: how many
 // zones away everything is, and the way there.
 class ZoneGraph {

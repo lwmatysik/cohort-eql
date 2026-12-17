@@ -913,6 +913,7 @@ void MainWindow::screenshotTour(const QString& prefix) {
                     filter->setCurrentIndex(0);
                 }
                 if (auto* lv = dynamic_cast<LevelingPage*>(tabs_->widget(tab))) lv->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
+                if (auto* qp = qobject_cast<QuestsPage*>(tabs_->widget(tab))) qp->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
                 if (auto* maps = qobject_cast<MapsPage*>(tabs_->widget(tab)))
                     maps->captureExtras(QString("%1-%2").arg(prefix).arg(tab));
                 if (tabs_->widget(tab) == meter_) {  // the combat tab's other views
