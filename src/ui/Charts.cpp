@@ -13,7 +13,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ui/Gpu.h"
 #include "ui/Util.h"
+#ifdef EQB_GPU
+#include "ui/GpuCanvas.h"
+#endif
 
 namespace eqb::ui {
 
@@ -112,8 +116,15 @@ void Card::setLink(const QString& text) {
     link_->show();
 }
 
-void Card::paintEvent(QPaintEvent*) {
+void Card::paintEvent(QPaintEvent* e) {
     QPainter p(this);
+    // A chart or label inside repainting repaints the card under it too. Away from the rounded
+    // corners and the border that's plain card colour, much cheaper to fill than to rasterise the
+    // whole antialiased frame for (the same pixels either way).
+    if (rect().adjusted(10, 10, -10, -10).contains(e->rect())) {
+        p.fillRect(e->rect(), colours::surface());
+        return;
+    }
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(QPen(colours::grid(), 1));
     p.setBrush(colours::surface());
@@ -175,9 +186,104 @@ double niceCeil(double v) {
 }
 }  // namespace
 
+#ifdef EQB_GPU
+namespace {
+// Chart lines and areas for the GPU, in widget coordinates. Lines are thin quads: wide lines are
+// beyond what every graphics API draws, and multisampling smooths their edges.
+struct GpuLines {
+    std::vector<GpuCanvas::Vertex> v;
+    std::vector<GpuCanvas::Draw> draws;
+    quint32 begun = 0;
+
+    void put(QPointF p, const QColor& c, float a) {
+        v.push_back({static_cast<float>(p.x()), static_cast<float>(p.y()), 0, static_cast<float>(c.redF()),
+                     static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 0, a});
+    }
+    // One step of a line `width` wide. Opaque lines run on half the width past both ends, so the
+    // steps overlap at the joints (round joins, near enough at these widths); see-through ones
+    // don't, or each joint would show darker where two steps cover it.
+    void segment(QPointF a, QPointF b, const QColor& c, double width) {
+        const double dx = b.x() - a.x(), dy = b.y() - a.y(), len = std::hypot(dx, dy);
+        if (len < 1e-6) return;
+        const float al = static_cast<float>(c.alphaF());
+        const QPointF u(dx / len * width / 2, dy / len * width / 2), n(-u.y(), u.x());
+        if (al >= 1) a -= u, b += u;
+        put(a + n, c, al), put(b + n, c, al), put(b - n, c, al);
+        put(a + n, c, al), put(b - n, c, al), put(a - n, c, al);
+    }
+    // The area under a step down to `base`, `c` at opacity `a`.
+    void under(QPointF p0, QPointF p1, double base, const QColor& c, float a) {
+        put(p0, c, a), put(p1, c, a), put({p1.x(), base}, c, a);
+        put(p0, c, a), put({p1.x(), base}, c, a), put({p0.x(), base}, c, a);
+    }
+    void close() {  // what's been put so far: one draw, in order
+        const auto n = static_cast<quint32>(v.size());
+        if (n > begun) draws.push_back({GpuCanvas::Pass::Flat, begun, n - begun});
+        begun = n;
+    }
+    // Draw it all over `area` (widget coordinates) onto `p`; false if the GPU couldn't.
+    bool paint(std::unique_ptr<GpuCanvas>& gpu, QPainter& p, const QRectF& area, qreal dpr) {
+        close();
+        const QSize px = (area.size() * dpr).toSize();
+        if (px.isEmpty()) return false;
+        if (!gpu) gpu = std::make_unique<GpuCanvas>();
+        gpu->setMesh(std::move(v), std::move(draws));
+        GpuCanvas::Frame f;
+        f.viewProj.ortho(static_cast<float>(area.left()), static_cast<float>(area.right()), static_cast<float>(area.bottom()),
+                         static_cast<float>(area.top()), -1, 1);
+        f.bg = Qt::transparent;
+        QImage img = gpu->render(px, 4, f);
+        if (img.isNull()) {
+            gpu.reset();
+            return false;
+        }
+        img.setDevicePixelRatio(dpr);
+        p.drawImage(area.topLeft(), img);
+        return true;
+    }
+};
+}  // namespace
+#endif
+
 TimeChart::TimeChart(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setMinimumHeight(150);
+    connect(gpu::notifier(), &gpu::Notifier::changed, this, [this] {
+        dirty_ = true;
+        update();
+    });
+}
+
+TimeChart::~TimeChart() = default;
+
+void TimeChart::hideEvent(QHideEvent* e) {
+#ifdef EQB_GPU
+    gpu_.reset();  // its GPU memory back while no one's looking
+#endif
+    QWidget::hideEvent(e);
+}
+
+bool TimeChart::paintSeriesGpu([[maybe_unused]] QPainter& p, [[maybe_unused]] const QRectF& pr) {
+#ifdef EQB_GPU
+    if (!gpu::enabled()) {
+        gpu_.reset();
+        return false;
+    }
+    auto at = [&](size_t i, double v) {
+        return QPointF(pr.left() + pr.width() * static_cast<double>(i) / (n_ - 1), pr.bottom() - pr.height() * std::min(v, yMax_) / yMax_);
+    };
+    GpuLines g;
+    for (const auto& s : series_)  // areas first so lines sit on top
+        if (s.area)
+            for (size_t i = 0; i + 1 < s.values.size(); ++i) g.under(at(i, s.values[i]), at(i + 1, s.values[i + 1]), pr.bottom(), s.colour, 55.0f / 255);
+    g.close();
+    for (const auto& s : series_)
+        for (size_t i = 0; i + 1 < s.values.size(); ++i) g.segment(at(i, s.values[i]), at(i + 1, s.values[i + 1]), s.colour, 2);
+    if (g.paint(gpu_, p, pr.adjusted(-3, -3, 3, 3), devicePixelRatioF())) return true;
+    return false;
+#else
+    return false;
+#endif
 }
 
 void TimeChart::setData(std::vector<Series> series, const QString& unit) {
@@ -319,7 +425,7 @@ void TimeChart::paintChart(QPainter& p) {
     }
 
     // Series: areas first so lines sit on top.
-    for (int pass = 0; pass < 2; ++pass) {
+    for (int pass = paintSeriesGpu(p, pr) ? 2 : 0; pass < 2; ++pass) {
         for (const auto& s : series_) {
             if (s.values.size() < 2) continue;
             QPainterPath line;
@@ -587,6 +693,24 @@ LineChart::LineChart(QWidget* parent) : QWidget(parent) {
     setMinimumHeight(200);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     xText_ = yText_ = [](double v) { return QString::number(v); };
+    connect(gpu::notifier(), &gpu::Notifier::changed, this, [this] {
+        dirty_ = true;
+        update();
+    });
+}
+
+LineChart::~LineChart() = default;
+
+void LineChart::changeEvent(QEvent* e) {
+    if (e->type() == QEvent::PaletteChange || e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange) dirty_ = true;
+    QWidget::changeEvent(e);
+}
+
+void LineChart::hideEvent(QHideEvent* e) {
+#ifdef EQB_GPU
+    gpu_.reset();
+#endif
+    QWidget::hideEvent(e);
 }
 
 void LineChart::setData(std::vector<Series> series) {
@@ -607,6 +731,7 @@ void LineChart::setData(std::vector<Series> series) {
     x1_ = std::max(x0_ + xStep_, std::ceil(xmax / xStep_) * xStep_);
     y0_ = std::min(0.0, std::floor(ymin / yStep_) * yStep_);
     y1_ = std::max(y0_ + yStep_, std::ceil(ymax / yStep_) * yStep_);
+    dirty_ = true;
     update();
 }
 
@@ -629,8 +754,116 @@ QPointF LineChart::map(QPointF v, const QRectF& r) const {
 }
 
 void LineChart::paintEvent(QPaintEvent*) {
+    const qreal dpr = devicePixelRatioF();
+    const QSize px = (QSizeF(size()) * dpr).toSize();
+    if (dirty_ || cache_.size() != px || cache_.devicePixelRatio() != dpr) {
+        cache_ = QPixmap(px);
+        cache_.setDevicePixelRatio(dpr);
+        cache_.fill(Qt::transparent);
+        QPainter cp(&cache_);
+        cp.setRenderHint(QPainter::Antialiasing);
+        cp.setFont(font());
+        paintChart(cp);
+        dirty_ = false;
+    }
     QPainter p(this);
+    p.drawPixmap(0, 0, cache_);
     p.setRenderHint(QPainter::Antialiasing);
+    const QFontMetrics fm(font());
+    const QRectF r = plotRect();
+    QColor grey = colours::textDim();
+    grey.setAlpha(110);
+    if (std::none_of(series_.begin(), series_.end(), [](const auto& s) { return !s.points.empty(); })) return;
+    // Hover: a crosshair; each series' point nearest it in x, ringed, and a readout.
+    if (hoverX_ >= r.left() && hoverX_ <= r.right()) {
+        const double vx = x0_ + (hoverX_ - r.left()) / r.width() * (x1_ - x0_);
+        p.setPen(QPen(colours::textDim(), 1, Qt::DashLine));
+        p.drawLine(QPointF(hoverX_, r.top()), QPointF(hoverX_, r.bottom()));
+        struct Hit { const Series* s; QPointF v; };
+        std::vector<Hit> hits;
+        const double reach = (x1_ - x0_) * 0.04;
+        for (const auto& s : series_) {
+            const QPointF* best = nullptr;
+            for (const QPointF& pt : s.points)
+                if (!std::isnan(pt.y()) && (!best || std::abs(pt.x() - vx) < std::abs(best->x() - vx))) best = &pt;
+            if (best && std::abs(best->x() - vx) <= reach) hits.push_back({&s, *best});
+        }
+        if (!hits.empty()) {
+            std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.v.y() > b.v.y(); });
+            for (const Hit& h : hits) {
+                const QPointF at = map(h.v, r);
+                p.setPen(QPen(colours::surface(), 2));
+                p.setBrush(h.s->colour.isValid() ? h.s->colour : grey);
+                p.drawEllipse(at, 4.5, 4.5);
+            }
+            QStringList lines;
+            lines << xText_(hits.front().v.x());
+            for (const Hit& h : hits)
+                lines << h.s->name + ":  " + (readout_ ? readout_(*h.s, h.v) : yText_(h.v.y()));
+            const int lh = fm.height();
+            int w = 0;
+            for (const QString& l : lines) w = std::max(w, fm.horizontalAdvance(l));
+            QRectF box(hoverX_ + 12, r.top() + 4, w + 20, lh * lines.size() + 10);
+            if (box.right() > width() - 2) box.moveRight(hoverX_ - 12);
+            p.setPen(QPen(colours::grid(), 1));
+            p.setBrush(colours::raised());
+            p.drawRoundedRect(box, 4, 4);
+            for (int i = 0; i < lines.size(); ++i) {
+                const QRectF row(box.left() + 10, box.top() + 5 + i * lh, w + 4, lh);
+                if (i > 0) {
+                    const Series* s = hits[static_cast<size_t>(i - 1)].s;
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(s->colour.isValid() ? s->colour : grey);
+                    p.drawRoundedRect(QRectF(box.left() + 2, row.center().y() - 3, 5, 6), 1, 1);
+                }
+                p.setPen(i == 0 ? colours::textDim() : colours::text());
+                p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, lines[i]);
+            }
+        }
+    }
+}
+
+void LineChart::paintLines(QPainter& p, const QRectF& r) {
+    QColor grey = colours::textDim();
+    grey.setAlpha(110);
+#ifdef EQB_GPU
+    if (gpu::enabled()) {
+        GpuLines g;
+        for (int pass = 0; pass < 2; ++pass)
+            for (auto it = series_.rbegin(); it != series_.rend(); ++it) {  // the first given on top
+                const Series& s = *it;
+                if (s.colour.isValid() != (pass == 1)) continue;
+                for (size_t i = 0; i + 1 < s.points.size(); ++i)
+                    if (!std::isnan(s.points[i].y()) && !std::isnan(s.points[i + 1].y()))
+                        g.segment(map(s.points[i], r), map(s.points[i + 1], r), pass ? s.colour : grey, pass ? 2.0 : 1.3);
+            }
+        if (g.paint(gpu_, p, r.adjusted(-3, -3, 3, 3), devicePixelRatioF())) return;
+    } else {
+        gpu_.reset();
+    }
+#endif
+    // Lines: the grey ones underneath, thin; the coloured on top, 2px.
+    for (int pass = 0; pass < 2; ++pass)
+        for (auto it = series_.rbegin(); it != series_.rend(); ++it) {  // the first given on top
+            const Series& s = *it;
+            if (s.colour.isValid() != (pass == 1) || s.points.empty()) continue;
+            QPainterPath path;
+            bool pen = false;  // a NaN breaks the line
+            for (const QPointF& pt : s.points) {
+                if (std::isnan(pt.y())) {
+                    pen = false;
+                    continue;
+                }
+                if (pen) path.lineTo(map(pt, r));
+                else path.moveTo(map(pt, r)), pen = true;
+            }
+            p.setPen(QPen(pass ? s.colour : grey, pass ? 2.0 : 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(path);
+        }
+}
+
+void LineChart::paintChart(QPainter& p) {
     const QFontMetrics fm(font());
     bool any = false;
     for (const auto& s : series_) any = any || !s.points.empty();
@@ -685,25 +918,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     if (!xTitle_.isEmpty())
         p.drawText(QRectF(r.left(), r.bottom() + 4 + fm.height(), r.width(), fm.height() + 2), Qt::AlignCenter, xTitle_);
 
-    // Lines: the grey ones underneath, thin; the coloured on top, 2px.
-    for (int pass = 0; pass < 2; ++pass)
-        for (auto it = series_.rbegin(); it != series_.rend(); ++it) {  // the first given on top
-            const Series& s = *it;
-            if (s.colour.isValid() != (pass == 1) || s.points.empty()) continue;
-            QPainterPath path;
-            bool pen = false;  // a NaN breaks the line
-            for (const QPointF& pt : s.points) {
-                if (std::isnan(pt.y())) {
-                    pen = false;
-                    continue;
-                }
-                if (pen) path.lineTo(map(pt, r));
-                else path.moveTo(map(pt, r)), pen = true;
-            }
-            p.setPen(QPen(pass ? s.colour : grey, pass ? 2.0 : 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(path);
-        }
+    paintLines(p, r);
     // Names at the coloured lines' ends, nudged apart so they don't overlap.
     {
         struct Label { double y; QString text; QColor colour; QPointF end; };
@@ -722,53 +937,6 @@ void LineChart::paintEvent(QPaintEvent*) {
             p.drawEllipse(l.end, 3, 3);
             p.setPen(colours::text());
             p.drawText(QRectF(l.end.x() + 7, l.y - h / 2, width() - l.end.x(), h), Qt::AlignLeft | Qt::AlignVCenter, l.text);
-        }
-    }
-    // Hover: a crosshair; each series' point nearest it in x, ringed, and a readout.
-    if (hoverX_ >= r.left() && hoverX_ <= r.right()) {
-        const double vx = x0_ + (hoverX_ - r.left()) / r.width() * (x1_ - x0_);
-        p.setPen(QPen(colours::textDim(), 1, Qt::DashLine));
-        p.drawLine(QPointF(hoverX_, r.top()), QPointF(hoverX_, r.bottom()));
-        struct Hit { const Series* s; QPointF v; };
-        std::vector<Hit> hits;
-        const double reach = (x1_ - x0_) * 0.04;
-        for (const auto& s : series_) {
-            const QPointF* best = nullptr;
-            for (const QPointF& pt : s.points)
-                if (!std::isnan(pt.y()) && (!best || std::abs(pt.x() - vx) < std::abs(best->x() - vx))) best = &pt;
-            if (best && std::abs(best->x() - vx) <= reach) hits.push_back({&s, *best});
-        }
-        if (!hits.empty()) {
-            std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.v.y() > b.v.y(); });
-            for (const Hit& h : hits) {
-                const QPointF at = map(h.v, r);
-                p.setPen(QPen(colours::surface(), 2));
-                p.setBrush(h.s->colour.isValid() ? h.s->colour : grey);
-                p.drawEllipse(at, 4.5, 4.5);
-            }
-            QStringList lines;
-            lines << xText_(hits.front().v.x());
-            for (const Hit& h : hits)
-                lines << h.s->name + ":  " + (readout_ ? readout_(*h.s, h.v) : yText_(h.v.y()));
-            const int lh = fm.height();
-            int w = 0;
-            for (const QString& l : lines) w = std::max(w, fm.horizontalAdvance(l));
-            QRectF box(hoverX_ + 12, r.top() + 4, w + 20, lh * lines.size() + 10);
-            if (box.right() > width() - 2) box.moveRight(hoverX_ - 12);
-            p.setPen(QPen(colours::grid(), 1));
-            p.setBrush(colours::raised());
-            p.drawRoundedRect(box, 4, 4);
-            for (int i = 0; i < lines.size(); ++i) {
-                const QRectF row(box.left() + 10, box.top() + 5 + i * lh, w + 4, lh);
-                if (i > 0) {
-                    const Series* s = hits[static_cast<size_t>(i - 1)].s;
-                    p.setPen(Qt::NoPen);
-                    p.setBrush(s->colour.isValid() ? s->colour : grey);
-                    p.drawRoundedRect(QRectF(box.left() + 2, row.center().y() - 3, 5, 6), 1, 1);
-                }
-                p.setPen(i == 0 ? colours::textDim() : colours::text());
-                p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, lines[i]);
-            }
         }
     }
 }

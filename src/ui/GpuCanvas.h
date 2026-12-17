@@ -16,16 +16,19 @@ namespace eqb::ui {
 
 class GpuCanvas {
 public:
-    // Position, colour; `dim` darkens it that many depth bands more (the 3D view's dim floor grid).
-    struct Vertex { float x, y, z, r, g, b, dim; };
+    // Position, colour; `dim` darkens it that many depth bands more (the 3D view's dim floor grid);
+    // `a`, its opacity (blended over what's drawn already; the charts' area fills).
+    struct Vertex { float x, y, z, r, g, b, dim, a = 1; };
     enum class Pass {
         Fill,       // triangles that hide what's behind them (pushed back a little, so their own
                     // outlines draw on top)
         Lines,      // lines hidden behind fills
         LinesOver,  // lines with no hiding: see-through drawings, 2D maps
+        Flat,       // triangles drawn in order, no hiding: the charts (wide lines as thin quads)
     };
     struct Draw { Pass pass; quint32 first, count; };
-    // Per frame. Colours fade toward `bg` with distance along `camFwd` from `camPos`, in `buckets`
+    // Per frame. `bg` is the picture's ground (transparent for a layer to paint over something);
+    // colours fade toward it with distance along `camFwd` from `camPos`, in `buckets`
     // steps out to `fog`, past which nothing's drawn (or, with clampFar, the last band); buckets 1
     // and no fog draws flat.
     struct Frame {

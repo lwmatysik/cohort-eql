@@ -6,11 +6,17 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 - **Draw with the GPU** (Settings, off unless you turn it on): the maps - 3D, 2D and the world map -
-  drawn by your graphics card through Vulkan on Linux, Metal on a Mac and Direct3D on Windows, at a
-  fraction of the CPU (a busy 3D zone: about half a millisecond a frame instead of 6-8). Floors
-  overhead now hide what stands on them, as in game. The rest of Cohort costs the same either way,
-  and the graphics driver is let go half a minute after you leave the Maps tab. If the driver
-  won't start, Cohort goes back to drawing on the CPU by itself.
+  and the charts' lines drawn by your graphics card through Vulkan on Linux, Metal on a Mac and
+  Direct3D on Windows, at a fraction of the CPU (a busy 3D zone: about half a millisecond a frame
+  instead of 6-8; the Combat tab in a fight, about a tenth less CPU). Floors overhead now hide what
+  stands on them, as in game. The rest of Cohort costs the same either way, and the graphics driver
+  is let go half a minute after the last GPU-drawn view is put away. If the driver won't start, or
+  it's a software one (a virtual machine, a computer without a working graphics driver), Cohort
+  draws on the CPU instead, and Settings says why.
+- The overlays, the dashboard cards and the Leveling chart redraw for less: the overlays' frame and
+  header are drawn once rather than ten times a second while something fades, a card under a chart
+  or a number that changes no longer redraws its whole rounded frame, and moving the pointer over
+  the Leveling chart only redraws its crosshair, not every level's line.
 
 ## 0.10.0 - 2026-12-17
 

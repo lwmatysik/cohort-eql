@@ -178,17 +178,17 @@ struct GpuCanvas::Res {
     std::unique_ptr<QRhiRenderPassDescriptor> rp;
     std::unique_ptr<QRhiBuffer> vbuf, ubuf;
     std::unique_ptr<QRhiShaderResourceBindings> srb;
-    std::unique_ptr<QRhiGraphicsPipeline> fill, lines, over;
+    std::unique_ptr<QRhiGraphicsPipeline> fill, lines, over, flat;
     QRhiReadbackResult readback;
 
     void releaseTarget() {
-        fill.reset(), lines.reset(), over.reset();
+        fill.reset(), lines.reset(), over.reset(), flat.reset();
         rt.reset(), rp.reset(), depth.reset(), msaa.reset(), tex.reset();
     }
     ~Res() {
         // Only while the device lives (a canvas outliving Cohort's shutdown has nothing left to free).
         if (gpuDevice().rhi.get() != rhi) {
-            (void)fill.release(), (void)lines.release(), (void)over.release(), (void)rt.release(), (void)rp.release();
+            (void)fill.release(), (void)lines.release(), (void)over.release(), (void)flat.release(), (void)rt.release(), (void)rp.release();
             (void)depth.release(), (void)msaa.release(), (void)tex.release(), (void)vbuf.release(), (void)ubuf.release();
             (void)srb.release();
         }
@@ -228,8 +228,10 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
     if (!r_) {
         r_ = std::make_unique<Res>();
         r_->rhi = rhi;
-        // BGRA reads back as Qt's own pixel layout (ARGB32), so painting it needs no conversion.
-        r_->format = rhi->isTextureFormatSupported(QRhiTexture::BGRA8) ? QRhiTexture::BGRA8 : QRhiTexture::RGBA8;
+        // BGRA reads back as Qt's own pixel layout (ARGB32), so painting it needs no conversion. Not
+        // on OpenGL: some drivers take a BGRA texture and hand it back in RGBA order, unsaid.
+        r_->format = rhi->backend() != QRhi::OpenGLES2 && rhi->isTextureFormatSupported(QRhiTexture::BGRA8) ? QRhiTexture::BGRA8
+                                                                                                           : QRhiTexture::RGBA8;
         r_->ubuf.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(Uniforms)));
         r_->ubuf->create();
         r_->srb.reset(rhi->newShaderResourceBindings());
@@ -270,7 +272,8 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
             QRhiVertexInputLayout layout;
             layout.setBindings({QRhiVertexInputBinding(sizeof(Vertex))});
             layout.setAttributes({QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),
-                                  QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float4, 3 * sizeof(float))});
+                                  QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float4, 3 * sizeof(float)),
+                                  QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float, 7 * sizeof(float))});
             p->setVertexInputLayout(layout);
             p->setShaderResourceBindings(r.srb.get());
             p->setRenderPassDescriptor(r.rp.get());
@@ -279,6 +282,11 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
             p->setDepthTest(depthTest);
             p->setDepthWrite(depthWrite);
             p->setDepthOp(QRhiGraphicsPipeline::LessOrEqual);
+            QRhiGraphicsPipeline::TargetBlend blend;  // premultiplied "over": opaque colours just replace
+            blend.enable = true;
+            blend.srcColor = blend.srcAlpha = QRhiGraphicsPipeline::One;
+            blend.dstColor = blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            p->setTargetBlends({blend});
             if (bias) {
                 p->setDepthBias(bias);
                 p->setSlopeScaledDepthBias(1.0f);
@@ -289,6 +297,7 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
         r.fill = make(QRhiGraphicsPipeline::Triangles, true, true, 2);
         r.lines = make(QRhiGraphicsPipeline::Lines, true, false, 0);
         r.over = make(QRhiGraphicsPipeline::Lines, false, false, 0);
+        r.flat = make(QRhiGraphicsPipeline::Triangles, false, false, 0);
         if (!ok) {
             r_.reset();
             gpu::markFailed(QObject::tr("the GPU couldn't set up a %1x%2 picture").arg(px.width()).arg(px.height()));
@@ -330,7 +339,10 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
         QRhiGraphicsPipeline* bound = nullptr;
         for (const Draw& d : draws_) {
             if (d.count == 0) continue;
-            QRhiGraphicsPipeline* p = d.pass == Pass::Fill ? r.fill.get() : d.pass == Pass::Lines ? r.lines.get() : r.over.get();
+            QRhiGraphicsPipeline* p = d.pass == Pass::Fill    ? r.fill.get()
+                                      : d.pass == Pass::Lines ? r.lines.get()
+                                      : d.pass == Pass::Flat  ? r.flat.get()
+                                                              : r.over.get();
             if (p != bound) {
                 cb->setGraphicsPipeline(p);
                 // After the pipeline: Vulkan and Metal take the viewport as part of its state.
