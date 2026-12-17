@@ -178,6 +178,40 @@ void GpuView::render(QRhiCommandBuffer* cb) {
     cb->endPass();
 }
 
+GpuHost::GpuHost(QWidget* owner, std::function<GpuView::Frame(GpuView&, QSize)> frame, std::function<void(QPainter&)> overlay,
+                 int samples)
+    : QObject(owner), owner_(owner) {
+    view_ = new GpuView(owner);
+    view_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    view_->setFocusPolicy(Qt::NoFocus);
+    view_->setSampleCount(samples);
+    view_->frame = [this, f = std::move(frame)](QSize px) { return f(*view_, px); };
+    layer_ = new gpu::PaintLayer(owner, std::move(overlay));
+    view_->setGeometry(owner->rect());
+    layer_->setGeometry(owner->rect());
+    view_->show();
+    layer_->show();
+    layer_->raise();
+    owner->installEventFilter(this);
+}
+
+GpuHost::~GpuHost() {
+    owner_->removeEventFilter(this);
+    // Later: this may be going away from inside the GPU view's own drawing (a failed driver).
+    view_->hide(), layer_->hide();
+    view_->deleteLater(), layer_->deleteLater();
+}
+
+void GpuHost::redraw() {
+    view_->update();
+    layer_->update();
+}
+
+bool GpuHost::eventFilter(QObject* o, QEvent* e) {
+    if (o == owner_ && e->type() == QEvent::Resize) view_->setGeometry(owner_->rect()), layer_->setGeometry(owner_->rect());
+    return false;
+}
+
 void GpuView::releaseResources() {
     fill_.reset();
     lines_.reset();

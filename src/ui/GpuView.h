@@ -71,4 +71,25 @@ private:
     const void* pipelineRp_ = nullptr;
 };
 
+// GPU drawing inside an ordinary widget: a GpuView filling it, and a see-through layer over that for
+// what QPainter draws (labels, readouts). Both pass the mouse through to the widget, so its own
+// event handling is unchanged. Destroying the host takes them away again (the widget then draws
+// everything itself on the CPU).
+class GpuHost : public QObject {
+public:
+    GpuHost(QWidget* owner, std::function<GpuView::Frame(GpuView&, QSize)> frame, std::function<void(QPainter&)> overlay,
+            int samples = 1);
+    ~GpuHost() override;
+    GpuView* view() const { return view_; }
+    void redraw();  // a new frame, and the layer painted again
+
+protected:
+    bool eventFilter(QObject* o, QEvent* e) override;
+
+private:
+    QWidget* owner_;
+    GpuView* view_;
+    QWidget* layer_;
+};
+
 }  // namespace eqb::ui

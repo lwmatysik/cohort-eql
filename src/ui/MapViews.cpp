@@ -112,11 +112,127 @@ std::vector<std::pair<float, float>> heightBands(const GameData::Map& m) {
 
 // --- top-down ----------------------------------------------------------------------------------
 
+namespace {
+// Test runs: draw `frames` frames of `view`, calling `step` before each (a turn, a pan), and print
+// the CPU and wall time a frame. `gpu` is the view's GPU surface, if it has one.
+#ifdef EQB_GPU
+using BenchGpu = GpuView;
+#else
+using BenchGpu = void;
+#endif
+void benchFrames(QWidget* view, BenchGpu* gpu, int frames, const std::function<void()>& step, const std::function<void()>& draw) {
+    auto cpuNow = [] {
+        timespec t{};
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
+        return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) / 1e6;
+    };
+    QElapsedTimer wall;
+    wall.start();
+    const double cpu0 = cpuNow();
+    for (int i = 0; i < frames; ++i) {
+        step();
+#ifdef EQB_GPU
+        if (gpu) {
+            const int before = gpu->frames();
+            draw();
+            QElapsedTimer t;
+            t.start();
+            while (gpu->frames() == before && t.elapsed() < 2000) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            continue;
+        }
+#endif
+        view->repaint();
+    }
+    const double cpu = cpuNow() - cpu0;
+    QString how = QStringLiteral("cpu");
+#ifdef EQB_GPU
+    if (gpu) how = gpu->device();
+#else
+    (void)draw;
+#endif
+    std::fprintf(stderr, "bench: %s %s, %d frames %dx%d: %.2f ms CPU, %.2f ms wall a frame\n", view->metaObject()->className(),
+                 qPrintable(how), frames, view->width(), view->height(), cpu / frames, static_cast<double>(wall.elapsed()) / frames);
+}
+}  // namespace
+
+void MapView2D::bench(int frames) {
+#ifdef EQB_GPU
+    GpuView* g = gpu_ ? gpu_->view() : nullptr;
+#else
+    void* g = nullptr;
+#endif
+    benchFrames(this, g, frames, [this] { centre_ += QPointF(1.5 / scale_, 0); }, [this] { redraw(); });
+}
+
+void WireView::bench(int frames) {
+#ifdef EQB_GPU
+    GpuView* g = gpu_ ? gpu_->view() : nullptr;
+#else
+    void* g = nullptr;
+#endif
+    benchFrames(this, g, frames, [this] { yaw_ += 0.01f; }, [this] { redraw(); });
+}
+
 MapView2D::MapView2D(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setMinimumSize(200, 200);
     setAutoFillBackground(false);
+    useGpu(gpu::enabled());
+    connect(gpu::notifier(), &gpu::Notifier::changed, this, [this] { useGpu(gpu::enabled()); }, Qt::QueuedConnection);
 }
+
+void MapView2D::redraw() {
+#ifdef EQB_GPU
+    if (gpu_) return gpu_->redraw();
+#endif
+    update();
+}
+
+void MapView2D::useGpu(bool on) {
+#ifdef EQB_GPU
+    if (on == (gpu_ != nullptr)) return;
+    if (!on) {
+        gpu_.reset();
+        update();
+        return;
+    }
+    meshGen_ = ~0ull;
+    // Lines antialiased by multisampling, as QPainter antialiases them zoomed out.
+    gpu_ = std::make_unique<GpuHost>(this, [this](GpuView& v, QSize px) { return gpuFrame(v, px); }, [this](QPainter& p) { paintMarks(p); }, 4);
+#else
+    (void)on;
+#endif
+}
+
+#ifdef EQB_GPU
+GpuView::Frame MapView2D::gpuFrame(GpuView& gv, QSize px) {
+    if (meshGen_ != linesGen_) {
+        meshGen_ = linesGen_;
+        std::vector<GpuView::Vertex> v;
+        size_t n = 0;
+        for (const auto& b : batches_) n += static_cast<size_t>(b.lines.size()) * 2;
+        v.reserve(n);
+        for (const auto& b : batches_) {
+            const float r = static_cast<float>(b.colour.redF()), g = static_cast<float>(b.colour.greenF()),
+                        bl = static_cast<float>(b.colour.blueF());
+            for (const QLineF& l : b.lines) {
+                v.push_back({static_cast<float>(l.x1()), static_cast<float>(l.y1()), 0, r, g, bl, 0});
+                v.push_back({static_cast<float>(l.x2()), static_cast<float>(l.y2()), 0, r, g, bl, 0});
+            }
+        }
+        const auto count = static_cast<quint32>(v.size());
+        gv.setMesh(std::move(v), {{GpuView::Pass::LinesOver, 0, count}});
+    }
+    // The same view as the CPU's: widget pixels from map units, then to clip space.
+    const qreal dpr = devicePixelRatioF();
+    QMatrix4x4 toClip;
+    toClip.ortho(0, static_cast<float>(px.width() / dpr), static_cast<float>(px.height() / dpr), 0, -1, 1);
+    GpuView::Frame f;
+    f.viewProj = toClip * QMatrix4x4(view());
+    f.bg = palette().color(QPalette::Base);
+    return f;  // one depth band, no fog: flat colours
+}
+#endif
 
 void MapView2D::setContent(const MapContent& c, bool refit) {
     // The lines only when they'd differ: new kills, your position and markers are drawn as they
@@ -125,18 +241,19 @@ void MapView2D::setContent(const MapContent& c, bool refit) {
     c_ = c;
     if (!sameLines) rebuild();
     if (refit || !fitted_) fit();
-    update();
+    redraw();
 }
 
 void MapView2D::changeEvent(QEvent* e) {
     if (e->type() == QEvent::PaletteChange) {
         rebuild();
-        update();
+        redraw();
     }
     QWidget::changeEvent(e);
 }
 
 void MapView2D::rebuild() {
+    ++linesGen_;
     batches_.clear();
     if (!c_.map) return;
     const bool dark = isDarkTheme();
@@ -164,13 +281,13 @@ void MapView2D::fit() {
     scale_ = std::min(width() / dx, height() / dy) * 0.92;
     centre_ = QPointF((x0 + x1) / 2.0, (y0 + y1) / 2.0);
     fitted_ = true;
-    update();
+    redraw();
 }
 
 void MapView2D::centerOn(float x, float y) {
     centre_ = QPointF(x, y);
     scale_ = std::max(scale_, 0.9);
-    update();
+    redraw();
 }
 
 QTransform MapView2D::view() const {
@@ -186,24 +303,33 @@ void MapView2D::resizeEvent(QResizeEvent*) {
 }
 
 void MapView2D::paintEvent(QPaintEvent*) {
+    if (gpu_) return;  // the lines on the GPU, the rest on a layer over them
     QPainter p(this);
     const QPalette pal = palette();
     p.fillRect(rect(), pal.color(QPalette::Base));
+    if (c_.map) {
+        p.setRenderHint(QPainter::Antialiasing, scale_ < 2.5);
+        p.save();
+        p.setTransform(view());
+        for (const auto& b : batches_) {
+            QPen pen(b.colour, 0);  // cosmetic: one pixel at any zoom
+            p.setPen(pen);
+            p.drawLines(b.lines);
+        }
+        p.restore();
+    }
+    paintMarks(p);
+}
+
+// Everything over the map's lines: your trail, pins, labels and the scale bar.
+void MapView2D::paintMarks(QPainter& p) {
+    const QPalette pal = palette();
     if (!c_.map) {
         p.setPen(pal.color(QPalette::PlaceholderText));
         p.drawText(rect(), Qt::AlignCenter, tr("No map for this zone in your game folder."));
         return;
     }
     const QTransform t = view();
-    p.setRenderHint(QPainter::Antialiasing, scale_ < 2.5);
-    p.save();
-    p.setTransform(t);
-    for (const auto& b : batches_) {
-        QPen pen(b.colour, 0);  // cosmetic: one pixel at any zoom
-        p.setPen(pen);
-        p.drawLines(b.lines);
-    }
-    p.restore();
     p.setRenderHint(QPainter::Antialiasing, true);
 
     std::vector<QRectF> taken;
@@ -339,7 +465,7 @@ void MapView2D::wheelEvent(QWheelEvent* e) {
     scale_ = std::clamp(scale_ * std::pow(1.0015, e->angleDelta().y()), 0.005, 40.0);
     const QPointF after = view().inverted().map(at);
     centre_ += before - after;
-    update();
+    redraw();
 }
 
 void MapView2D::mousePressEvent(QMouseEvent* e) {
@@ -360,7 +486,7 @@ void MapView2D::mouseMoveEvent(QMouseEvent* e) {
         const QPoint d = e->pos() - dragFrom_;
         if (d.manhattanLength() > 3) moved_ = true;
         centre_ = dragCentre_ - QPointF(d) / scale_;
-        update();
+        redraw();
     }
     const QPointF m = view().inverted().map(e->position());
     QString text = locText(static_cast<float>(m.x()), static_cast<float>(m.y()));
@@ -440,45 +566,9 @@ WireView::WireView(QWidget* parent) : QWidget(parent) {
 
 void WireView::redraw() {
 #ifdef EQB_GPU
-    if (gpu_) {
-        gpu_->update();
-        layer_->update();
-        return;
-    }
+    if (gpu_) return gpu_->redraw();
 #endif
     update();
-}
-
-void WireView::bench(int frames) {
-    auto cpuNow = [] {
-        timespec t{};
-        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
-        return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) / 1e6;
-    };
-    QElapsedTimer wall;
-    wall.start();
-    const double cpu0 = cpuNow();
-    for (int i = 0; i < frames; ++i) {
-        yaw_ += 0.01f;
-#ifdef EQB_GPU
-        if (gpu_) {
-            const int before = gpu_->frames();
-            redraw();
-            QElapsedTimer t;
-            t.start();
-            while (gpu_->frames() == before && t.elapsed() < 2000) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
-            continue;
-        }
-#endif
-        repaint();
-    }
-    const double cpu = cpuNow() - cpu0;
-    QString how = QStringLiteral("cpu");
-#ifdef EQB_GPU
-    if (gpu_) how = gpu_->device();
-#endif
-    std::fprintf(stderr, "bench: %s, %d frames %dx%d: %.2f ms CPU, %.2f ms wall a frame\n", qPrintable(how), frames, width(), height(),
-                 cpu / frames, static_cast<double>(wall.elapsed()) / frames);
 }
 
 // The scene on the GPU, the labels and readouts on a layer over it - or both back on the CPU.
@@ -486,32 +576,19 @@ void WireView::useGpu(bool on) {
 #ifdef EQB_GPU
     if (on == (gpu_ != nullptr)) return;
     if (!on) {
-        layer_->hide(), gpu_->hide();
-        layer_->deleteLater(), gpu_->deleteLater();
-        layer_ = nullptr;
-        gpu_ = nullptr;
+        gpu_.reset();
         update();
         return;
     }
-    gpu_ = new GpuView(this);
-    gpu_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    gpu_->setFocusPolicy(Qt::NoFocus);
-    gpu_->setSampleCount(smooth_ ? 4 : 1);
     meshKey_ = {};
-    gpu_->frame = [this](QSize px) { return gpuFrame(px); };
-    layer_ = new gpu::PaintLayer(this, [this](QPainter& p) {
+    gpu_ = std::make_unique<GpuHost>(this, [this](GpuView& v, QSize px) { return gpuFrame(v, px); }, [this](QPainter& p) {
         const qreal dpr = devicePixelRatioF();
         const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
         const Proj pj = proj(dev, dpr);
         if (scan_)  // the CPU drawing's dark row every third device pixel, over the GPU's picture
             for (int y = 2; y < dev.height(); y += 3) p.fillRect(QRectF(0, y / dpr, width(), 1 / dpr), QColor(0, 0, 0, 70));
         paintOverlay(p, pj);
-    });
-    gpu_->setGeometry(rect());
-    layer_->setGeometry(rect());
-    gpu_->show();
-    layer_->show();
-    layer_->raise();
+    }, smooth_ ? 4 : 1);
 #else
     (void)on;
 #endif
@@ -519,7 +596,7 @@ void WireView::useGpu(bool on) {
 
 #ifdef EQB_GPU
 // One GPU frame: the walls, floors and grid sent again when they changed, and the camera.
-GpuView::Frame WireView::gpuFrame(QSize px) {
+GpuView::Frame WireView::gpuFrame(GpuView& gv, QSize px) {
     ensureShape();
     const MeshKey key{shapeGen_, wall_, solid_, floors_, static_cast<int>(phosphor_)};
     if (!(key == meshKey_)) {
@@ -589,7 +666,7 @@ GpuView::Frame WireView::gpuFrame(QSize px) {
             }
             range(linePass, from);
         }
-        gpu_->setMesh(std::move(v), std::move(draws));
+        gv.setMesh(std::move(v), std::move(draws));
     }
     const qreal dpr = devicePixelRatioF();
     const Proj pj = proj(px, dpr);
@@ -619,9 +696,6 @@ void WireView::resizeEvent(QResizeEvent* e) {
         settle_.start();
     }
     QWidget::resizeEvent(e);
-#ifdef EQB_GPU
-    if (gpu_) gpu_->setGeometry(rect()), layer_->setGeometry(rect());
-#endif
 }
 
 QColor WireView::ink() const { return phosphorInk(phosphor_); }
@@ -646,7 +720,7 @@ void FramePacer::request() {
 void WireView::setSmooth(bool on) {
     smooth_ = on;
 #ifdef EQB_GPU
-    if (gpu_) gpu_->setSampleCount(on ? 4 : 1);  // smooth lines: multisampling
+    if (gpu_) gpu_->view()->setSampleCount(on ? 4 : 1);  // smooth lines: multisampling
 #endif
     redraw();
 }

@@ -94,6 +94,20 @@ private:
     void rebuild();
     QTransform view() const;
     const MapMarker* markerAt(QPointF pos) const;
+    void paintMarks(QPainter& p);
+public:
+    void bench(int frames);  // test runs: pan `frames` frames, printing the time a frame
+private:
+    // Drawn by the GPU (Settings > Draw with the GPU): the lines there, the marks on a layer over them.
+    void redraw();
+    void useGpu(bool on);
+    uint64_t linesGen_ = 0, meshGen_ = ~0ull;  // rebuild()s, and the one the GPU last got
+#ifdef EQB_GPU
+    GpuView::Frame gpuFrame(GpuView& v, QSize px);
+    std::unique_ptr<GpuHost> gpu_;
+#else
+    void* gpu_ = nullptr;
+#endif
 
     MapContent c_;
     struct Batch { QColor colour; QVector<QLineF> lines; };
@@ -197,10 +211,13 @@ public:
     void bench(int frames);
 private:
 #ifdef EQB_GPU
-    GpuView::Frame gpuFrame(QSize px);
+    GpuView::Frame gpuFrame(GpuView& v, QSize px);
 #endif
-    GpuView* gpu_ = nullptr;
-    gpu::PaintLayer* layer_ = nullptr;
+#ifdef EQB_GPU
+    std::unique_ptr<GpuHost> gpu_;
+#else
+    void* gpu_ = nullptr;
+#endif
     uint64_t shapeGen_ = 0;  // counts buildShape()s, so the GPU knows when to send the walls again
     struct MeshKey {
         uint64_t shape = ~0ull;

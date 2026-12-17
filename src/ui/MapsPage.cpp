@@ -1436,9 +1436,10 @@ void MapsPage::captureExtras(const QString& prefix) {
         }
         shot(QString::fromLatin1(p.name));
         // Test runs: how long a frame takes, in the busiest walk and the busiest overview.
-        if (const char* n = std::getenv("EQB_BENCH");
-            n && (std::strcmp(p.name, "hate-walk") == 0 || std::strcmp(p.name, "efp-3d-amber") == 0))
-            wire_->bench(std::max(10, std::atoi(n)));
+        if (const char* n = std::getenv("EQB_BENCH")) {
+            if (std::strcmp(p.name, "hate-walk") == 0 || std::strcmp(p.name, "efp-3d-amber") == 0) wire_->bench(std::max(10, std::atoi(n)));
+            if (std::strcmp(p.name, "bb-2d") == 0 || std::strcmp(p.name, "guk-2d") == 0) map2d_->bench(std::max(10, std::atoi(n)));
+        }
         wire_->setWalking(false);
     }
     // The zone's loot beside its map.
