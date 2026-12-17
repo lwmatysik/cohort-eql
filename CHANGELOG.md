@@ -8,7 +8,7 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - **Draw with the GPU** (Settings, off unless you turn it on): the maps - 3D, 2D and the world map -
   and the charts' lines drawn by your graphics card through Vulkan on Linux, Metal on a Mac and
   Direct3D on Windows, at a fraction of the CPU (a busy 3D zone: about half a millisecond a frame
-  instead of 6-8; the Combat tab in a fight, about a tenth less CPU). Floors overhead now hide what
+  instead of 6-8; the charts gain less, a few percent of the Combat tab's CPU in a fight). Floors overhead now hide what
   stands on them, as in game. The rest of Cohort costs the same either way, and the graphics driver
   is let go half a minute after the last GPU-drawn view is put away. If the driver won't start, or
   it's a software one (a virtual machine, a computer without a working graphics driver), Cohort
