@@ -63,6 +63,17 @@ struct Device {
         malloc_trim(0);  // what the driver freed, back to the system rather than kept for later
 #endif
     }
+    ~Device() {
+        // Static teardown, after the application (and its platform, which GL and Vulkan need to
+        // let go) may be gone: leave it to the OS rather than crash on the way out.
+        if (!QCoreApplication::instance()) {
+            (void)rhi.release();
+            (void)glSurface.release();
+#ifdef EQB_RHI_VULKAN
+            (void)vulkan.release();
+#endif
+        }
+    }
 };
 
 Device& gpuDevice() {
@@ -107,6 +118,7 @@ QRhi* rhi() {
         d.vulkan = std::make_unique<QVulkanInstance>();
         if (qEnvironmentVariableIsSet("EQB_GPU_DEBUG")) d.vulkan->setLayers({"VK_LAYER_KHRONOS_validation"});
         d.vulkan->setExtensions(QRhiVulkanInitParams::preferredInstanceExtensions());
+        d.vulkan->setApiVersion(d.vulkan->supportedApiVersion());  // unset reads as "below 1.0" to some layers
         if (d.vulkan->create()) {
             QRhiVulkanInitParams p;
             p.inst = d.vulkan.get();
@@ -116,6 +128,19 @@ QRhi* rhi() {
     }
     if (!d.rhi) {
         gpu::markFailed(QObject::tr("the %1 graphics driver didn't start").arg(api));
+        return nullptr;
+    }
+    // A driver that draws on the CPU itself (lavapipe/llvmpipe, SwiftShader, Windows' WARP - what a
+    // VM or a machine without a working GPU driver gets) is several times slower than Cohort's own
+    // CPU drawing: no use. EQB_GPU_SOFTWARE=1 allows it (tests).
+    const QRhiDriverInfo info = d.rhi->driverInfo();
+    const QString name = QString::fromUtf8(info.deviceName);
+    const bool software = info.deviceType == QRhiDriverInfo::CpuDevice || name.contains("llvmpipe", Qt::CaseInsensitive) ||
+                          name.contains("softpipe", Qt::CaseInsensitive) || name.contains("SwiftShader", Qt::CaseInsensitive) ||
+                          name.contains("Basic Render Driver", Qt::CaseInsensitive);
+    if (software && !qEnvironmentVariableIsSet("EQB_GPU_SOFTWARE")) {
+        d.rhi.reset();
+        gpu::markFailed(QObject::tr("the only graphics driver is a software one (%1), slower than Cohort's own drawing").arg(name));
         return nullptr;
     }
     d.vs = loadShader("lines.vert");
@@ -338,6 +363,56 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
 #endif
     }
     return img.copy();  // its own pixels: the next render reuses the readback buffer
+}
+
+int gpu::selfTest(const QString& outFile) {
+    QStringList report;
+    report << QStringLiteral("api: %1").arg(apiName());
+    int bad = 0;
+    {
+        // 64x48: a red line across the top, a green triangle filling the bottom-left half of the
+        // bottom, everything else the dark background. Flat colours (one band, no fog).
+        GpuCanvas c;
+        std::vector<GpuCanvas::Vertex> v = {
+            {2, 4.5f, 0, 1, 0, 0, 0}, {62, 4.5f, 0, 1, 0, 0, 0},                             // line, row 4
+            {0, 24, 0, 0, 1, 0, 0},  {64, 48, 0, 0, 1, 0, 0}, {0, 48, 0, 0, 1, 0, 0},         // triangle
+            {2, 14.5f, 0, 0.5f, 0.5f, 0.5f, 0}, {62, 14.5f, 0, 0.5f, 0.5f, 0.5f, 0},           // grey line, row 14
+        };
+        c.setMesh(v, {{GpuCanvas::Pass::LinesOver, 0, 2}, {GpuCanvas::Pass::Fill, 2, 3}, {GpuCanvas::Pass::LinesOver, 5, 2}});
+        GpuCanvas::Frame f;
+        f.viewProj.ortho(0, 64, 48, 0, -1, 1);  // widget-style: y down
+        f.bg = QColor(10, 20, 30);
+        for (int samples : {1, 4}) {
+            const QImage img = c.render(QSize(64, 48), samples, f);
+            if (img.isNull()) {
+                report << QStringLiteral("render (%1x): FAILED - %2").arg(samples).arg(failure());
+                ++bad;
+                break;
+            }
+            auto near = [&](int x, int y, QColor want) {
+                const QColor got = img.pixelColor(x, y);
+                const bool ok = std::abs(got.red() - want.red()) < 40 && std::abs(got.green() - want.green()) < 40 &&
+                                std::abs(got.blue() - want.blue()) < 40;
+                if (!ok) {
+                    report << QStringLiteral("  (%1x) pixel %2,%3: got %4, wanted %5").arg(samples).arg(x).arg(y).arg(got.name(), want.name());
+                    ++bad;
+                }
+            };
+            near(32, 4, Qt::red);                  // the line, at the top: not upside down
+            near(4, 44, Qt::green);                // inside the triangle
+            near(60, 30, QColor(10, 20, 30));      // outside it: the background
+            near(32, 40, Qt::green);               // the triangle's middle
+            near(32, 14, QColor(128, 128, 128));   // the grey line: colours come through as given
+            report << QStringLiteral("render (%1x): %2").arg(samples).arg(bad ? QStringLiteral("wrong pixels") : QStringLiteral("ok"));
+        }
+        report << QStringLiteral("device: %1").arg(GpuCanvas::device());
+    }
+    if (!failure().isEmpty()) report << QStringLiteral("failure: %1").arg(failure());
+    gpuDevice().release();  // now, while the application is still here
+    report.prepend(bad == 0 && failure().isEmpty() ? QStringLiteral("OK") : QStringLiteral("FAIL"));
+    QFile f(outFile);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) f.write(report.join('\n').toUtf8() + '\n');
+    return bad == 0 && failure().isEmpty() ? 0 : 1;
 }
 
 }  // namespace eqb::ui

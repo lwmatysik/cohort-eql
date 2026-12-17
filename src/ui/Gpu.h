@@ -20,6 +20,9 @@ QString failure();
 // Which graphics API this platform uses: "vulkan", "metal", "d3d11" (or "opengl", "d3d12", or
 // whatever EQB_GPU_API names). For the settings' wording and the views.
 QString apiName();
+// Test runs: draw a known picture on the GPU, check its pixels, write what happened to `outFile`;
+// 0 if it drew right.
+int selfTest(const QString& outFile);
 
 // Tells the views when the setting changes (they swap their drawing over live).
 class Notifier : public QObject {

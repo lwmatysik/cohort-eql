@@ -1,5 +1,7 @@
 #include "ui/Gpu.h"
 
+#include <QFile>
+
 #include <cstdlib>
 #include <cstring>
 
@@ -53,6 +55,14 @@ QString apiName() {
     return QStringLiteral("vulkan");
 #endif
 }
+
+#ifndef EQB_GPU
+int selfTest(const QString& outFile) {
+    QFile f(outFile);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) f.write("FAIL: built without GPU drawing\n");
+    return 1;
+}
+#endif
 
 Notifier* notifier() {
     static Notifier n;

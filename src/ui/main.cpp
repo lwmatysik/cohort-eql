@@ -17,6 +17,7 @@
 #include "core/Engine.h"
 #include "core/Knowledge.h"
 #include "core/Store.h"
+#include "ui/Gpu.h"
 #include "ui/DesktopEntry.h"
 #include "ui/MainWindow.h"
 #include "ui/Platform.h"
@@ -90,6 +91,9 @@ int main(int argc, char** argv) {
     QGuiApplication::setDesktopFileName("cohort-eql");
     QApplication app(argc, argv);
     startupMark("QApplication");
+    // Test runs: does GPU drawing work on this machine? Draws a known picture, checks it, writes
+    // the verdict to the file named, and quits (no window, no data touched).
+    if (const QString out = qEnvironmentVariable("EQB_GPU_SELFTEST"); !out.isEmpty()) return ui::gpu::selfTest(out);
     QApplication::setWindowIcon(QIcon(":/icons/cohort-eql.png"));
 
     // ~/.local/share/cohort-eql on Linux, %APPDATA%\cohort-eql on Windows,
