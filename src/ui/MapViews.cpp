@@ -554,6 +554,7 @@ bool WireView::paintGpu(const Proj& pj, QSize dev) {
     f.smoothLines = gpu::smoothLines();
     f.lineWidth = smooth_ ? static_cast<float>(devicePixelRatioF()) : 1.0f;  // as the CPU's pens
     f.glow = gpu::glow() ? kGlow : 0;
+    f.minLength = 1.5f;  // as Proj::clipLine: sub-pixel fragments are just grain
     QImage img = gpu_->render(dev, smooth_ || gpu::smoothEdges() ? 4 : 1, f);
     if (img.isNull()) {
         gpu_.reset();

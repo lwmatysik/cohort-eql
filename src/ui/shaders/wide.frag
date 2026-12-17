@@ -21,8 +21,15 @@ void main() {
     vec2 local = vLocal.xy / vLocal.z;
     float along = clamp(local.x, 0.0, vSeg.x);
     float dist = length(vec2(local.x - along, local.y));
-    float cover = clamp(vSeg.y + 0.5 - dist, 0.0, 1.0);
+    // A tight fade, half a pixel each side of the edge: a 1-pixel line on or near a pixel row stays
+    // one solid row, and only one right between two rows is split over both. (A full pixel of fade
+    // smeared every thin line across two dim rows: soft lines the eye keeps trying to focus.)
+    float cover = clamp((vSeg.y + 0.25 - dist) * 2.0, 0.0, 1.0);
     if (cover <= 0.0) discard;  // the margin (and nothing written to depth there)
+    // Blending happens on the screen's gamma-encoded values, where half coverage shows as about a
+    // fifth of the light: a slanting line would pulse brighter and dimmer along its length, and
+    // crawl as the camera moves. Lift the partial pixels so a line keeps its brightness.
+    cover = pow(cover, 1.0 / 2.2);
     float fog = params.x, bands = params.y;
     if (vDepth > fog && params.z < 0.5) discard;
     float b = clamp(floor(vDepth / fog * bands), 0.0, bands - 1.0);

@@ -35,7 +35,7 @@ struct Uniforms {
     float camPos[4];
     float camFwd[4];
     float bg[4];
-    float params[4];    // fog, buckets, clamp past the fog
+    float params[4];    // fog, buckets, clamp past the fog, smooth lines' shortest
     float viewport[4];  // device pixels: width, height, default line width
 };
 static_assert(sizeof(Uniforms) == 144);
@@ -513,6 +513,7 @@ QImage GpuCanvas::render(QSize px, int samples, const Frame& f) {
     un.params[0] = f.fog;
     un.params[1] = static_cast<float>(std::max(1, f.buckets));
     un.params[2] = f.clampFar ? 1.0f : 0.0f;
+    un.params[3] = f.minLength;
     un.viewport[0] = static_cast<float>(px.width()), un.viewport[1] = static_cast<float>(px.height());
     un.viewport[2] = f.lineWidth;
     u->updateDynamicBuffer(r.ubuf.get(), 0, sizeof un, &un);

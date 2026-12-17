@@ -49,6 +49,9 @@ public:
         float lineWidth = 1;
         // A phosphor glow around what's brighter than bg, this strong (0: none).
         float glow = 0;
+        // Smooth lines shorter than this on screen fade out (device pixels; 0: none). The 3D view's
+        // far-off detail packs into sub-pixel scraps: a hatching that shimmers as the camera moves.
+        float minLength = 0;
     };
 
     GpuCanvas();

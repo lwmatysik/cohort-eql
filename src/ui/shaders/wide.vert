@@ -52,6 +52,8 @@ void main() {
     gl_Position = p + vec4(off / hv * p.w, 0.0, 0.0);
     vColour = colour;
     vAlpha = style.x * min(width, 1.0);  // thinner than a pixel: fainter instead
+    // Scraps shorter than params.w pixels fade out over the last pixel (as the CPU drops them).
+    if (params.w > 0.0) vAlpha *= clamp(len - (params.w - 1.0), 0.0, 1.0);
     vDepth = dot((atB ? endB : endA) - camPos.xyz, camFwd.xyz);
     vLocal = vec3(vec2(atB ? len + ext : -ext, corner.x * ext) * p.w, p.w);
     vSeg = vec2(len, hw);
