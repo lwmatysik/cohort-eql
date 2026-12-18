@@ -991,10 +991,18 @@ Store::MobInfo Store::mobInfo(int64_t logId, const std::string& mob) {
 
 Store::ItemHistory Store::itemHistory(int64_t logId, const std::string& item) {
     ItemHistory h;
+    // Upgradable items are looted with their tier ("Handmaiden's Wristwrap +4"). The bare name, as
+    // the wiki and Search have it, means every tier of it; a name with its tier just that one.
+    const bool bare = [&] {
+        const auto plus = item.rfind(" +");
+        if (plus == std::string::npos || plus + 2 >= item.size()) return true;
+        return !std::all_of(item.begin() + static_cast<std::ptrdiff_t>(plus) + 2, item.end(), [](char c) { return c >= '0' && c <= '9'; });
+    }();
+#define EQB_ITEM_IS(col) "(" col " = ?2 OR (?3 AND substr(" col ", 1, length(?2) + 2) = ?2 || ' +'))"
     {
         Stmt q(prep("SELECT COALESCE(SUM(qty), 0), COUNT(*), COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0), "
-                    "COALESCE(SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), 0) FROM loot WHERE log_id = ? AND item = ? AND disposition IS NOT 'merged'"));
-        q.b(1, logId).b(2, item);
+                    "COALESCE(SUM(CASE WHEN disposition = 'sold' THEN qty ELSE 0 END), 0) FROM loot WHERE log_id = ?1 AND " EQB_ITEM_IS("item") " AND disposition IS NOT 'merged'"));
+        q.b(1, logId).b(2, item).b(3, static_cast<int64_t>(bare));
         if (q.step()) {
             h.looted = q.i64(0);
             h.lines = q.i64(1);
@@ -1004,28 +1012,29 @@ Store::ItemHistory Store::itemHistory(int64_t logId, const std::string& item) {
         }
     }
     {
-        Stmt q(prep("SELECT COALESCE(SUM(qty), 0), COALESCE(SUM(copper), 0) FROM sales WHERE log_id = ? AND item = ?"));
-        q.b(1, logId).b(2, item);
+        Stmt q(prep("SELECT COALESCE(SUM(qty), 0), COALESCE(SUM(copper), 0) FROM sales WHERE log_id = ?1 AND " EQB_ITEM_IS("item")));
+        q.b(1, logId).b(2, item).b(3, static_cast<int64_t>(bare));
         if (q.step()) h.auctioned = q.i64(0), h.auctionCopper = q.i64(1);
     }
     {
         Stmt q(prep("SELECT CASE WHEN source = '' THEN '(no corpse named)' ELSE source END, SUM(qty) FROM loot "
-                    "WHERE log_id = ? AND item = ? AND disposition IS NOT 'merged' GROUP BY 1 ORDER BY 2 DESC"));
-        q.b(1, logId).b(2, item);
+                    "WHERE log_id = ?1 AND " EQB_ITEM_IS("item") " AND disposition IS NOT 'merged' GROUP BY 1 ORDER BY 2 DESC"));
+        q.b(1, logId).b(2, item).b(3, static_cast<int64_t>(bare));
         while (q.step()) h.byMob.emplace_back(q.str(0), q.i64(1));
     }
     {
         Stmt q(prep("SELECT l.zone, SUM(l.qty), (SELECT COALESCE(SUM(e.end_ts - e.start_ts + 1), 0) FROM encounters e "
-                    "WHERE e.log_id = l.log_id AND e.zone = l.zone) FROM loot l WHERE l.log_id = ? AND l.item = ? AND l.disposition IS NOT 'merged' "
+                    "WHERE e.log_id = l.log_id AND e.zone = l.zone) FROM loot l WHERE l.log_id = ?1 AND " EQB_ITEM_IS("l.item") " AND l.disposition IS NOT 'merged' "
                     "GROUP BY l.zone ORDER BY 2 DESC"));
-        q.b(1, logId).b(2, item);
+        q.b(1, logId).b(2, item).b(3, static_cast<int64_t>(bare));
         while (q.step()) h.byZone.push_back({q.str(0), q.i64(1), q.i64(2)});
     }
     {
-        Stmt q(prep("SELECT date(ts, 'unixepoch', 'localtime'), SUM(qty) FROM loot WHERE log_id = ? AND item = ? AND disposition IS NOT 'merged' GROUP BY 1 ORDER BY 1"));
-        q.b(1, logId).b(2, item);
+        Stmt q(prep("SELECT date(ts, 'unixepoch', 'localtime'), SUM(qty) FROM loot WHERE log_id = ?1 AND " EQB_ITEM_IS("item") " AND disposition IS NOT 'merged' GROUP BY 1 ORDER BY 1"));
+        q.b(1, logId).b(2, item).b(3, static_cast<int64_t>(bare));
         while (q.step()) h.byDay.emplace_back(q.str(0), q.i64(1));
     }
+#undef EQB_ITEM_IS
     return h;
 }
 

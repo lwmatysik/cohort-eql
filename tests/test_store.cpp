@@ -287,6 +287,15 @@ TEST(store_gear_factions_and_hunt) {
     CHECK(merged.byMob.empty());
     CHECK(merged.byZone.empty());
     CHECK_EQ(s.loot(row.id, "Silver Amulet +3", 10).size(), size_t(1));  // still in the Loot tab
+    // The bare name (from Search or the wiki) means every tier of it; a tiered name just that tier.
+    const auto amulet = s.itemHistory(row.id, "Silver Amulet");
+    CHECK_EQ(amulet.looted, 1);  // the +2 drop, not the merge
+    CHECK_EQ(amulet.byMob.size(), size_t(1));
+    CHECK_EQ(amulet.byMob[0].first, "a skeletal monk");
+    CHECK_EQ(s.itemHistory(row.id, "Fine Steel Scimitar").looted, 1);  // looted +2, combined into +4
+    CHECK_EQ(s.itemHistory(row.id, "Fine Steel Scimitar +2").looted, 1);
+    CHECK_EQ(s.itemHistory(row.id, "Fine Steel Scimitar +4").looted, 0);
+    CHECK_EQ(s.itemHistory(row.id, "Fine Steel").looted, 0);  // a name's start isn't the name
 
     auto f = s.factions(row.id, 0);
     CHECK_EQ(f.size(), size_t(2));

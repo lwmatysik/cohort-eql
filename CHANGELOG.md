@@ -34,6 +34,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Linux: Cohort's menu entry is listed under Games only, not Games and Utilities, so menus that
   show both no longer list it twice. The AppImage's entry is updated the next time a new version
   starts.
+- Item pages: an upgradable item looked up by name (from Search or a link) counts every tier you
+  looted - "Handmaiden's Wristwrap" includes the +1 to +4 drops and the ones combined on looting.
+  It showed nothing, since your loot carries the tier.
 
 ## 0.9.0 - 2026-12-15
 
