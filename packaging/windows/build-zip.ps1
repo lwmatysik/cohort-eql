@@ -19,8 +19,8 @@ if (-not (Test-Path "$venv\Scripts\cmake.exe")) {
 }
 $env:PATH = "$venv\Scripts;$env:PATH"
 $qt = Join-Path $cache "qt\$QtVersion\msvc2022_64"
-if (-not (Test-Path $qt)) {
-    Run aqt install-qt windows desktop $QtVersion win64_msvc2022_64 -m qtmultimedia qtspeech -O (Join-Path $cache 'qt')
+if (-not (Test-Path "$qt\bin\qsb.exe")) {  # also a cached Qt from before the GPU drawing (no shader tools)
+    Run aqt install-qt windows desktop $QtVersion win64_msvc2022_64 -m qtmultimedia qtspeech qtshadertools -O (Join-Path $cache 'qt')
 }
 
 # The compiler: Visual Studio's 64-bit build environment, taken into this shell.
@@ -33,7 +33,7 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
 
 Remove-Item -Recurse -Force build-win, pkg -ErrorAction SilentlyContinue
 Run cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qt" `
-    -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF
+    -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF -DEQB_REQUIRE_GPU=ON
 Run cmake --build build-win
 Run cmake --install build-win --prefix pkg
 Run "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations pkg\bin\cohort-eql.exe

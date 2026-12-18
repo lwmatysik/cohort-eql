@@ -53,6 +53,23 @@ Cohort follows your system's light or dark theme. **Settings > Appearance** pick
 for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a
 dark look of Cohort's own.
 
+**Settings > GPU Drawing > Draw with the GPU** has your graphics card draw the maps - 3D, 2D and the world map -
+and the charts' lines, through Vulkan on Linux (Wayland or X11), Metal on a Mac and Direct3D on
+Windows, instead of the CPU: they turn, walk and pan more smoothly and leave the CPU free for the
+game. It's off unless you turn it on, and switches over at once. If the graphics driver won't
+start, or it's a software one (what a virtual machine or a computer without a working graphics
+driver has, slower than Cohort's own drawing), Cohort draws on the CPU for the rest of that run,
+and the menu says why. Text is always drawn on the CPU either way.
+
+The same menu has three choices for how the GPU draws, each its own toggle:
+
+- **Smooth Edges** (on): the maps multisampled everywhere - the 3D view's edges, and the 2D map
+  zoomed in, which the CPU drawing leaves crisp.
+- **Smooth Lines** (on): map and chart lines drawn with soft edges and round ends and joins, the
+  same on every graphics card. Off, they're the card's own one-pixel lines.
+- **Phosphor Glow** (off): a soft glow around the maps' lines, like an old phosphor screen - at its
+  best with the 3D view's green, amber or red look.
+
 ## Searching everything
 
 The box at the top right of the window (**Ctrl+Shift+F**, or **View > Search Everything**) searches
@@ -75,7 +92,8 @@ empty box for the searches you ran lately.
   heals in it - another player's fight going on near you isn't counted.
 - **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest
-  for you, and what it's for. The **Exaltation** column (and the item's page and card) shows the
+  for you, and what it's for. An item's page opened by its name alone (from Search, say) counts
+  every tier of it you've looted; opened at a tier, that tier. The **Exaltation** column (and the item's page and card) shows the
   effect the item can give up as an exaltation - its focus, click, worn effect or proc - green
   when it's new to you or better than yours. Your **Auction House** sales are in the list too
   (From: *Auction House*, with what reached you after the commission - and which of your
@@ -173,6 +191,9 @@ empty box for the searches you ran lately.
     rather than drops.
   - **Track** the ones you're doing (they lead the list); **I turned it in** when you have - hand-ins
     aren't in the log. **Hunt what's missing** puts the rest on your treasure hunt.
+  - A quest's page lays out the wiki's walkthrough: a heading for each part, numbered steps, optional
+    steps greyed, warnings in a highlighted box, dialogue as a conversation, and the quest's items
+    linked where the steps name them, with ✓ on the ones you have.
   - Show **Plane of Sky** or **Epics** on their own.
 - **Achievements** - from `/outputfile achievements`: by category, how many are done, each one's
   steps, and the counts ("2,167 / 10,000"). The race, class and deity unlocks are under *Untapped
@@ -426,6 +447,9 @@ settings aren't in the AppImage, so they carry over.
   the file as soon as the game says it's written.
 - **The overlays won't move, or their menus don't open** - **View > Overlays Click Through to the
   Game** is on: turn it off.
+- **The maps or charts are blank or flicker with Draw with the GPU on** - turn **Settings > GPU
+  Drawing > Draw with the GPU** off; the CPU draws the same pictures. On Linux, a missing or broken Vulkan driver is the usual
+  cause (`vulkaninfo` tells you). Starting Cohort with `EQB_GPU=0` keeps it off for that run.
 - **Cohort feels slow** - start it with `EQB_PROFILE=1` (from a terminal) and it prints, every 30
   seconds, what each part of its work costs, and once, how long each tab takes to refresh. Those
   lines are what to send with a bug report.

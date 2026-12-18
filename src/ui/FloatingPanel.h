@@ -1,5 +1,6 @@
 #pragma once
 #include <QElapsedTimer>
+#include <QPixmap>
 #include <QWidget>
 
 #include "ui/Platform.h"
@@ -60,7 +61,13 @@ private:
     QPoint clampToScreen(QPoint margin) const;
     void showMenu(const QPoint& globalPos, const QPoint& local);
 
+    void paintChrome(QPainter& p);  // the panel's ground, header and grip
+
     QString key_, title_, right_;
+    // The chrome as last drawn, and what it was drawn for: the overlays repaint up to ten times a
+    // second while something fades, and the antialiased rounded panel is the dear part of that.
+    QPixmap chrome_;
+    QString chromeKey_;
     bool live_ = false;
     bool locked_ = false;
     int opacity_ = 220;

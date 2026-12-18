@@ -14,6 +14,9 @@
 
 #include "core/Floor.h"
 #include "core/GameData.h"
+#ifdef EQB_GPU
+#include "ui/GpuCanvas.h"
+#endif
 
 namespace eqb::ui {
 
@@ -79,6 +82,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void hideEvent(QHideEvent*) override;  // lets go of its GPU memory
     void wheelEvent(QWheelEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
@@ -90,6 +94,16 @@ private:
     void rebuild();
     QTransform view() const;
     const MapMarker* markerAt(QPointF pos) const;
+    void paintMarks(QPainter& p);
+public:
+    void bench(int frames);  // test runs: pan `frames` frames, printing the time a frame
+private:
+    // The lines drawn by the GPU (Settings > Draw with the GPU), as a picture; null if it can't.
+    QImage gpuLines();
+    uint64_t linesGen_ = 0, meshGen_ = ~0ull;  // rebuild()s, and the one the GPU last got
+#ifdef EQB_GPU
+    std::unique_ptr<GpuCanvas> gpu_;
+#endif
 
     MapContent c_;
     struct Batch { QColor colour; QVector<QLineF> lines; };
@@ -114,6 +128,7 @@ QColor depthShade(const QColor& c, int bucket, int buckets);
 // The 3D view: vector lines on black, darker when far, like an early-80s dungeon crawl.
 // Orbit with the mouse, or walk (W A S D, mouse or arrows to turn, Q/E or Space/C up and down,
 // Shift to run). Redraws only when something moves.
+
 class WireView : public QWidget {
     Q_OBJECT
 public:
@@ -164,6 +179,40 @@ private:
     struct Seg { V3 a, b; QRgb rgb; };
     struct Cam { V3 pos, fwd, right, up; };
     Cam camera() const;
+    // The camera's projection onto a picture `dev` device pixels big: shared by the CPU drawing, the
+    // GPU drawing and the overlay over either.
+    static constexpr int kShadeBuckets = 6;  // depth bands, near (bright) to far (dim)
+    struct Proj {
+        Cam cam;
+        float w = 1, h = 1, focal = 1, nearZ = 1, fog = 1;
+        qreal dpr = 1;
+        V3 toCam(const V3& v) const;
+        QPointF toScreen(const V3& c) const;  // camera space to device pixels
+        bool clipLine(V3 a, V3 b, QLineF& out) const;
+        int bucketOf(float depth) const;
+    };
+    Proj proj(QSize dev, qreal dpr) const;
+    void paintScene(const Proj& pj);
+    void paintOverlay(QPainter& p, const Proj& pj);
+    // The scene drawn by the GPU (Settings > Draw with the GPU) into frame_; false if it can't, and
+    // the CPU draws it.
+    bool paintGpu(const Proj& pj, QSize dev);
+public:
+    // Test runs: turn the camera `frames` times, drawing each; prints the CPU and wall time a frame.
+    void bench(int frames);
+private:
+#ifdef EQB_GPU
+    GpuCanvas::Frame gpuFrame(const Proj& pj);
+    std::unique_ptr<GpuCanvas> gpu_;
+#endif
+    uint64_t shapeGen_ = 0;  // counts buildShape()s, so the GPU knows when to send the walls again
+    struct MeshKey {
+        uint64_t shape = ~0ull;
+        float wall = -1;
+        bool solid = false, floors = false;
+        int phosphor = -1;
+        bool operator==(const MeshKey&) const = default;
+    } meshKey_;
     void tick();
     void wake();  // make sure the timer runs while something needs animating
     void placeWalker();

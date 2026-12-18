@@ -4,15 +4,19 @@
 
 #include <QColor>
 #include <QFrame>
+#include <QPixmap>
 #include <QWidget>
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 class QLabel;
 class QVBoxLayout;
 
 namespace eqb::ui {
+
+class GpuCanvas;
 
 // Chart colours. Validated pairs (CVD and normal-vision separation, contrast) for the dark and light
 // surfaces; "You" is the same yellow in the meter, the overlay and every chart.
@@ -77,6 +81,7 @@ public:
         bool area = false;
     };
     explicit TimeChart(QWidget* parent = nullptr);
+    ~TimeChart() override;
     void setData(std::vector<Series> series, const QString& unit);
     void setEmptyText(const QString& t);
     // How an x index reads on the axis and in the readout (default: elapsed m:ss).
@@ -88,10 +93,13 @@ protected:
     void mouseMoveEvent(QMouseEvent*) override;
     void leaveEvent(QEvent*) override;
     void changeEvent(QEvent*) override;
+    void hideEvent(QHideEvent*) override;
 
 private:
     QRectF plotRect() const;
     void paintChart(QPainter& p);  // everything but the hover readout
+    // The series' lines and areas drawn by the GPU onto `p`; false to draw them on the CPU.
+    bool paintSeriesGpu(QPainter& p, const QRectF& pr);
     std::vector<Series> series_;
     QString unit_, empty_;
     std::function<QString(int)> xLabel_;
@@ -102,6 +110,9 @@ private:
     // and hovering on every mouse move, and stroking its antialiased lines is the costly part.
     QPixmap cache_;
     bool dirty_ = true;
+#ifdef EQB_GPU
+    std::unique_ptr<GpuCanvas> gpu_;
+#endif
 };
 
 // A handful of bars from a common baseline, each with its own hover tooltip.
@@ -165,13 +176,14 @@ public:
         std::vector<QPointF> points;  // by x; a NaN y breaks the line there
     };
     explicit LineChart(QWidget* parent = nullptr);
+    ~LineChart() override;
     void setData(std::vector<Series> series);
-    void setEmptyText(const QString& t) { empty_ = t; update(); }
+    void setEmptyText(const QString& t) { empty_ = t, dirty_ = true, update(); }
     void setAxisLabels(std::function<QString(double)> x, std::function<QString(double)> y) {
-        xText_ = std::move(x), yText_ = std::move(y);
+        xText_ = std::move(x), yText_ = std::move(y), dirty_ = true;
     }
-    void setXTitle(const QString& t) { xTitle_ = t; }
-    void setGreyName(const QString& t) { greyName_ = t; }  // the legend's entry for the grey series
+    void setXTitle(const QString& t) { xTitle_ = t, dirty_ = true; }
+    void setGreyName(const QString& t) { greyName_ = t, dirty_ = true; }  // the legend's entry for the grey series
     // A point as the readout says it (default: the y label).
     void setReadout(std::function<QString(const Series&, QPointF)> f) { readout_ = std::move(f); }
     QSize sizeHint() const override { return QSize(600, 260); }
@@ -180,17 +192,28 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void leaveEvent(QEvent*) override;
+    void changeEvent(QEvent*) override;
+    void hideEvent(QHideEvent*) override;
 
 private:
     QRectF plotRect() const;
     QPointF map(QPointF v, const QRectF& r) const;
     int legendHeight() const;
+    void paintChart(QPainter& p);  // everything but the hover readout
+    void paintLines(QPainter& p, const QRectF& r);
     std::vector<Series> series_;
     QString empty_, xTitle_, greyName_;
     std::function<QString(double)> xText_, yText_;
     std::function<QString(const Series&, QPointF)> readout_;
     double x0_ = 0, x1_ = 1, y0_ = 0, y1_ = 1, xStep_ = 1, yStep_ = 1;
     double hoverX_ = -1;  // in pixels; < 0: none
+    // Drawn once per change of data, size or look; hovering only draws the readout over it (the
+    // levelling chart has a grey line per level, all stroked again on every mouse move before).
+    QPixmap cache_;
+    bool dirty_ = true;
+#ifdef EQB_GPU
+    std::unique_ptr<GpuCanvas> gpu_;
+#endif
 };
 
 }  // namespace eqb::ui

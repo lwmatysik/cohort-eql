@@ -13,13 +13,13 @@ if [ ! -x "$cache/venv/bin/cmake" ]; then
 fi
 export PATH="$cache/venv/bin:$PATH"
 qt="$cache/qt/$QT_VERSION/macos"
-if [ ! -d "$qt" ]; then
-  aqt install-qt mac desktop "$QT_VERSION" clang_64 -m qtmultimedia qtspeech -O "$cache/qt"
+if [ ! -x "$qt/bin/qsb" ]; then  # also a cached Qt from before the GPU drawing (no shader tools)
+  aqt install-qt mac desktop "$QT_VERSION" clang_64 -m qtmultimedia qtspeech qtshadertools -O "$cache/qt"
 fi
 rm -rf build-mac pkg
 cmake -S . -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" \
   "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
-  -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF
+  -DEQB_BUILD_TESTS=OFF -DEQB_BUILD_TOOLS=OFF -DEQB_REQUIRE_GPU=ON
 cmake --build build-mac
 cmake --install build-mac --prefix pkg
 "$qt/bin/macdeployqt" pkg/cohort-eql.app -dmg

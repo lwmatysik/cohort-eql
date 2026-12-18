@@ -133,7 +133,29 @@ void FloatingPanel::saveGeometry() {
 }
 
 void FloatingPanel::paintEvent(QPaintEvent*) {
+    const qreal dpr = devicePixelRatioF();
+    const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9")
+                            .arg(width())
+                            .arg(height())
+                            .arg(dpr)
+                            .arg(opacity_)
+                            .arg(live_)
+                            .arg(locked_)
+                            .arg(font().key(), title_, right_);
+    if (key != chromeKey_ || chrome_.isNull()) {
+        chrome_ = QPixmap((QSizeF(size()) * dpr).toSize());
+        chrome_.setDevicePixelRatio(dpr);
+        chrome_.fill(Qt::transparent);
+        QPainter cp(&chrome_);
+        cp.setFont(font());
+        paintChrome(cp);
+        chromeKey_ = key;
+    }
     QPainter p(this);
+    p.drawPixmap(0, 0, chrome_);
+}
+
+void FloatingPanel::paintChrome(QPainter& p) {
     p.setRenderHint(QPainter::Antialiasing);
     const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     p.setPen(QColor(60, 66, 78, std::min(255, opacity_ + 20)));

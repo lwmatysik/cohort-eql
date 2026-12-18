@@ -41,6 +41,7 @@
 #include "core/Knowledge.h"
 #include "core/Paths.h"
 #include "ui/CombatPanel.h"
+#include "ui/Gpu.h"
 #include "ui/OverlayWindow.h"
 #include "ui/Overview.h"
 #include "ui/Pages.h"
@@ -370,6 +371,7 @@ void MainWindow::buildMenus() {
     connect(searchPage_, &SearchPage::searchRequested, this, &MainWindow::runSearch);
 
     QMenu* set = menuBar()->addMenu(tr("&Settings"));
+    set->setToolTipsVisible(true);
     QAction* follow = set->addAction(tr("&Follow Active Character"), this, [this](bool on) {
         engine_.setAutoFollow(on);
         settings().setValue("AutoFollow", on);
@@ -392,6 +394,48 @@ void MainWindow::buildMenus() {
         a->setCheckable(true);
         a->setChecked(appearance() == mode);
         looks->addAction(a);
+    }
+    if (gpu::compiledIn()) {
+        // Maps and charts drawn by the graphics card (Vulkan, Metal or Direct3D), and how.
+        QMenu* gm = set->addMenu(tr("&GPU Drawing"));
+        gm->setToolTipsVisible(true);
+        auto* g = gm->addAction(tr("Draw with the &GPU"));
+        g->setCheckable(true);
+        gm->addSeparator();
+        auto option = [&](const QString& label, const QString& tip, bool (*get)(), void (*put)(bool)) {
+            auto* a = gm->addAction(label);
+            a->setCheckable(true);
+            a->setToolTip(tip);
+            connect(gm, &QMenu::aboutToShow, a, [a, get] {
+                a->setChecked(get());
+                a->setEnabled(gpu::enabled());
+            });
+            connect(a, &QAction::triggered, this, [put](bool on) { put(on); });
+        };
+        option(tr("Smooth &Edges"),
+               tr("The maps multisampled (4x) everywhere - the 3D view's edges and the 2D map zoomed in too, which "
+                  "the CPU drawing leaves crisp. Next to free on the graphics card."),
+               &gpu::smoothEdges, &gpu::setSmoothEdges);
+        option(tr("Smooth &Lines"),
+               tr("Map and chart lines drawn as soft-edged strips with round ends and joins, the same on every "
+                  "graphics card. Off: the card's own one-pixel lines."),
+               &gpu::smoothLines, &gpu::setSmoothLines);
+        option(tr("Phosphor G&low"),
+               tr("A soft glow around the maps' lines, like an old phosphor screen."), &gpu::glow, &gpu::setGlow);
+        connect(gm, &QMenu::aboutToShow, g, [g] {
+            g->setChecked(gpu::enabled());
+            const QString api = gpu::apiName() == "metal"   ? QStringLiteral("Metal")
+                                : gpu::apiName() == "d3d11" ? QStringLiteral("Direct3D")
+                                : gpu::apiName() == "d3d12" ? QStringLiteral("Direct3D 12")
+                                : gpu::apiName() == "opengl" ? QStringLiteral("OpenGL")
+                                                             : QStringLiteral("Vulkan");
+            g->setToolTip(gpu::failure().isEmpty()
+                              ? tr("The maps and charts drawn by your graphics card (%1) instead of the CPU: smoother, and lighter on "
+                                   "the CPU while you play. Off draws everything on the CPU, as before.").arg(api)
+                              : tr("Off for now: %1. Cohort went back to drawing on the CPU; it tries again next start.")
+                                    .arg(gpu::failure()));
+        });
+        connect(g, &QAction::triggered, this, [](bool on) { gpu::setEnabled(on); });
     }
     if (!desktop::appImage().isEmpty()) {  // an AppImage: the desktop doesn't know it unless it's added
         auto* entry = set->addAction(tr("&Applications Menu Entry"));
