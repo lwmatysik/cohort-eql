@@ -219,6 +219,9 @@ private:
     void wake();  // make sure the timer runs while something needs animating
     void placeWalker();
     void faceOpenSpace();  // turn the walker toward the longest clear view
+    // Walking: where to stand to look at `p`, coming from `from`: a few steps off, with no wall between.
+    V3 viewpoint(const V3& p, const V3& from) const;
+    V3 standing(V3 eye) const;  // ...once you've dropped to the floor there
     QColor ink() const;
     // Walking: segments near a point (map axes east/north), via a coarse grid.
     void buildShape();   // walls, wall corners, the walking grid and the floors, from c_
@@ -277,7 +280,7 @@ private:
         bool active = false;
         float t = 0;
         V3 fromTarget, toTarget, fromEye, toEye;
-        float fromDist = 0, toDist = 0, fromYaw = 0, toYaw = 0;
+        float fromDist = 0, toDist = 0, fromYaw = 0, toYaw = 0, fromPitch = 0, toPitch = 0;
     } fly_;
 };
 

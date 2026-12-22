@@ -525,6 +525,7 @@ QColor depthShade(const QColor& c, int bucket, int buckets) {
 namespace {
 constexpr float kCell = 64;      // collision grid cell, map units
 constexpr float kEye = 6;        // eye height over the floor
+constexpr float kPin = 4;        // a pin's height over it
 constexpr float kRadius = 2.5f;  // how close to a wall you can stand
 qint64 cellKey(int cx, int cy) { return (static_cast<qint64>(cx) << 32) ^ static_cast<qint64>(static_cast<quint32>(cy)); }
 }  // namespace
@@ -968,6 +969,30 @@ void WireView::setWalking(bool on) {
     update();
 }
 
+WireView::V3 WireView::standing(V3 eye) const {
+    const float feet = eye.z - kEye;
+    float h = 0;  // (as tick() has it)
+    if (collide_ && floors_ && (floor_.heightAt(eye.x, eye.y, feet, 14, 8, &h) || floor_.heightAt(eye.x, eye.y, feet, 600, 8, &h)))
+        eye.z = h + kEye;
+    return eye;
+}
+
+WireView::V3 WireView::viewpoint(const V3& p, const V3& from) const {
+    const float ax = from.x - p.x, ay = from.y - p.y;
+    const float side = ax * ax + ay * ay > 1 ? std::atan2(ay, ax) : yaw_ + kPi;  // the side you come from
+    const V3 pin{p.x, p.y, p.z + kPin};
+    // On its own floor if there's a spot, else from the one below it (some mobs' heights on the wiki
+    // are well over the floor the map gives).
+    for (const auto& [away, drop] : {std::pair{40.0f, 14.0f}, {28.0f, 14.0f}, {18.0f, 14.0f}, {40.0f, 45.0f}, {28.0f, 30.0f}, {40.0f, 90.0f}, {10.0f, 14.0f}})
+        for (int i = 0; i < 16; ++i) {  // that side first, then further round it either way
+            const float a = side + static_cast<float>(i % 2 ? (i + 1) / 2 : -(i / 2)) * kPi / 8;
+            const V3 eye = standing({p.x + std::cos(a) * away, p.y + std::sin(a) * away, p.z + kEye});
+            // Not up against a wall, nor with one in between.
+            if (eye.z > p.z - drop && !blocked(pin, eye) && !hidden(eye, pin)) return eye;
+        }
+    return standing({p.x + std::cos(side) * 10, p.y + std::sin(side) * 10, p.z + kEye});
+}
+
 void WireView::flyTo(float mapX, float mapY, float mapZ) {
     ensureShape();
     const V3 p{mapX, -mapY, mapZ};
@@ -975,12 +1000,11 @@ void WireView::flyTo(float mapX, float mapY, float mapZ) {
     fly_.active = true;
     fly_.fromTarget = target_, fly_.fromEye = eye_, fly_.fromDist = dist_, fly_.fromYaw = yaw_;
     fly_.toTarget = p, fly_.toDist = 260, fly_.toYaw = yaw_;
-    if (walk_) {  // stop a few steps short, facing it
-        float dx = p.x - eye_.x, dy = p.y - eye_.y;
-        const float d = std::sqrt(dx * dx + dy * dy);
-        if (d > 1) dx /= d, dy /= d;
-        else dx = std::cos(yaw_), dy = std::sin(yaw_);
-        fly_.toEye = {p.x - dx * 40, p.y - dy * 40, p.z + kEye};
+    fly_.fromPitch = fly_.toPitch = pitch_;
+    if (walk_) {  // stop a few steps short, facing it, level (you may have been looking at the floor)
+        fly_.toEye = viewpoint(p, eye_);
+        const float dx = p.x - fly_.toEye.x, dy = p.y - fly_.toEye.y;
+        fly_.toPitch = std::atan2(p.z + kPin - fly_.toEye.z, std::sqrt(dx * dx + dy * dy));
         float to = std::atan2(dy, dx);
         while (to - yaw_ > kPi) to -= 2 * kPi;  // turn the short way round
         while (to - yaw_ < -kPi) to += 2 * kPi;
@@ -1382,7 +1406,7 @@ void WireView::paintOverlay(QPainter& p, const Proj& pj) {
         const int rank = m.kind == MapMarker::You ? 0 : m.kind == MapMarker::Exit || m.kind == MapMarker::Raid ? 1 : m.kind == MapMarker::Named ? 2 : 3;
         if (!rect().contains((toScreen(c) / dpr).toPoint())) continue;
         // Walking among solid walls, what's behind a wall stays out of sight.
-        if (walk_ && solid_ && wall_ > 0 && m.kind != MapMarker::You && hidden(eye_, V3{m.x, -m.y, m.z + 4})) continue;
+        if (walk_ && solid_ && wall_ > 0 && m.kind != MapMarker::You && hidden(eye_, V3{m.x, -m.y, m.z + kPin})) continue;
         pins.push_back({&m, c, rank});
     }
     std::sort(pins.begin(), pins.end(), [](const Pin& a, const Pin& b) { return a.rank != b.rank ? a.rank < b.rank : a.c.z < b.c.z; });
@@ -1510,6 +1534,7 @@ void WireView::tick() {
         if (walk_) {
             eye_ = mix(fly_.fromEye, fly_.toEye);
             yaw_ = fly_.fromYaw + (fly_.toYaw - fly_.fromYaw) * e;
+            pitch_ = fly_.fromPitch + (fly_.toPitch - fly_.fromPitch) * e;
         } else {
             target_ = mix(fly_.fromTarget, fly_.toTarget);
             dist_ = fly_.fromDist + (fly_.toDist - fly_.fromDist) * e;
