@@ -209,6 +209,19 @@ QJsonObject widgetJson(const Widget& w, const WidgetData* d, const AlertCenter& 
             }
             if (rows.isEmpty()) o["sub"] = QObject::tr("Nothing looted from it yet, and the wiki lists no drops");
             break;
+        case Type::Abilities:
+        case Type::Procs:
+        case Type::Fights: {
+            const CombatList list = combatList(w, *d);
+            if (!list.empty.isEmpty()) return empty(list.empty);
+            o["head"] = row(list.title, list.note);
+            for (const auto& x : list.rows) {
+                QJsonObject r = row(x.left, x.right);
+                if (x.fill >= 0) r["f"] = three(x.fill), r["c"] = list.colour.name();
+                rows.append(r);
+            }
+            break;
+        }
         case Type::Currency: {
             const auto it = d->haul.find(w.mode);
             if (it == d->haul.end()) return empty(QObject::tr("Waiting for a session to start"));

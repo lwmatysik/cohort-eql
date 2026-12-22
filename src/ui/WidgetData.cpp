@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ui/Actors.h"
+#include "ui/Charts.h"
 #include "ui/LevelingPage.h"
 #include "ui/Util.h"
 
@@ -89,6 +91,22 @@ QString metricValue(const QString& id, const WidgetData& d) {
         return compact(static_cast<double>(e->dealtBy("You", true)) / dur);
     }
     if (id == "fightTime") return e ? duration(e->duration()) : none;
+    if (id == "fightDamage") return e ? compact(static_cast<double>(e->dealtBy("You", true))) : none;
+    if (id == "share") return e && e->totalDealt ? percent(100.0 * static_cast<double>(e->dealtBy("You", true)) / static_cast<double>(e->totalDealt), 0) : none;
+    if (id == "hps" || id == "takenPs" || id == "hitRate" || id == "critRate" || id == "avoidRate" || id == "maxHit" || id == "resists") {
+        if (!e) return none;
+        // Your own, not your pets': their swings aren't yours to improve.
+        const auto& side = id == "hps" ? e->heals : id == "takenPs" || id == "avoidRate" ? e->taken : e->dealt;
+        const auto it = side.find("You");
+        const ActorStat a = it != side.end() ? it->second : ActorStat{};
+        const auto of = [&](int n, int all) { return all > 0 ? percent(100.0 * n / all, 0) : none; };
+        if (id == "hitRate") return of(a.meleeHits, a.meleeHits + a.misses);
+        if (id == "critRate") return of(a.crits, a.hits);
+        if (id == "avoidRate") return of(a.misses, a.hits + a.misses);
+        if (id == "maxHit") return a.max ? compact(static_cast<double>(a.max)) : none;
+        if (id == "resists") return QString::number(a.resists);
+        return compact(static_cast<double>(a.total) / static_cast<double>(e->duration()));
+    }
     if (id == "kills") return QString::number(s.kills);
     if (id == "killsHour") {
         const int64_t played = playedSecs(s);
@@ -142,6 +160,66 @@ std::vector<double> smooth(const std::vector<int32_t>& lane) {
         sum += lane[i];
         if (i >= 5) sum -= lane[i - 5];
         out[i] = sum / static_cast<double>(std::min<size_t>(i + 1, 5));
+    }
+    return out;
+}
+
+CombatList combatList(const Widget& w, const WidgetData& d) {
+    CombatList out;
+    const auto num = [](int64_t v) { return compact(static_cast<double>(v)); };
+    if (w.type == Type::Fights) {
+        out.title = QObject::tr("Recent fights");
+        for (const auto& e : d.snap.recent) {
+            if (static_cast<int>(out.rows.size()) >= w.rows) break;
+            const double secs = static_cast<double>(e->duration());
+            out.rows.push_back({U(e->title()), QObject::tr("%1/s  %2").arg(compact(static_cast<double>(e->dealtBy("You", true)) / secs), duration(e->duration()))});
+        }
+        if (out.rows.empty()) out.empty = QObject::tr("No fights yet");
+        return out;
+    }
+    if (!d.fight) {
+        out.empty = QObject::tr("Waiting for a fight");
+        return out;
+    }
+    const Encounter& e = *d.fight;
+    if (w.type == Type::Procs) {
+        std::vector<std::pair<QString, const ProcStat*>> list;
+        int fired = 0;
+        for (const auto& [key, p] : e.procs) list.push_back({U(p.name.empty() ? key : p.name), &p}), fired += p.count;
+        std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) {
+            const int64_t x = a.second->damage + a.second->healing, y = b.second->damage + b.second->healing;
+            return x != y ? x > y : a.second->count > b.second->count;
+        });
+        out.title = QObject::tr("Procs");
+        out.note = QObject::tr("%1 in %2").arg(fired).arg(duration(e.duration()));
+        for (const auto& [name, p] : list) {
+            if (static_cast<int>(out.rows.size()) >= w.rows) break;
+            const int64_t did = p->damage + p->healing;
+            out.rows.push_back({name, did ? QStringLiteral("×%1  %2").arg(p->count).arg(num(did)) : QStringLiteral("×%1").arg(p->count)});
+        }
+        if (out.rows.empty()) out.empty = QObject::tr("No procs yet this fight");
+        return out;
+    }
+    const bool taken = w.mode == "taken", heals = w.mode == "heals";
+    out.title = taken ? QObject::tr("What's hurting you") : heals ? QObject::tr("Your healing") : QObject::tr("Your damage");
+    out.colour = taken ? colours::taken() : heals ? colours::group() : colours::you();
+    const auto actors = buildActors(e, taken ? MeterMode::Taken : heals ? MeterMode::Heals : MeterMode::Dealt, true, d.snap.pets, d.snap.status.character);
+    const auto you = std::find_if(actors.begin(), actors.end(), [](const ActorView& a) { return a.key == "You"; });
+    std::vector<std::pair<std::string, SkillStat>> skills;
+    if (you != actors.end())
+        for (const auto& [name, s] : you->skills)
+            if (s.total > 0) skills.push_back({name, s});
+    if (skills.empty()) {
+        out.empty = taken ? QObject::tr("Nothing has hurt you this fight") : heals ? QObject::tr("No healing yet this fight") : QObject::tr("No damage yet this fight");
+        return out;
+    }
+    std::stable_sort(skills.begin(), skills.end(), [](const auto& a, const auto& b) { return a.second.total > b.second.total; });
+    out.note = num(you->total);
+    const double top = static_cast<double>(skills.front().second.total), all = static_cast<double>(std::max<int64_t>(1, you->total));
+    for (const auto& [name, s] : skills) {
+        if (static_cast<int>(out.rows.size()) >= w.rows) break;
+        out.rows.push_back({U(name), QStringLiteral("%1  %2%").arg(num(s.total)).arg(100.0 * static_cast<double>(s.total) / all, 0, 'f', 0),
+                            static_cast<double>(s.total) / top});
     }
     return out;
 }

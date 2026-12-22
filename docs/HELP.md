@@ -260,15 +260,18 @@ beneath - turn it off again to move one or use its menu.
 | Your own | View > Custom Overlays | the widgets you pick, stacked |
 
 **Custom overlays** are yours to put together. **View > Custom Overlays > New Overlay** starts from
-a ready-made one - *Grinding*, *Group fight*, *Camping a named*, *Caster*, *Currency*, *Session*,
+a ready-made one - *Grinding*, *Group fight*, *Combat detail*, *Camping a named*, *Caster*, *Currency*, *Session*,
 *Loot hunting* - or an empty
 one, and **Edit Overlays** (or right-click an overlay > **Edit This Overlay**) adds, orders and sets
 up its widgets. Changes show on the overlay as you make them. The widgets:
 
 | Widget | Shows |
 |---|---|
-| Numbers | up to four side by side: your DPS or the group's, the fight's length, kills (and kills an hour), experience an hour, time to the next level, AA an hour, level, deaths, items looted, coin (and coin an hour), Motes of Potential, damage, time played |
+| Numbers | up to four side by side: your DPS or the group's, the fight's length, your damage and share of it, healing and damage taken a second, how often you hit, crit and avoid, your biggest hit, spells resisted, kills (and kills an hour), experience an hour, time to the next level, AA an hour, level, deaths, items looted, coin (and coin an hour), Motes of Potential, damage, time played |
 | Damage meter | the fight's damage done, damage taken or healing, by player |
+| Fight breakdown | your damage or healing by ability (pets' included), or which mobs are hurting you |
+| Procs | what went off by itself this fight: how often, and the damage or healing it did |
+| Recent fights | your last fights: your DPS and how long each took |
 | Experience bar | how far into the level (or the next AA), the pace, the time and kills to go |
 | Countdowns | running timers - all, or only your spells, mezzes, abilities coming back, or respawns and triggers |
 | Buffs on you | the spells on you, soonest to end first (all, good or bad) |

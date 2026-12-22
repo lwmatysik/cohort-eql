@@ -1,5 +1,6 @@
 #pragma once
 // What the widgets show, whoever draws them: the custom overlays, or a phone's page.
+#include <QColor>
 #include <QString>
 
 #include <cstdint>
@@ -64,5 +65,18 @@ bool wantsLevel(const widgets::Widget& w);
 QString metricValue(const QString& id, const WidgetData& d);
 bool timerWanted(const AlertCenter::Countdown& c, const QString& mode);  // which a Timers widget shows
 std::vector<double> smooth(const std::vector<int32_t>& lane);            // averaged over five seconds
+
+// The combat lists (Abilities, Procs, Fights), the same wherever they're drawn.
+struct CombatList {
+    struct Row {
+        QString left, right;
+        double fill = -1;  // 0-1 of the longest bar; < 0: no bar
+    };
+    QString empty;  // set: nothing to list, and why
+    QString title, note;
+    QColor colour;  // its bars'
+    std::vector<Row> rows;
+};
+CombatList combatList(const widgets::Widget& w, const WidgetData& d);
 
 }  // namespace eqb::ui

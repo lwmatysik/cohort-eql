@@ -37,6 +37,12 @@ TEST(widget_spec_round_trip) {
         CHECK(typeFromId(typeId(t)) == t);
         const Widget d = defaultWidget(t);
         const Widget c = cleanWidget(d);
+        if (hasRows(t)) {  // a list keeps its length when saved
+            Widget seven = d;
+            seven.rows = 7;
+            const auto back = loadAll(saveAll({Overlay{newId(), "Rows", {seven}}}));
+            CHECK(back.size() == 1 && back[0].widgets.size() == 1 && back[0].widgets[0].rows == 7);
+        }
         CHECK(c.metrics == d.metrics && c.rows == d.rows && c.mode == d.mode && c.text == d.text && c.label == d.label);
     }
 }

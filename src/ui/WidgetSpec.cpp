@@ -35,6 +35,9 @@ const TypeInfo kInfo[kTypes] = {
     {Type::Drops, "drops", "Target's drops",
      "What the mob you're fighting (or last /considered) drops: how often it has for you, and what the wiki lists. "
      "Your treasure hunt and upgrades are marked."},
+    {Type::Abilities, "abilities", "Fight breakdown", "Your damage or healing by ability, or which mobs are hurting you."},
+    {Type::Procs, "procs", "Procs", "What went off by itself this fight: how often, and what it did."},
+    {Type::Fights, "fights", "Recent fights", "Your last fights: your DPS and how long each took."},
 };
 
 struct MetricInfo {
@@ -46,6 +49,15 @@ const MetricInfo kMetrics[] = {
     {"dps", "Your DPS (this fight)", "your dps"},
     {"groupDps", "Group DPS (this fight)", "group dps"},
     {"fightTime", "Fight length", "fight"},
+    {"fightDamage", "Your damage (this fight)", "dealt"},
+    {"share", "Your share of the damage (this fight)", "of damage"},
+    {"hps", "Your healing a second (this fight)", "your hps"},
+    {"takenPs", "Damage you take a second (this fight)", "taken/s"},
+    {"hitRate", "Swings that hit (this fight)", "hit"},
+    {"critRate", "Hits that crit (this fight)", "crit"},
+    {"avoidRate", "Attacks you avoided (this fight)", "avoided"},
+    {"maxHit", "Your biggest hit (this fight)", "biggest hit"},
+    {"resists", "Your spells resisted (this fight)", "resisted"},
     {"kills", "Kills this session", "kills"},
     {"killsHour", "Kills an hour", "kills/hr"},
     {"xpHour", "Experience an hour", "exp/hr"},
@@ -114,6 +126,7 @@ QList<QPair<QString, QString>> modes(Type t) {
         case Type::Buffs: return {{"all", T("All of them")}, {"good", T("Good ones")}, {"bad", T("Bad ones")}};
         case Type::Graph: return {{"you", T("Yours")}, {"group", T("Yours and your group's")}, {"taken", T("Damage you took")}};
         case Type::Clock: return {{"local", T("The time")}, {"played", T("Played this session")}, {"both", T("Both")}};
+        case Type::Abilities: return {{"dealt", T("Your damage")}, {"heals", T("Your healing")}, {"taken", T("What's hurting you")}};
         case Type::Currency: return {{"session", T("This session")}, {"today", T("Today")}};
         default: return {};
     }
@@ -143,6 +156,20 @@ QString metricShort(const QString& id) {
     return {};
 }
 
+bool hasRows(Type t) {
+    switch (t) {
+        case Type::Meter:
+        case Type::Timers:
+        case Type::Buffs:
+        case Type::Loot:
+        case Type::Drops:
+        case Type::Abilities:
+        case Type::Procs:
+        case Type::Fights: return true;
+        default: return false;
+    }
+}
+
 Widget defaultWidget(Type t) {
     Widget w;
     w.type = t;
@@ -152,7 +179,10 @@ Widget defaultWidget(Type t) {
         case Type::Timers: w.rows = 6; break;
         case Type::Buffs: w.rows = 6; break;
         case Type::Loot: w.rows = 4; break;
-        case Type::Drops: w.rows = 6; break;
+        case Type::Drops:
+        case Type::Abilities: w.rows = 6; break;
+        case Type::Procs:
+        case Type::Fights: w.rows = 5; break;
         case Type::Counter:
             w.text = "You have been slain";
             w.label = T("Deaths");
@@ -188,8 +218,7 @@ QJsonObject toJson(const Overlay& o) {
         const Widget w = cleanWidget(raw);
         QJsonObject j{{"type", typeId(w.type)}};
         if (!w.metrics.isEmpty()) j["metrics"] = QJsonArray::fromStringList(w.metrics);
-        if (w.type == Type::Meter || w.type == Type::Timers || w.type == Type::Buffs || w.type == Type::Loot || w.type == Type::Drops)
-            j["rows"] = w.rows;
+        if (hasRows(w.type)) j["rows"] = w.rows;
         if (!w.mode.isEmpty()) j["mode"] = w.mode;
         if (!w.text.isEmpty()) j["text"] = w.text;
         if (!w.label.isEmpty()) j["label"] = w.label;
@@ -299,6 +328,16 @@ QList<Overlay> starters() {
         mez.mode = "mez";
         mez.rows = 4;
         o.widgets = {w(Type::Target), cleanWidget(stats), meter, w(Type::Graph), cleanWidget(mez)};
+        out << o;
+    }
+    {
+        Overlay o{newId(), T("Combat detail"), {}};
+        Widget top = w(Type::Stats);
+        top.metrics = {"dps", "critRate", "hitRate", "takenPs"};
+        Widget hurts = w(Type::Abilities);
+        hurts.mode = "taken";
+        hurts.rows = 4;
+        o.widgets = {w(Type::Target), cleanWidget(top), w(Type::Abilities), w(Type::Procs), cleanWidget(hurts), w(Type::Fights)};
         out << o;
     }
     {

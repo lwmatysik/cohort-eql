@@ -29,13 +29,16 @@ enum class Type {
     Note,      // your own text
     Currency,  // platinum made (by where it came from) and Motes of Potential looted, by tier
     Drops,     // what your target (the mob you fight or /consider) drops, and how often
+    Abilities, // the fight by ability: your damage or healing; or by mob: what's hitting you
+    Procs,     // the fight's procs: how often, and what they did
+    Fights,    // your last fights: your DPS and how long each took
 };
-inline constexpr int kTypes = 14;
+inline constexpr int kTypes = 17;
 
 struct Widget {
     Type type = Type::Note;
     QStringList metrics;  // Stats: 1-4 metric ids (see metricIds)
-    int rows = 5;         // Meter, Timers, Buffs, Loot, Drops: 1-10
+    int rows = 5;         // the lists (see hasRows): 1-10
     QString mode;         // the widget's choice (see modes()); empty: its first
     QString text;         // Note: the text; Counter: what to look for in a line
     QString label;        // Counter, Note: a title (optional)
@@ -66,6 +69,7 @@ QStringList metricIds();
 QString metricName(const QString& id);   // "Kills an hour"
 QString metricShort(const QString& id);  // "kills/hr" (under the number)
 
+bool hasRows(Type t);          // a list, with a most-rows choice
 Widget defaultWidget(Type t);  // a sensible start for each kind
 
 // Clamped and cleaned: what the rest of the app can rely on.

@@ -143,6 +143,12 @@ int CustomOverlay::shownRows(const Widget& w) const {
             break;
         case Type::Loot: n = data_ ? static_cast<int>(data_->loot.size()) : 0; break;
         case Type::Drops: n = data_ ? static_cast<int>(data_->drops.size()) : 0; break;
+        case Type::Abilities:
+        case Type::Procs:
+        case Type::Fights:
+            n = data_ ? static_cast<int>(combatList(w, *data_).rows.size()) : 0;
+            if (!n) return 0;  // (its one line says so)
+            break;
         case Type::Currency:
             if (data_)
                 if (const auto it = data_->haul.find(w.mode); it != data_->haul.end()) n = static_cast<int>(moteTiers(it->second).size());
@@ -171,6 +177,9 @@ int CustomOverlay::heightOf(const Widget& w, int width, bool full) const {
         case Type::Counter: return line + fm.height();
         case Type::Currency: return big.height() + line + (full ? std::max(shownRows(w), 6) : shownRows(w)) * line;
         case Type::Drops: return line + rows * line;
+        case Type::Abilities:
+        case Type::Procs:
+        case Type::Fights: return line + rows * (line + 2);
         case Type::Note: {
             const QRect b = fm.boundingRect(QRect(0, 0, std::max(40, width), 10000), Qt::TextWordWrap, w.text);
             return (w.label.isEmpty() ? 0 : line) + b.height();
@@ -513,6 +522,31 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
                 const QColor colour = row.hunt ? QColor(255, 206, 84) : row.upgrade ? QColor(120, 214, 120) : dim ? kDim : kText;
                 pair(p, QRect(x, rr.top(), rr.right() - x, rr.height()), name, rate, colour, kDim);
                 y += line;
+            }
+            break;
+        }
+        case Type::Abilities:
+        case Type::Procs:
+        case Type::Fights: {
+            const CombatList list = combatList(w, *d);
+            if (!list.empty.isEmpty()) return waiting(list.empty);
+            QFont bold = font();
+            bold.setBold(true);
+            p.setFont(bold);
+            pair(p, QRect(r.left(), r.top(), r.width(), line), list.title, list.note, kText, kDim);
+            p.setFont(font());
+            int y = r.top() + line;
+            for (const auto& x : list.rows) {
+                const QRect row(r.left(), y, r.width(), line);
+                if (x.fill >= 0) {
+                    QColor c = list.colour;
+                    c.setAlpha(120);
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(c);
+                    p.drawRoundedRect(QRectF(row.left(), row.top() + 1, std::max(4.0, row.width() * x.fill), row.height() - 2), 3, 3);
+                    pair(p, row.adjusted(5, 0, -5, 0), x.left, x.right, kText, kText);
+                } else pair(p, row, x.left, x.right, kText, kDim);
+                y += line + 2;
             }
             break;
         }
