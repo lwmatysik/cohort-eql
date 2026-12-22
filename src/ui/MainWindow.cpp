@@ -247,6 +247,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     });
     connect(searchPage_, &SearchPage::openExalt, this, [hunt](const QString& effect) { hunt->openFinder(effect); });
     setCentralWidget(tabs_);
+    paceSplitters(tabs_);
 
     statusMain_ = new QLabel(this);
     statusChar_ = new QLabel(this);

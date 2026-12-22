@@ -6,11 +6,14 @@
 
 #include <QApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QPalette>
 #include <QSplitter>
+#include <QSplitterHandle>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleHints>
@@ -275,6 +278,59 @@ void keepSplitter(QSplitter* splitter, const QString& key) {
     save->setInterval(400);
     QObject::connect(save, &QTimer::timeout, splitter, [splitter, key] { settings().setValue(key, splitter->saveState()); });
     QObject::connect(splitter, &QSplitter::splitterMoved, save, qOverload<>(&QTimer::start));
+}
+
+namespace {
+class DragPace : public QObject {
+public:
+    explicit DragPace(QSplitterHandle* h) : QObject(h), h_(h) {
+        next_.setSingleShot(true);
+        next_.setTimerType(Qt::PreciseTimer);
+        connect(&next_, &QTimer::timeout, this, [this] { move(); });
+        h->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* e) override {
+        if (sending_) return false;
+        if (e->type() == QEvent::MouseMove) {
+            const auto* m = static_cast<QMouseEvent*>(e);
+            if (!(m->buttons() & Qt::LeftButton)) return false;
+            at_ = m->globalPosition();
+            mods_ = m->modifiers();
+            waiting_ = true;
+            const qint64 since = last_.isValid() ? last_.elapsed() : kGap;
+            if (since >= kGap) move();
+            else if (!next_.isActive()) next_.start(static_cast<int>(kGap - since));
+            return true;
+        }
+        if (e->type() == QEvent::MouseButtonRelease) move();  // end up exactly where it was let go
+        return false;
+    }
+
+private:
+    static constexpr qint64 kGap = 25;  // ms
+    void move() {
+        next_.stop();
+        if (!waiting_) return;
+        waiting_ = false;
+        last_.start();
+        QMouseEvent m(QEvent::MouseMove, h_->mapFromGlobal(at_), at_, Qt::NoButton, Qt::LeftButton, mods_);
+        sending_ = true;
+        QCoreApplication::sendEvent(h_, &m);
+        sending_ = false;
+    }
+    QSplitterHandle* h_;
+    QTimer next_;
+    QElapsedTimer last_;
+    QPointF at_;
+    Qt::KeyboardModifiers mods_;
+    bool waiting_ = false, sending_ = false;
+};
+}  // namespace
+
+void paceSplitters(QWidget* root) {
+    for (auto* h : root->findChildren<QSplitterHandle*>()) new DragPace(h);
 }
 
 QTableView* makeTable(FnModel* model, const std::vector<int>& widths, QWidget* parent) {

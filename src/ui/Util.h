@@ -75,6 +75,9 @@ QSettings& settings();
 // a drag stops - not on every pixel of it (each save rewrites the settings file, and a drag is
 // hundreds of moves).
 void keepSplitter(QSplitter* splitter, const QString& key);
+// Dragging any divider under `root` lays out and redraws both sides at most 40 times a second. Qt
+// does it for every mouse move, and a gaming mouse sends a thousand a second.
+void paceSplitters(QWidget* root);
 
 // A table model whose cells come from a callback. Lists here are rebuilt from snapshots or SQL
 // results, so the model only needs to know how many rows there are and how to draw one.

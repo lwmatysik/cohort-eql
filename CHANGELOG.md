@@ -17,6 +17,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   ability, or which mobs are hurting you), **Procs** and **Recent fights**. *Numbers* can show how
   often you hit, crit and avoid, your biggest hit, share of the damage, healing and damage taken a
   second, and spells resisted. A ready-made *Combat detail* layout has them together.
+- Dragging the dividers between panes takes far less CPU, above all with a gaming mouse: everything
+  was laid out and drawn again on each of its moves, up to a thousand a second.
 - **AA an hour** is now over your whole session, waits between kills included, and to a tenth. It
   counted only the busy minutes of the last hour, so one point at a slow camp could read 9 an hour.
 - The *Camping a named* layout's note no longer looks like a live alert ("Placeholders up"): it's a
