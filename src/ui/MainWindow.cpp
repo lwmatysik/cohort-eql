@@ -268,8 +268,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     sharing->setToolTip(tr("Cohort is answering phones and tablets on your network: View > Phone or Tablet turns it off"));
     statusBar()->addPermanentWidget(sharing);
     const auto say = [this, sharing] {
-        sharing->setVisible(phone_->on());
-        sharing->setText(tr("Phone sharing on (%1)").arg(phone_->server().phones()));
+        sharing->setVisible(phone_->on() || phone_->paused());
+        sharing->setText(phone_->on() ? tr("Phone sharing on (%1)").arg(phone_->server().phones()) : tr("Phone sharing paused: another network"));
     };
     connect(phone_, &PhoneView::changed, sharing, say);
     say();

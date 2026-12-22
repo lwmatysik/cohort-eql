@@ -287,7 +287,9 @@ PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* wind
             if (o.id == id) return widgets::forPhone(o);
         return QJsonObject();
     };
-    connect(&follow_, &QTimer::timeout, this, &PhoneView::follow);
+    connect(&tick_, &QTimer::timeout, this, &PhoneView::tick);
+    // Codes from before 0.12 went over the network as they were: those are done with.
+    if (!server_.pretending()) settings().remove("Phone/Code");
     server_.catalog = [this] { return catalog(); };
     server_.render = [this](const Widget& w) { return widgetJson(w, &customs_.data(), alerts_); };
     server_.map = [this](const QString& key) { return customs_.data().map && customs_.data().map->key == key ? customs_.data().map->json() : QByteArray(); };
@@ -313,57 +315,115 @@ PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* wind
 }
 
 bool PhoneView::setOn(bool on, QString* err) {
-    if (on == server_.running()) return true;
-    if (server_.pretending()) {
-        if (on) server_.start({}, 0, err);
-        else server_.stop();
-    } else if (on) {
-        const auto at = PhoneServer::pick(places(), settings().value("Phone/Address").toString());
-        if (!at) {
-            if (err) *err = places().isEmpty() ? tr("this computer doesn't seem to be on a home network.")
-                                               : tr("this computer isn't on the network it was shared on. Pick the one it's on now.");
-            return false;
-        }
-        QString code = settings().value("Phone/Code").toString();
-        if (code.size() != 22) settings().setValue("Phone/Code", code = PhoneServer::newCode());
-        server_.setCode(code);
-        if (!server_.start(*at, static_cast<quint16>(settings().value("Phone/Port", kPort).toUInt()), err)) return false;
-        settings().setValue("Phone/Address", at->text());
-        follow_.start(10000);
-    } else {
+    if (on == wanted_) return true;
+    wanted_ = on;
+    timedOut_ = false;
+    misses_ = 0;
+    if (!on) {
         server_.stop();
-        follow_.stop();
+        tick_.stop();
+        okForNow_.clear();
+        offAt_ = 0;
+    } else if (server_.pretending()) {
+        server_.start({}, 0, err);
+    } else {
+        look();
+        if (!begin(err)) return wanted_ = false;
+        startClock();
+        tick_.start(10000);
     }
     emit changed();
     return true;
 }
 
+// Opens the port, if this is a network you said yes to. False: it is, and that failed.
+bool PhoneView::begin(QString* err) {
+    const auto at = home::known(here_, settings().value("Phone/Network").toString(), settings().value("Phone/Address").toString(), okForNow_);
+    if (!at) return true;
+    QString code = settings().value("Phone/PairingKey").toString();
+    if (code.size() != 22) settings().setValue("Phone/PairingKey", code = PhoneServer::newCode());
+    server_.setCode(code);
+    if (!server_.start(at->place, static_cast<quint16>(settings().value("Phone/Port", kPort).toUInt()), err)) return false;
+    settings().setValue("Phone/Address", at->place.text());
+    at_ = *at;
+    misses_ = 0;
+    return true;
+}
+
+void PhoneView::tick() {
+    if (offAt_ && QDateTime::currentMSecsSinceEpoch() >= offAt_) {
+        setOn(false);
+        timedOut_ = true;
+        emit changed();
+        return;
+    }
+    look();
+    const bool was = on();
+    if (was && !home::still(here_, at_, misses_)) {
+        server_.stop();
+        okForNow_.clear();
+    }
+    if (!on()) begin(nullptr);
+    if (was || on()) emit changed();
+}
+
+void PhoneView::look() {
+    if (server_.pretending()) return;
+    here_.clear();
+    for (const auto& p : places()) here_ << home::Here{p, home::router(p)};
+}
+
+bool PhoneView::trusted(const QString& address) const {
+    if (server_.pretending()) return true;
+    const QString yes = settings().value("Phone/Network").toString();
+    return std::any_of(here_.begin(), here_.end(), [&](const home::Here& h) {
+        return h.place.address.toString() == address && ((!yes.isEmpty() && h.router == yes) || (h.router.isEmpty() && h.place.text() == okForNow_));
+    });
+}
+
+void PhoneView::trust(const QString& address) {
+    for (const auto& h : here_) {
+        if (h.place.address.toString() != address) continue;
+        settings().setValue("Phone/Network", h.router);
+        settings().setValue("Phone/Address", h.place.text());
+        okForNow_ = h.router.isEmpty() ? h.place.text() : QString();
+    }
+}
+
+int PhoneView::offAfter() const { return std::max(0, settings().value("Phone/OffAfterMinutes", 0).toInt()); }
+
+void PhoneView::setOffAfter(int minutes) {
+    settings().setValue("Phone/OffAfterMinutes", minutes);
+    startClock();
+    emit changed();
+}
+
+void PhoneView::startClock() { offAt_ = wanted_ && offAfter() ? QDateTime::currentMSecsSinceEpoch() + offAfter() * 60000LL : 0; }
+
 void PhoneView::useAddress(const QString& address) {
-    if (server_.pretending() || address == this->address()) return;
-    for (const auto& p : places())
-        if (p.address.toString() == address) {
-            settings().setValue("Phone/Address", p.text());
-            if (!on()) return;
-            setOn(false);
-            setOn(true);
-            return;
-        }
+    if (server_.pretending()) return;
+    trust(address);
+    if (!wanted_) return;
+    server_.stop();
+    begin(nullptr);
+    emit changed();
+}
+
+QStringList PhoneView::addresses() const {
+    if (server_.pretending()) return {server_.place().address.toString()};
+    QStringList out;
+    for (const auto& h : here_) out << h.place.address.toString();
+    return out;
 }
 
 QString PhoneView::address() const {
-    if (on()) return server_.place().address.toString();
-    const auto at = PhoneServer::pick(places(), settings().value("Phone/Address").toString());
-    return at ? at->address.toString() : QString();
-}
-
-// The router's given this computer another address on the same network: listen there instead.
-void PhoneView::follow() {
-    const auto now = places();
-    if (now.contains(server_.place())) return;
-    const auto at = PhoneServer::pick(now, server_.place().text());
-    if (!at) return;  // off that network: nothing can reach it till it's back
-    setOn(false);
-    setOn(true);
+    if (on() || server_.pretending()) return server_.place().address.toString();
+    if (here_.isEmpty()) return {};
+    const QString last = settings().value("Phone/Address").toString();
+    if (const auto at = home::known(here_, settings().value("Phone/Network").toString(), last, okForNow_)) return at->place.address.toString();
+    QList<PhoneServer::Place> all;
+    for (const auto& h : here_) all << h.place;
+    return PhoneServer::pick(all, last).value_or(all.front()).address.toString();
 }
 
 void PhoneView::alert(const QString& text, const QString& sound) {
@@ -381,7 +441,7 @@ QString PhoneView::soundUrl(const QString& sound) const {
 
 void PhoneView::newCode() {
     const QString code = PhoneServer::newCode();
-    settings().setValue("Phone/Code", code);
+    settings().setValue("Phone/PairingKey", code);
     server_.setCode(code);
     emit changed();
 }
@@ -395,7 +455,6 @@ QString PhoneView::link(const QString& address) const {
 }
 
 QList<PhoneServer::Place> PhoneView::places() const {
-    if (server_.pretending()) return {server_.place()};
     QList<PhoneServer::Place> wired, other;
     for (const QNetworkInterface& i : QNetworkInterface::allInterfaces()) {
         const auto f = i.flags();
@@ -439,6 +498,8 @@ void PhoneView::openDialog() {
         dialog_ = new PhoneDialog(*this, window_);
         dialog_->setAttribute(Qt::WA_DeleteOnClose);
     }
+    look();
+    emit changed();
     dialog_->show();
     dialog_->raise();
     dialog_->activateWindow();
@@ -453,12 +514,31 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
                                 "device itself. It has to be on the same network as this computer."));
     intro->setWordWrap(true);
     v->addWidget(intro);
+    auto* careful = new QLabel(tr("<b>Only on a network you trust, like your home's.</b><br>Not on public Wi-Fi - a hotel, coffee shop, pub, "
+                                  "restaurant or airport. The connection isn't encrypted, so others there could see your widgets."));
+    careful->setWordWrap(true);
+    careful->setObjectName("careful");
+    careful->setStyleSheet("#careful { border: 2px solid #e0a030; border-radius: 6px; padding: 8px; background: rgba(224, 160, 48, 40); }");
+    v->addWidget(careful);
     on_ = new QCheckBox(tr("Share with my phone now"));
     v->addWidget(on_);
     start_ = new QCheckBox(tr("Turn it on whenever Cohort starts"));
     start_->setChecked(settings().value("Phone/StartWithCohort", false).toBool());
     v->addWidget(start_);
+    {
+        auto* line = new QHBoxLayout;
+        line->addWidget(new QLabel(tr("Turn it off by itself")));
+        off_ = new QComboBox;
+        off_->addItem(tr("Never"), 0);
+        for (const int h : {1, 2, 4, 8}) off_->addItem(h == 1 ? tr("After 1 hour") : tr("After %1 hours").arg(h), h * 60);
+        if (off_->findData(view_.offAfter()) < 0) off_->addItem(tr("After %1 minutes").arg(view_.offAfter()), view_.offAfter());
+        off_->setCurrentIndex(off_->findData(view_.offAfter()));
+        line->addWidget(off_);
+        line->addStretch();
+        v->addLayout(line);
+    }
     code_ = new QLabel;
+    code_->setWordWrap(true);
     code_->setAlignment(Qt::AlignCenter);
     code_->setMinimumSize(280, 280);
     v->addWidget(code_);
@@ -474,11 +554,13 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     status_->setAlignment(Qt::AlignCenter);
     v->addWidget(status_);
     auto* notes = new QLabel(tr("<ul style='margin-left:-24px'><li>If the phone can't open it, this computer's firewall is probably blocking Cohort: "
-                                "allow it on private networks.</li><li>The connection isn't encrypted, so someone on your own network could see "
-                                "these widgets. Chat and the pairing code are never sent, and a phone can't change anything here.</li>"
+                                "allow it on private networks.</li><li>Chat, your logs, settings and the pairing code are never sent, and a phone "
+                                "can't change anything here.</li>"
                                 "<li>The code is the key: anyone with it can look while this is on. Unpair to make a new one.</li></ul>"));
     notes->setWordWrap(true);
     v->addWidget(notes);
+    here_ = new QPushButton(tr("Share on This Network..."));
+    v->addWidget(here_, 0, Qt::AlignCenter);
     auto* row = new QHBoxLayout;
     copy_ = new QPushButton(tr("Copy Link"));
     unpair_ = new QPushButton(tr("Unpair All Phones"));
@@ -490,34 +572,65 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     v->addLayout(row);
 
     connect(on_, &QCheckBox::toggled, this, [this](bool on) {
-        QString err;
-        if (!view_.setOn(on, &err)) QMessageBox::warning(this, windowTitle(), tr("Couldn't start sharing: %1").arg(err));
+        if (on) turnOn();
+        else view_.setOn(false);
         refresh();
     });
+    connect(here_, &QPushButton::clicked, this, [this] {
+        view_.look();
+        if (const QString a = view_.address(); !a.isEmpty() && sure(a)) view_.useAddress(a);
+        refresh();
+    });
+    connect(off_, &QComboBox::currentIndexChanged, this, [this] { view_.setOffAfter(off_->currentData().toInt()); });
     connect(start_, &QCheckBox::toggled, this, [](bool on) { settings().setValue("Phone/StartWithCohort", on); });
     connect(address_, &QComboBox::currentTextChanged, this, [this](const QString& a) {
-        view_.useAddress(a);
-        refresh();
+        if (sure(a)) view_.useAddress(a);
+        refresh();  // (a no puts the old one back)
     });
     connect(copy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(view_.link(address_->currentText())); });
     connect(unpair_, &QPushButton::clicked, this, [this] { view_.newCode(); });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
     connect(&view_, &PhoneView::changed, this, &PhoneDialog::refresh);
     auto* tick = new QTimer(this);
-    connect(tick, &QTimer::timeout, this, &PhoneDialog::refresh);
+    connect(tick, &QTimer::timeout, this, [this] {
+        if (++ticks_ % 5 == 0) view_.look();
+        refresh();
+    });
     tick->start(1000);
     refresh();
 }
 
+void PhoneDialog::turnOn() {
+    view_.look();
+    const QString a = view_.address();
+    if (a.isEmpty()) {
+        QMessageBox::warning(this, windowTitle(), tr("Couldn't start sharing: this computer doesn't seem to be on a home network."));
+        return;
+    }
+    if (!sure(a)) return;
+    if (!view_.trusted(a)) view_.trust(a);
+    if (QString err; !view_.setOn(true, &err)) QMessageBox::warning(this, windowTitle(), tr("Couldn't start sharing: %1").arg(err));
+}
+
+bool PhoneDialog::sure(const QString& address) {
+    if (view_.trusted(address)) return true;
+    QMessageBox ask(QMessageBox::Warning, windowTitle(), tr("Share on this network?"), QMessageBox::Cancel, this);
+    ask.setInformativeText(tr("You haven't shared on this network before (this computer is %1 on it).\n\nOnly say yes at home, or on another network "
+                              "you trust. Not on public Wi-Fi: a hotel, coffee shop, pub, restaurant or airport.").arg(address));
+    auto* yes = ask.addButton(tr("I Trust This Network"), QMessageBox::AcceptRole);
+    ask.setDefaultButton(QMessageBox::Cancel);
+    ask.exec();
+    return ask.clickedButton() == yes;
+}
+
 void PhoneDialog::refresh() {
-    const bool on = view_.on();
+    const bool on = view_.on(), paused = view_.paused();
     {
         const QSignalBlocker quiet(on_);
-        on_->setChecked(on);
+        on_->setChecked(on || paused);
     }
     {
-        QStringList all;
-        for (const auto& p : view_.places()) all << p.address.toString();
+        QStringList all = view_.addresses();
         const QString at = view_.address();
         if (on && !all.contains(at)) all << at;  // (its network's gone for now)
         QStringList shown;
@@ -530,13 +643,18 @@ void PhoneDialog::refresh() {
     address_->setVisible(address_->count() > 1 || (address_->count() && address_->currentIndex() < 0));
     copy_->setEnabled(can);
     unpair_->setEnabled(on);
+    here_->setVisible(paused && !view_.addresses().isEmpty());
     const QString link = can ? view_.link(address_->currentText()) : QString();
+    if (link.isEmpty()) code_->setPixmap({});
     if (link != drawn_ || link.isEmpty()) {
         drawn_ = link;
         link_->setText(link.isEmpty() ? QString() : link.left(link.indexOf('#')));  // (without the key)
         if (link.isEmpty()) {
             code_->setPixmap({});
-            code_->setText(on ? tr("This computer doesn't seem to be on a home network.") : tr("Off: no port is open."));
+            code_->setText(paused ? (view_.addresses().isEmpty() ? tr("Paused: this computer isn't on a home network.")
+                                                                 : tr("Paused: this isn't the network you shared on, so no port is open."))
+                           : view_.timedOut() ? tr("Off: it turned itself off, as you asked. No port is open.")
+                                              : tr("Off: no port is open."));
         } else {
             const qr::Code c = qr::encode(link.toLatin1());
             const int scale = std::max(1, 264 / (c.size + 8));
@@ -555,7 +673,8 @@ void PhoneDialog::refresh() {
                          : (n == 0   ? tr("Scan it with the phone's camera")
                             : n == 1 ? tr("<b>1 device connected</b>")
                                      : tr("<b>%1 devices connected</b>").arg(n)) +
-                               (view_.server().bytesSent() ? tr("  ·  %1 KB sent").arg(QLocale().toString(view_.server().bytesSent() / 1024)) : QString()));
+                               (view_.server().bytesSent() ? tr("  ·  %1 KB sent").arg(QLocale().toString(view_.server().bytesSent() / 1024)) : QString()) +
+                               (view_.offAt() ? tr("  ·  off at %1").arg(QLocale().toString(QDateTime::fromMSecsSinceEpoch(view_.offAt()).time(), QLocale::ShortFormat)) : QString()));
     // As tall as what's in it now: turning it on adds lines, and wrapped text doesn't push the window
     // out by itself (it would be squeezed over the code instead).
     constexpr int kWidth = 420;

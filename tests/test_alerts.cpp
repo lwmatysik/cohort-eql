@@ -72,3 +72,15 @@ TEST(alerts_trying_a_trigger_keeps_the_line_here) {
     CHECK(!alerts.countdowns().empty());
     for (const auto& c : alerts.countdowns()) CHECK(c.label.contains("my password") && !c.shareable().contains("password"));
 }
+
+TEST(alerts_keep_the_logs_lines_here) {
+    ui::Trigger t;
+    t.display = "Slowed: {1}";
+    CHECK(!AlertCenter::repeatsLog(t, "You feel drowsy."));
+    CHECK(AlertCenter::repeatsLog(t, "Bob whispers 'my password'"));
+    t.display = "{line}";
+    CHECK(AlertCenter::repeatsLog(t, "You feel drowsy."));
+    t.display.clear();
+    t.timerLabel = "{Line}";
+    CHECK(AlertCenter::repeatsLog(t, "You feel drowsy."));
+}

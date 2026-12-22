@@ -5,7 +5,9 @@
 #include <QDialog>
 #include <QJsonObject>
 #include <QPointer>
+#include <QTimer>
 
+#include "ui/HomeNetwork.h"
 #include "ui/PhoneServer.h"
 #include "ui/WidgetData.h"
 
@@ -29,15 +31,26 @@ public:
     PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* window);
 
     bool on() const { return server_.running(); }
+    // Turned on, but this isn't the network you said yes to (or there's none): no port is open. It
+    // carries on by itself back on that one.
+    bool paused() const { return wanted_ && !on(); }
     bool setOn(bool on, QString* err = nullptr);
+    // Sharing needs a yes from you on each network (see HomeNetwork.h).
+    bool trusted(const QString& address) const;
+    void trust(const QString& address);
+    void look();          // see which networks this computer's on now
+    // Turns itself off this long after you turn it on (0: it doesn't).
+    int offAfter() const;
+    void setOffAfter(int minutes);
+    qint64 offAt() const { return offAt_; }    // ms since the epoch; 0: never
+    bool timedOut() const { return timedOut_; }  // that's why it's off
     void newCode();       // unpairs every phone
     void openDialog();
     void update();        // the overlays' data has moved on
     const PhoneServer& server() const { return server_; }
     QString link(const QString& address) const;
-    // This computer's addresses on home networks, the likeliest first.
-    QList<PhoneServer::Place> places() const;
-    QString address() const;  // the one it's shared at, or would be; empty: that network isn't here
+    QStringList addresses() const;  // this computer's, on home networks: the likeliest first
+    QString address() const;        // the one it's shared at, or would be; empty: there's none
     void useAddress(const QString& address);  // from now on (phones on the old one lose it)
 
 signals:
@@ -52,8 +65,17 @@ private:
     AlertCenter& alerts_;
     QWidget* window_;
     PhoneServer server_;
-    QTimer follow_;
-    void follow();
+    QList<PhoneServer::Place> places() const;
+    bool begin(QString* err);
+    void tick();
+    void startClock();
+    QTimer tick_;
+    QList<home::Here> here_;      // as of the last look()
+    home::Here at_;               // where it's shared
+    QString okForNow_;            // you said yes, but its router can't be told: till it's turned off
+    int misses_ = 0;
+    bool wanted_ = false, timedOut_ = false;
+    qint64 offAt_ = 0;
     QPointer<QDialog> dialog_;
 };
 
@@ -64,6 +86,8 @@ public:
 
 private:
     void refresh();
+    bool sure(const QString& address);  // asks, on a network that's new
+    void turnOn();
     PhoneView& view_;
     QCheckBox* on_ = nullptr;
     QCheckBox* start_ = nullptr;
@@ -72,6 +96,9 @@ private:
     QLabel* link_ = nullptr;
     QLabel* status_ = nullptr;
     QPushButton* copy_ = nullptr;
+    QPushButton* here_ = nullptr;
+    QComboBox* off_ = nullptr;
+    int ticks_ = 0;
     QPushButton* unpair_ = nullptr;
     QString drawn_;  // the link the picture is of
 };

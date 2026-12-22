@@ -6,6 +6,7 @@
 #include <QTcpSocket>
 
 #include "check.h"
+#include "ui/HomeNetwork.h"
 #include "ui/PhoneServer.h"
 #include "ui/Qr.h"
 
@@ -275,4 +276,76 @@ TEST(qr_code_shape) {
                 for (int x = -4; x < c.size + 4; ++x) f << (x >= 0 && y >= 0 && x < c.size && y < c.size && c.at(x, y)) << ' ';
         }
     }
+}
+
+TEST(phone_gives_out_nothing_else) {
+    app();
+    PhoneServer server;
+    server.setCode("secret");
+    server.catalog = [] { return QJsonObject(); };
+    server.layout = [](const QString&) { return QJsonObject(); };
+    server.map = [](const QString&) { return QByteArray(); };
+    server.sound = [](const QString&, const QString&) { return QString(); };
+    CHECK(server.start(kHere, 0, nullptr));
+    for (const char* p : {"/settings.ini", "/triggers.json", "/cohort-eql.sqlite", "/Logs/", "/Logs/eqlog_Me_server.txt", "/Me_server-Inventory.txt",
+                          "/api/settings", "/api/log", "/api/logs", "/api/chat", "/api/inventory", "/api/keys", "/api/layout/../settings", "/api/map/../../settings.ini",
+                          "/sound/../settings.wav", "/sound/day/..%2f..%2fsettings.wav", "/file:///etc/passwd", "//etc/passwd", "/phone/app.js", "/:/phone/app.js"}) {
+        CHECK(Client(server, get(p)).has(QByteArray(p).startsWith("/api/") ? "401" : "404"));
+        CHECK(Client(server, signedGet(server, p)).has("404"));
+    }
+}
+
+TEST(home_network_by_its_router) {
+    using namespace eqb::ui::home;
+    using Place = PhoneServer::Place;
+    CHECK(tidyMac("0:1B:c:3:4").isEmpty());
+    CHECK(tidyMac("0:1B:c:3:4:5") == QString("00:1b:0c:03:04:05"));
+    CHECK(tidyMac("00-1B-0C-03-04-05") == QString("00:1b:0c:03:04:05"));
+    CHECK(tidyMac("00:00:00:00:00:00") == QString());
+    const Place mine{QHostAddress("10.1.1.64"), 24}, vpn{QHostAddress("10.8.0.2"), 24};
+    const QByteArray route = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n"
+                             "tun0\t00000000\t00000000\t0001\t0\t0\t50\t00000000\neno1\t00000000\t0101010A\t0003\t0\t0\t100\t00000000\n";
+    if (Q_BYTE_ORDER == Q_LITTLE_ENDIAN) CHECK(gatewayFromProc(route, mine) == QHostAddress("10.1.1.1"));
+    CHECK(gatewayFromProc(route, vpn).isNull());
+    CHECK(macFromProc("IP address HW type Flags HW address Mask Device\n10.1.1.10 0x1 0x2 aa:aa:aa:aa:aa:aa * e\n10.1.1.1 0x1 0x2 aa:bb:cc:00:11:22 * e\n", QHostAddress("10.1.1.1")) == QString("aa:bb:cc:00:11:22"));
+    CHECK(gatewayFromNetstat("Destination Gateway Flags Netif\ndefault link#20 UCS utun\ndefault 10.1.1.1 UGScg en0\n", mine) == QHostAddress("10.1.1.1"));
+    CHECK(macFromArp("? (10.1.1.1) at a:bb:cc:0:11:22 on en0 ifscope [ethernet]") == QString("0a:bb:cc:00:11:22"));
+    CHECK(macFromArp("? (10.1.1.1) at (incomplete) on en0") == QString());
+
+    const QString router = "aa:bb:cc:00:11:22", hotels = "de:ad:be:ef:00:01";
+    CHECK(known({{mine, router}}, router, mine.text()));
+    CHECK(!known({{mine, hotels}}, router, mine.text()));  // the very same address, somewhere else
+    CHECK(!known({{mine, {}}}, router, mine.text()));      // can't tell: no
+    CHECK(!known({{mine, {}}}, {}, mine.text()));
+    CHECK(known({{mine, {}}}, {}, {}, mine.text()));       // ...unless you've just said so
+    CHECK(!known({{mine, hotels}}, {}, {}, mine.text()));
+    const Place moved{QHostAddress("10.1.1.90"), 24};
+    CHECK(known({{vpn, {}}, {moved, router}}, router, mine.text())->place == moved);
+    int misses = 0;
+    CHECK(still({{mine, router}}, {mine, router}, misses));
+    CHECK(still({{mine, {}}}, {mine, router}, misses));    // forgotten for a moment
+    CHECK(!still({{mine, {}}}, {mine, router}, misses));   // ...or not
+    CHECK(still({{mine, router}}, {mine, router}, misses));
+    CHECK(!still({{mine, hotels}}, {mine, router}, misses));
+    CHECK(!still({{moved, router}}, {mine, router}, misses));  // (it's picked up again at the new address)
+    CHECK(!still({}, {mine, router}, misses));
+}
+
+TEST(phone_can_only_look) {
+    app();
+    PhoneServer server;
+    server.setCode("secret");
+    server.catalog = [] { return QJsonObject{{"mine", 1}}; };
+    CHECK(server.start(kHere, 0, nullptr));
+    const auto ask = [&](const QByteArray& method, const QByteArray& path, bool sign) {
+        return method + ' ' + path + " HTTP/1.1\r\nHost: x\r\n" + (sign ? header(nonce(server), 1, method, path, "{}", "secret") : QByteArray()) + "Content-Length: 2\r\n\r\n{}";
+    };
+    for (const char* path : {"/api/catalog", "/api/stream", "/api/layout/abc", "/api/map/x", "/api/ping", "/api/settings"})
+        for (const char* method : {"PUT", "DELETE", "PATCH", "OPTIONS"}) {
+            CHECK(Client(server, ask(method, path, false)).has("401"));
+            CHECK(Client(server, ask(method, path, true)).has("405"));  // paired, and still no
+        }
+    CHECK(Client(server, ask("POST", "/api/catalog", true)).has("405"));
+    CHECK(Client(server, ask("POST", "/api/stream", false)).has("401"));
+    for (const char* method : {"POST", "PUT", "DELETE"}) CHECK(Client(server, ask(method, "/", false)).has("405"));
 }

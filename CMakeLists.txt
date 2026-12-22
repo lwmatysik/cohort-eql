@@ -145,6 +145,7 @@ if(EQB_BUILD_GUI)
     src/ui/ZoneMap.cpp
     src/ui/PhoneServer.cpp
     src/ui/PhoneView.cpp
+    src/ui/HomeNetwork.cpp
     src/ui/Qr.cpp
     src/ui/OverlayEditor.cpp
     src/ui/Util.cpp
@@ -175,6 +176,9 @@ if(EQB_BUILD_GUI)
     src/ui/TodoPage.cpp
   )
   target_link_libraries(cohort-eql PRIVATE eqb_core Qt6::Widgets Qt6::Network)
+  if(WIN32)
+    target_link_libraries(cohort-eql PRIVATE iphlpapi)  # (which router this network has: HomeNetwork.cpp)
+  endif()
   # The alert sounds (tools/sounds/make_sounds.py renders them).
   # Six packs: data/sounds (day shift), and the night, starship-day, starship-night, faire and
   # overdrive folders.
@@ -351,9 +355,12 @@ if(EQB_BUILD_TESTS)
     add_test(NAME knowledge_tool_tests COMMAND Python3::Interpreter -B ${CMAKE_SOURCE_DIR}/tools/knowledge/test_build_knowledge.py)
   endif()
   if(EQB_BUILD_GUI)  # the assistant's wire formats: Qt Core and Network, no GUI
-    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp tests/test_widgetspec.cpp tests/test_gina.cpp tests/test_phone.cpp src/ui/PhoneServer.cpp src/ui/Qr.cpp src/ui/GinaImport.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp src/ui/WidgetSpec.cpp)
+    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp tests/test_widgetspec.cpp tests/test_gina.cpp tests/test_phone.cpp src/ui/PhoneServer.cpp src/ui/HomeNetwork.cpp src/ui/Qr.cpp src/ui/GinaImport.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp src/ui/WidgetSpec.cpp)
     target_include_directories(eqb_wire_tests PRIVATE src)
     target_link_libraries(eqb_wire_tests PRIVATE Qt6::Core Qt6::Network)
+    if(WIN32)
+      target_link_libraries(eqb_wire_tests PRIVATE iphlpapi)
+    endif()
     qt_add_resources(eqb_wire_tests "phone_test" PREFIX "/phone" BASE src/ui/phone FILES ${EQB_PHONE_FILES})
     target_compile_options(eqb_wire_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_wire_tests COMMAND eqb_wire_tests)

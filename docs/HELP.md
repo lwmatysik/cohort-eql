@@ -376,6 +376,10 @@ for hard questions.
 **Share with my phone now**, scan the code with the device's camera, and they're live in its browser.
 There's nothing to install. The device has to be on the same network as the computer.
 
+> **Only share on a network you trust, like your home's.** Don't on public Wi-Fi - a hotel, coffee
+> shop, pub, restaurant or airport: the connection isn't encrypted, so others there could see your
+> widgets.
+
 - **Arrange it on the device**: tap **Edit**, then drag a widget by its handle. The buttons on each
   move it up, make it narrow or wide, open its options, or remove it. **Add widget** has everything
   the custom overlays do except the line counter; **Load a layout** fills the
@@ -402,14 +406,20 @@ There's nothing to install. The device has to be on the same network as the comp
 - **If the device can't open it**, the computer's firewall is the likeliest reason. Windows asks
   about Cohort the first time: allow it on private networks. If the computer has several addresses,
   try another one under the code: Cohort listens on the one you pick and only answers devices on that
-  network. On a different network than last time, it asks you to pick again.
+  network.
+- **On another network** - a laptop taken along, or a new router - sharing pauses until you say you
+  trust that one, and carries on by itself back on the one you chose. Networks are told apart by
+  their router.
+- **Turn it off by itself** stops sharing 1 to 8 hours after you turn it on.
 
 It's off until you turn it on, and then only answers devices on your own network (up to four). It
 starts by itself with Cohort only if you tick that. The code is the key: **Unpair All Phones** makes a
 new one and shuts out every device that had the old. The code itself is never sent, so nobody can pick
 it up by listening in. The connection isn't encrypted though: someone on your own network with the
-know-how could see the widgets while you're using them, or even pose as one end of it, so be choosy
-on Wi-Fi you share with strangers. Chat is never sent, and a phone can't change anything in Cohort.
+know-how could see the widgets while you're using them, or even pose as one end of it, so don't share
+on Wi-Fi you use with strangers. Chat is never sent, nor are lines from your log, your settings and
+API keys, or your inventory files: there's no way to ask for them. A phone can't change anything in
+Cohort.
 
 ## Two computers
 

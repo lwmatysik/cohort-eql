@@ -661,7 +661,13 @@ void AlertCenter::fireForTest(const Trigger& t, const QString& line) {
     fire(t, caps, line, true);  // (whatever was pasted to try it on: as private as chat)
 }
 
+bool AlertCenter::repeatsLog(const Trigger& t, const QString& line) {
+    // (Anything that ends in a quote reads like speech, whether or not the parser took it for chat.)
+    return (t.display + t.timerLabel).contains(QLatin1String("{line}"), Qt::CaseInsensitive) || line.trimmed().endsWith('\'');
+}
+
 void AlertCenter::fire(const Trigger& t, const QStringList& caps, const QString& line, bool chat) {
+    chat = chat || repeatsLog(t, line);  // as private as chat
     Fired f;
     f.at = nowMs();
     f.source = t.name;

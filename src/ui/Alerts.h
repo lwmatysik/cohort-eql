@@ -182,6 +182,8 @@ public:
     void setReuseOverride(const QString& ability, std::optional<int64_t> secs);
     // Fire a trigger as if `line` had matched it (the editor's Test button).
     void fireForTest(const Trigger& t, const QString& line);
+    // Whether what a trigger says about that line may be someone's words, or the log's line itself.
+    static bool repeatsLog(const Trigger& t, const QString& line);
 
 signals:
     void fired(const eqb::ui::AlertCenter::Fired& f);
