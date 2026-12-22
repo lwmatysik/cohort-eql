@@ -5,6 +5,8 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QCheckBox>
+#include <QThread>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDir>
@@ -1141,11 +1143,20 @@ void MainWindow::screenshotTour(const QString& prefix) {
                         c->grab().save(QString("%1-custom-%2.png").arg(prefix).arg(shot++));
                         if (shot == 2) second = o.id;
                     }
-                    if (phone_->setOn(true)) {  // the phone view's pairing window
+                    {  // the phone view's pairing window: opened, then turned on in it
+                        const auto settle = [] {
+                            for (int k = 0; k < 10; ++k) QApplication::processEvents(), QThread::msleep(20);
+                        };
                         phone_->openDialog();
-                        QApplication::processEvents();
-                        if (auto* pairing = findChild<PhoneDialog*>()) pairing->grab().save(prefix + "-phone.png"), pairing->close();
-                        phone_->setOn(false);
+                        settle();
+                        if (auto* pairing = findChild<PhoneDialog*>()) {
+                            pairing->grab().save(prefix + "-phone-off.png");
+                            pairing->findChild<QCheckBox*>()->click();
+                            settle();
+                            pairing->grab().save(prefix + "-phone.png");
+                            phone_->setOn(false);
+                            pairing->close();
+                        }
                     }
                     customs_->edit(second);  // the editor, on the group fight's
                     if (auto* ed = findChild<OverlayEditor*>()) {

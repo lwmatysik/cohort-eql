@@ -343,7 +343,7 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     code_ = new QLabel;
     code_->setAlignment(Qt::AlignCenter);
     code_->setMinimumSize(280, 280);
-    v->addWidget(code_, 1);
+    v->addWidget(code_);
     address_ = new QComboBox;
     address_->setToolTip(tr("This computer's address, as your phone sees it. If the code doesn't open, try another one."));
     v->addWidget(address_);
@@ -426,6 +426,11 @@ void PhoneDialog::refresh() {
                             : n == 1 ? tr("<b>1 device connected</b>")
                                      : tr("<b>%1 devices connected</b>").arg(n)) +
                                (view_.server().bytesSent() ? tr("  ·  %1 KB sent").arg(QLocale().toString(view_.server().bytesSent() / 1024)) : QString()));
+    // As tall as what's in it now: turning it on adds lines, and wrapped text doesn't push the window
+    // out by itself (it would be squeezed over the code instead).
+    constexpr int kWidth = 420;
+    layout()->activate();
+    if (const QSize fit(kWidth, layout()->totalHeightForWidth(kWidth)); fit != size()) setFixedSize(fit);
 }
 
 }  // namespace eqb::ui
