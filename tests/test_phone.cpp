@@ -138,6 +138,7 @@ TEST(phone_stream_sends_what_changed) {
     server.setCode(PhoneServer::newCode());  // unpaired
     CHECK(b.closed());
     CHECK_EQ(server.phones(), 0);
+    CHECK(server.bytesSent() > 0 && server.bytesReceived() > 0);
     server.stop();
     CHECK(!server.running());
 }

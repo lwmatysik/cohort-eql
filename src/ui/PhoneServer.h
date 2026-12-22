@@ -51,6 +51,7 @@ public:
     int phones() const;                       // connected now
     QList<widgets::Widget> wanted() const;    // every widget some phone shows
     qint64 bytesSent() const { return sent_; }  // since it started
+    qint64 bytesReceived() const { return received_; }
 
     static bool onHomeNetwork(QHostAddress a);
 
@@ -90,7 +91,7 @@ private:
     std::vector<std::unique_ptr<Conn>> conns_;
     QString code_;
     QTimer gap_, beat_;
-    qint64 sent_ = 0;
+    qint64 sent_ = 0, received_ = 0;
 };
 
 }  // namespace eqb::ui

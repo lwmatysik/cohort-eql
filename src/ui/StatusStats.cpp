@@ -88,6 +88,10 @@ QString ago(qint64 secs) {
 StatusStats::StatusStats(Engine& engine, std::string dbPath, QWidget* parent)
     : QWidget(parent), engine_(engine), dbPath_(std::move(dbPath)) {
     stats_ = {
+        {"Net", tr("Network use (phone sharing)"),
+         tr("Data going to and coming from phones and tablets, a second. \"Net off\": sharing is off, and no port is open. "
+            "(The update check and the assistant aren't counted.)"),
+         true},
         {"LogSize", tr("Log file size"), tr("Size of the EverQuest log file being read"), true},
         {"LogRate", tr("Log lines per minute"), tr("How fast the game is writing to the log, over the last minute"), true},
         {"LastLine", tr("Time since the last log line"),
@@ -106,7 +110,7 @@ StatusStats::StatusStats(Engine& engine, std::string dbPath, QWidget* parent)
     row->setSpacing(18);
     const QFontMetrics fm(font());
     // Widths for the widest each will get, so the bar doesn't jiggle as numbers change.
-    const char* widest[Count] = {"Log 999.9 MB", "9999 lines/min", "Last line 23h 59m ago", "Parsed 100.0%",
+    const char* widest[Count] = {"Net ^ 999.9 v 99.9 KB/s", "Log 999.9 MB", "9999 lines/min", "Last line 23h 59m ago", "Parsed 100.0%",
                                  "DB 999.9 MB", "CPU 100.0%", "RAM 999.9 MB", "Up 23h 59m"};
     for (int i = 0; i < Count; ++i) {
         Stat& s = stats_[static_cast<size_t>(i)];
@@ -155,6 +159,17 @@ void StatusStats::refresh() {
             set(Cpu, tr("CPU -"));
     }
     lastCpu_ = cpu, lastCpuAt_ = nowMs;
+    const auto net = traffic ? traffic() : std::nullopt;
+    if (shown(Net)) {
+        const double secs = static_cast<double>(nowMs - lastNetAt_) / 1000.0;
+        if (!net) set(Net, tr("Net off"));
+        else if (!lastNet_ || secs <= 0 || net->first < lastNet_->first) set(Net, tr("Net -"));  // (just turned on)
+        else
+            set(Net, tr("Net ↑ %1 ↓ %2 KB/s")
+                         .arg(static_cast<double>(net->first - lastNet_->first) / 1000.0 / secs, 0, 'f', 1)
+                         .arg(static_cast<double>(net->second - lastNet_->second) / 1000.0 / secs, 0, 'f', 1));
+    }
+    lastNet_ = net, lastNetAt_ = nowMs;
     if (shown(Mem)) {
         const uint64_t rss = processResidentBytes();
         set(Mem, rss ? tr("RAM %1").arg(bytes(rss)) : tr("RAM -"));

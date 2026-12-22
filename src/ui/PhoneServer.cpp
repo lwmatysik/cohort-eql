@@ -73,7 +73,7 @@ bool PhoneServer::start(quint16 port, QString* err) {
     if (running()) return true;
     for (int i = 0; i < 10; ++i)
         if (server_.listen(QHostAddress::Any, port ? static_cast<quint16>(port + i) : 0)) {
-            sent_ = 0;
+            sent_ = received_ = 0;
             beat_.start();
             return true;
         }
@@ -144,11 +144,10 @@ void PhoneServer::accept() {
 }
 
 void PhoneServer::read(Conn& c) {
-    if (c.answered) {
-        c.socket->readAll();
-        return;
-    }
-    c.in += c.socket->readAll();
+    const QByteArray bytes = c.socket->readAll();
+    received_ += bytes.size();
+    if (c.answered) return;
+    c.in += bytes;
     const qsizetype end = c.in.indexOf("\r\n\r\n");
     if (end < 0 ? c.in.size() > kMaxHead : end > kMaxHead) return reply(c, 431, "text/plain", "Too much");
     if (end < 0) return;

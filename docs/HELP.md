@@ -46,8 +46,8 @@ alerts overlay then asks you to type `/who`, and the reminder list asks for a ne
 `/outputfile spellbook`; the `/who` sets your trio.
 
 The status bar shows the log being read, how many lines a minute are arriving, how long since the
-last one (it keeps climbing if `/log` is off), how much of the log the app understood, and the
-app's own CPU and memory. Choose what it shows under **Settings > Status Bar**.
+last one (it keeps climbing if `/log` is off), how much of the log the app understood, the
+app's own CPU and memory, plus the network use of phone sharing (*Net off* while it's off). Choose what it shows under **Settings > Status Bar**.
 
 Cohort follows your system's light or dark theme. **Settings > Appearance** picks light or dark
 for Cohort alone instead - on Windows 10, whose Windows look is light only, Dark switches to a

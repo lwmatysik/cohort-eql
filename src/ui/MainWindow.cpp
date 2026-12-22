@@ -253,6 +253,10 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     statusZone_ = new QLabel(this);
     statusBar()->addWidget(statusMain_, 1);
     stats_ = new StatusStats(engine_, db_.path(), this);
+    stats_->traffic = [this]() -> std::optional<std::pair<qint64, qint64>> {
+        if (!phone_->on()) return std::nullopt;
+        return std::pair{phone_->server().bytesSent(), phone_->server().bytesReceived()};
+    };
     statusBar()->addPermanentWidget(stats_);
     statusBar()->addPermanentWidget(statusChar_);
     statusBar()->addPermanentWidget(statusZone_);

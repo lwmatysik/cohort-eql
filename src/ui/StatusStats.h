@@ -4,7 +4,10 @@
 #include <QWidget>
 
 #include <deque>
+#include <functional>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/Engine.h"
@@ -22,6 +25,8 @@ public:
     StatusStats(Engine& engine, std::string dbPath, QWidget* parent = nullptr);
     // Add a checkable entry per readout to `menu`.
     void addToMenu(QMenu* menu);
+    // Bytes sent to and received from phones and tablets so far; nullopt while sharing is off.
+    std::function<std::optional<std::pair<qint64, qint64>>()> traffic;
 
 private:
     struct Stat {
@@ -31,7 +36,7 @@ private:
         bool byDefault;
         QLabel* label = nullptr;
     };
-    enum Id { LogSize, LogRate, LastLine, Parsed, DbSize, Cpu, Mem, Uptime, Count };
+    enum Id { Net, LogSize, LogRate, LastLine, Parsed, DbSize, Cpu, Mem, Uptime, Count };
 
     void refresh();
     void setShown(int id, bool on);
@@ -41,6 +46,8 @@ private:
     std::vector<Stat> stats_;
     QTimer timer_;
     QElapsedTimer up_;
+    std::optional<std::pair<qint64, qint64>> lastNet_;  // the traffic at the last refresh
+    qint64 lastNetAt_ = 0;
     // CPU: process time at the last refresh.
     double lastCpu_ = -1;
     qint64 lastCpuAt_ = 0;
