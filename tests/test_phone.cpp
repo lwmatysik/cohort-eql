@@ -351,3 +351,32 @@ TEST(phone_can_only_look) {
     CHECK(Client(server, ask("POST", "/api/stream", false)).has("401"));
     for (const char* method : {"POST", "PUT", "DELETE"}) CHECK(Client(server, ask(method, "/", false)).has("405"));
 }
+
+TEST(phone_says_what_is_connected) {
+    const auto name = [](const char* ua, bool touch = true) { return PhoneServer::deviceName(ua, touch); };
+    const char* mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15";
+    CHECK(name("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1") == "iPhone (Safari)");
+    CHECK(name("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1") == "iPhone (Chrome)");
+    CHECK(name(mac) == "iPad (Safari)");
+    CHECK(name(mac, false) == "Mac (Safari)");
+    CHECK(name("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36") == "Android phone (Chrome)");
+    CHECK(name("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Safari/537.36") == "Android tablet (Samsung Internet)");
+    CHECK(name("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0") == "Windows computer (Edge)");
+    CHECK(name("<img src=x>") == "Unknown device");  // nothing it says is repeated
+    app();
+    PhoneServer server;
+    server.setCode("secret");
+    CHECK(server.start(kHere, 0, nullptr));
+    CHECK(server.devices().isEmpty());
+    {
+        Client phone(server, stream(server, R"({"device":"a","touch":true})").replace("Host: x\r\n", QByteArray("Host: x\r\nUser-Agent: ") + mac + "\r\n"));
+        CHECK(phone.has("data: "));
+        CHECK_EQ(server.devices().size(), qsizetype(1));
+        CHECK(server.devices().front().name == "iPad (Safari)" && server.devices().front().address == "127.0.0.1");
+        Client other(server, stream(server, R"({"device":"b","touch":true})").replace("Host: x\r\n", "Host: x\r\nUser-Agent: (iPhone) CriOS/140.0 Safari\r\n"));
+        CHECK(other.has("data: "));
+        CHECK_EQ(server.devices().size(), qsizetype(2));
+        CHECK(server.devices().back().name == "iPhone (Chrome)");
+    }
+    CHECK(until([&] { return server.devices().isEmpty(); }));
+}

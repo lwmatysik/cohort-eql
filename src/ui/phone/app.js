@@ -397,7 +397,7 @@
         }
         tabs(); build();
       }
-      const body = JSON.stringify({ device, widgets: layout.map(({ half, ...w }) => w) });
+      const body = JSON.stringify({ device, touch: navigator.maxTouchPoints > 1, widgets: layout.map(({ half, ...w }) => w) });
       const r = await api("/api/stream", { method: "POST", body, signal: mine.signal });
       if (!r.ok) throw r.status;
       const reader = r.body.getReader(), text = new TextDecoder();

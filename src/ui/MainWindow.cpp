@@ -265,10 +265,12 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     statusBar()->addPermanentWidget(statusZone_);
     // Sharing with a phone: always said while it's on.
     auto* sharing = new QLabel(this);
-    sharing->setToolTip(tr("Cohort is answering phones and tablets on your network: View > Phone or Tablet turns it off"));
     statusBar()->addPermanentWidget(sharing);
     const auto say = [this, sharing] {
         sharing->setVisible(phone_->on() || phone_->paused());
+        QString tip = tr("Cohort is answering phones and tablets on your network: View > Phone or Tablet turns it off");
+        for (const auto& d : phone_->server().devices()) tip += QStringLiteral("\n%1  ·  %2").arg(d.name, d.address);
+        sharing->setToolTip(tip);
         sharing->setText(phone_->on() ? tr("Phone sharing on (%1)").arg(phone_->server().phones()) : tr("Phone sharing paused: another network"));
     };
     connect(phone_, &PhoneView::changed, sharing, say);

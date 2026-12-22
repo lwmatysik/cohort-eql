@@ -261,7 +261,7 @@ void PhoneServer::handle(Conn& c, const QByteArray& method, const QByteArray& pa
             case Auth::Nonce: return reply(c, 401, "application/json", R"({"error":"nonce"})");
             case Auth::Code: return reply(c, 401, "application/json", R"({"error":"code"})");
         }
-        if (path == "/api/stream") return method == "POST" ? openStream(c, body) : reply(c, 405, "text/plain", "POST only");
+        if (path == "/api/stream") return method == "POST" ? openStream(c, body, header("user-agent")) : reply(c, 405, "text/plain", "POST only");
         if (method != "GET") return reply(c, 405, "text/plain", "GET only");
         if (path == "/api/ping") return reply(c, 200, "application/json", "{}");
         if (path == "/api/catalog") return reply(c, 200, "application/json", json(catalog ? catalog() : QJsonObject{}));
@@ -336,7 +336,7 @@ void PhoneServer::file(Conn& c, const QString& path, const QByteArray& type, con
     reply(c, 200, type, head ? QByteArray() : all, extra);
 }
 
-void PhoneServer::openStream(Conn& c, const QByteArray& body) {
+void PhoneServer::openStream(Conn& c, const QByteArray& body, const QByteArray& userAgent) {
     const QJsonObject o = QJsonDocument::fromJson(body).object();
     const QString device = o.value("device").toString().left(40);
     // The same phone again (it locked, or changed its layout): its old connection may not know it's dead.
@@ -354,6 +354,7 @@ void PhoneServer::openStream(Conn& c, const QByteArray& body) {
     }
     c.shown.resize(c.widgets.size());
     c.device = device;
+    c.name = deviceName(userAgent, o.value("touch").toBool());
     c.answered = c.stream = true;
     write(c, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n"
              "X-Content-Type-Options: nosniff\r\n\r\n");
@@ -400,6 +401,32 @@ void PhoneServer::beat() {
         else write(*c, sse({{"now", now()}}));
     }
     for (QTcpSocket* s : gone) drop(s);
+}
+
+QString PhoneServer::deviceName(const QByteArray& ua, bool touch) {
+    const auto has = [&](const char* s) { return ua.contains(s); };
+    const QString what = has("iPhone")                             ? QStringLiteral("iPhone")
+                         : has("iPad") || (has("Macintosh") && touch) ? QStringLiteral("iPad")  // (it says it's a Mac)
+                         : has("Android")                          ? (has("Mobile") ? tr("Android phone") : tr("Android tablet"))
+                         : has("Windows")                          ? tr("Windows computer")
+                         : has("Macintosh")                        ? QStringLiteral("Mac")
+                         : has("CrOS")                             ? QStringLiteral("Chromebook")
+                         : has("Linux")                            ? tr("Linux computer")
+                                                                   : tr("Unknown device");
+    // Each also claims to be those after it.
+    static constexpr std::pair<const char*, const char*> kBrowsers[] = {
+        {"Edg", "Edge"}, {"SamsungBrowser", "Samsung Internet"}, {"OPR/", "Opera"}, {"Firefox", "Firefox"}, {"FxiOS", "Firefox"},
+        {"CriOS", "Chrome"}, {"Chrome", "Chrome"}, {"Safari", "Safari"}};
+    for (const auto& [mark, name] : kBrowsers)
+        if (has(mark)) return QStringLiteral("%1 (%2)").arg(what, QString::fromLatin1(name));
+    return what;
+}
+
+QList<PhoneServer::Device> PhoneServer::devices() const {
+    QList<Device> out;
+    for (const auto& c : conns_)
+        if (c->stream) out << Device{c->name, c->socket->peerAddress().toString()};
+    return out;
 }
 
 int PhoneServer::phones() const {

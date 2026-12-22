@@ -9,7 +9,7 @@
 //   GET  /api/map/<key> a zone map's lines (the zone you're in)
 //   GET  /sound/<pack>/<id>.wav Cohort's own alert sounds
 //   GET  /api/ping    for the page's round-trip time
-//   POST /api/stream  {"device", "widgets": [...]} -> server-sent events, until either side hangs up
+//   POST /api/stream  {"device", "touch", "widgets": [...]} -> server-sent events, until either side hangs up
 //
 // Everything under /api but hello needs the code from the QR link. The code itself is never sent: the
 // link has it after the # (which a browser keeps to itself), and each request is signed with it -
@@ -87,6 +87,12 @@ public:
     qint64 bytesReceived() const { return received_; }
 
     static bool onHomeNetwork(QHostAddress a);
+    // "iPhone (Safari)", from what its browser says it is: our words only, never the browser's own.
+    static QString deviceName(const QByteArray& userAgent, bool touch);
+    struct Device {
+        QString name, address;
+    };
+    QList<Device> devices() const;  // those connected
     static QByteArray sign(const QString& code, const QByteArray& nonce, const QByteArray& n, const QByteArray& method, const QByteArray& path, const QByteArray& body);
 
     static constexpr int kMaxPhones = 4;
@@ -103,7 +109,7 @@ private:
         QElapsedTimer opened, last;  // last: update sent
         bool answered = false;       // a response is on its way: nothing more is read
         bool stream = false, dirty = false;
-        QString device;
+        QString device, name;  // its own id for itself; what kind it is
         std::vector<std::optional<widgets::Widget>> widgets;
         std::vector<QByteArray> shown;  // as last sent
         qint64 stuckSince = 0;          // ms: when it stopped taking data
@@ -114,7 +120,7 @@ private:
                 const QByteArray& body);
     void reply(Conn& c, int status, const QByteArray& type, const QByteArray& body, const QByteArray& extra = {});
     void file(Conn& c, const QString& path, const QByteArray& type, const QByteArray& range, bool head);
-    void openStream(Conn& c, const QByteArray& body);
+    void openStream(Conn& c, const QByteArray& body, const QByteArray& userAgent);
     void update(Conn& c);
     void write(Conn& c, const QByteArray& bytes);
     void drop(QTcpSocket* s);

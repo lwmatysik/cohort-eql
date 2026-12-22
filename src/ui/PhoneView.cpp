@@ -668,13 +668,14 @@ void PhoneDialog::refresh() {
             code_->setPixmap(QPixmap::fromImage(img));
         }
     }
-    const int n = view_.server().phones();
-    status_->setText(!on ? QString()
-                         : (n == 0   ? tr("Scan it with the phone's camera")
-                            : n == 1 ? tr("<b>1 device connected</b>")
-                                     : tr("<b>%1 devices connected</b>").arg(n)) +
-                               (view_.server().bytesSent() ? tr("  ·  %1 KB sent").arg(QLocale().toString(view_.server().bytesSent() / 1024)) : QString()) +
-                               (view_.offAt() ? tr("  ·  off at %1").arg(QLocale().toString(QDateTime::fromMSecsSinceEpoch(view_.offAt()).time(), QLocale::ShortFormat)) : QString()));
+    QStringList lines;
+    for (const auto& d : view_.server().devices()) lines << tr("<b>%1</b> connected  ·  %2").arg(d.name, d.address);
+    if (on && lines.isEmpty()) lines << tr("Scan it with the phone's camera");
+    QStringList more;
+    if (on && view_.server().bytesSent()) more << tr("%1 KB sent").arg(QLocale().toString(view_.server().bytesSent() / 1024));
+    if (view_.offAt()) more << tr("off at %1").arg(QLocale().toString(QDateTime::fromMSecsSinceEpoch(view_.offAt()).time(), QLocale::ShortFormat));
+    if (!more.isEmpty()) lines << more.join(QStringLiteral("  ·  "));
+    status_->setText(lines.join(QStringLiteral("<br>")));
     // As tall as what's in it now: turning it on adds lines, and wrapped text doesn't push the window
     // out by itself (it would be squeezed over the code instead).
     constexpr int kWidth = 420;

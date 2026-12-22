@@ -402,7 +402,8 @@ There's nothing to install. The device has to be on the same network as the comp
   don't let a page make noise before that. An alert set off by a line of chat shows only its trigger's
   name, not what was said.
 - **The bar at the bottom** always shows the connection: live or lost, the round trip, how much data
-  is arriving, and how much has in all. While sharing is on, Cohort's own status bar says so too.
+  is arriving, and how much has in all. While sharing is on, Cohort's own status bar says so too, and
+  the pairing window lists what's connected: the kind of device, its browser and its address.
 - **If the device can't open it**, the computer's firewall is the likeliest reason. Windows asks
   about Cohort the first time: allow it on private networks. If the computer has several addresses,
   try another one under the code: Cohort listens on the one you pick and only answers devices on that
