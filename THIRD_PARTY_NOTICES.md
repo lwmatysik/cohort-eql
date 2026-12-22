@@ -92,6 +92,7 @@ SOFTWARE.
 
 EverQuest is a registered trademark of Daybreak Game Company LLC. Item, spell and map art shown
 by the app comes from the game's own files and the wiki, and belongs to Daybreak. Cohort
-is an unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company, Darkpaw Games
-or the EverQuest Legends team. It only reads the log and data files the game writes; it doesn't
+is an unofficial fan tool, not affiliated with or endorsed by Game Jawn (https://www.gamejawn.com/),
+the developers of EverQuest Legends, Daybreak Game Company, its publisher, or Darkpaw Games. (Game
+Jawn say "Go Birds". We say Go Pack Go.) It only reads the log and data files the game writes; it doesn't
 touch the game's memory or network traffic.

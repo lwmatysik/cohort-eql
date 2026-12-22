@@ -5,14 +5,18 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 ## Unreleased
 
 <!-- Contributors: add a line here for each user-visible change. -->
+
+## 0.12.0 - 2026-12-22
+
 - **Phone or tablet as a second screen** (View > Phone or Tablet): turn it on, scan the code, and
   Cohort's widgets - the meter, countdowns, buffs, experience, loot and the rest - are live in the
   device's browser, with nothing to install. Drag them into the order you like; each device keeps
-  its own layout, and can start from one of your overlays. Off until you turn it on, only for your
-  own network, and view-only: chat is never sent, and a phone can't change anything here. The code
-  isn't sent either, so it can't be picked up by listening in. It asks before sharing on a network
-  it hasn't before, pauses on any other, and can turn itself off after a few hours. It isn't for
-  public Wi-Fi: the connection isn't encrypted.
+  its own layout, and can start from one of your overlays.
+- **Sharing with a phone is private by design**: off until you turn it on, only for your own network,
+  and view-only. It asks before sharing on a network it hasn't before, pauses on any other, can turn
+  itself off after a few hours, and says which devices are connected. The pairing code, chat, your
+  log, settings and API keys are never sent. The connection isn't encrypted, though, so it's for
+  networks you trust, not public Wi-Fi.
 - The phone page has **pages**: swipe left or right between, say, the fight, the zone and the raid
   week. And **alerts**: when Cohort alerts you on the computer, the phone flashes and says why, and
   plays the sound if you want. An alert set off by chat only shows its trigger's name.

@@ -2,9 +2,9 @@
 
 A lightweight, free and open-source companion for **EverQuest Legends** on Linux, Windows and
 macOS, written in C++20 with Qt 6 and SQLite. It reads the log file the game already writes and
-turns it into a DPS meter, floating overlays, a leveling tracker, loot and kill history, alerts,
-buff timers, session stats and a live feed. Runs natively on Linux, with the game under Wine.
-No telemetry.
+turns it into a DPS meter, floating overlays, widgets for your phone or tablet, a leveling tracker,
+loot and kill history, alerts, buff timers, session stats and a live feed. Runs natively on Linux,
+with the game under Wine. No telemetry.
 
 Called EQ Legends Buddy up to 0.1.1.
 
@@ -22,7 +22,7 @@ the app and choose Open the first time). Then turn on `/log` in game.
 ## Why another one
 
 EQ Legends Companion and EQ Zera are Electron apps. This does the same core job, and a good deal
-more, in a ~6 MB native binary (sound packs and help included) that idles at well under 1% CPU in
+more, in a ~9 MB native binary (sound packs and help included) that idles at well under 1% CPU in
 about 100 MB of RAM, most of it the GUI toolkit.
 
 Two design choices make that possible:
@@ -198,9 +198,18 @@ crash or power cut can't cost anything the log doesn't still have.
   (DPS, kills or experience an hour, time to level, coin...), a damage meter, the experience bar,
   countdowns, buffs, the fight, a DPS graph, a clock, your location, a line counter, recent loot,
   plat and Motes of Potential, notes, and **your target's drops** (how often for you, the wiki's
-  list, your hunt items and upgrades marked). Start from a ready-made one (grinding, group fight,
-  camping a named, caster, currency, session, loot hunting) and share yours as one line of text.
+  list, your hunt items and upgrades marked), abilities, procs, recent fights, the zone's map and
+  named mobs, your crawl, raid week, to-dos and factions. Start from a ready-made one (grinding,
+  group fight, combat detail, camping a named, caster, currency, session, loot hunting, exploring,
+  raids and crawls) and share yours as one line of text.
   **View > Overlays Click Through to the Game** lets the mouse through every overlay.
+- **Phone or tablet** (View > Phone or Tablet): the same widgets, live in the browser of a device
+  beside the keyboard. Scan a code to pair; nothing to install. Swipe between pages, drag widgets
+  about on the device, and have your alerts flash and sound there. Off until you turn it on. It's a
+  small web server of Cohort's own, listening on one address, for up to four devices on a network
+  you've said you trust; view-only, each request signed with a key that's never sent, and chat, raw
+  log lines, settings and inventory files are never served. It's plain HTTP (no certificate can be
+  had for a home address), so not for public Wi-Fi.
 - **Timers**: those countdowns, plus every named mob you've seen die with when the wiki says it's
   back up (generic names like "a skeleton" only match their own zone's entry), and the tasks the
   game assigned you, weekly ones with how far into the week they are.
@@ -222,8 +231,8 @@ crash or power cut can't cost anything the log doesn't still have.
 - **Title bar**: who's playing - "Cohort - Brannock 50 [SHD/SHM/NEC]", the classes from `/who` (one,
   two or three) or your chosen trio, "?" while they're guessed or may have changed.
 - **Status bar**: log size, lines a minute, time since the last log line (it keeps climbing if
-  `/log` is off), how much of the log the parser understood, database size, and the app's own
-  CPU and memory - each on or off under Settings > Status Bar.
+  `/log` is off), how much of the log the parser understood, database size, the app's own
+  CPU and memory, and what phone sharing sends - each on or off under Settings > Status Bar.
 - **Live feed**: every parsed line, filterable by type, with a search box (Ctrl+F). The parser
   reads about 99% of a log: besides combat, loot and progress it knows the game's own messages,
   what's done to you (stunned, rooted, summoned...), tasks, and which spell just landed on whom
@@ -334,7 +343,9 @@ src/ui/     Qt 6 Widgets UI: MainWindow, MeterPanel, OverlayWindow, Pages (tabs)
             control), Platform (X11 / Wayland / layer-shell differences), AssistantPage + LlmClient +
             LlmWire (the chat APIs: OpenAI-compatible, Ollama, Claude), Gear (trio, kits, looted
             tiers, treasure hunt), Alerts + AlertOverlay (triggers, sounds, countdowns), KitsPage,
-            HuntPage, TimersPage, FactionsPage, TriggersPage
+            HuntPage, TimersPage, FactionsPage, TriggersPage; WidgetSpec, WidgetData + CustomOverlay (the
+            widgets), PhoneServer (HTTP, pairing), PhoneView (what each widget sends), HomeNetwork (which
+            network this is) and phone/ (the page itself)
 tools/      eqb-scan: run a whole log through the pipeline and report speed and coverage
             eqb-rag: build the assistant's index from knowledge.sqlite and try questions against it
             sounds/make_sounds.py: renders the alert sounds (data/sounds), six packs: "day" warm dashboard
@@ -441,3 +452,9 @@ are greyed and routes go around them.
 - macOS: `~/Library/Application Support/cohort-eql/`
 
 After an update that improves the parser, File > Re-import This Log re-reads it from the start.
+
+## Not affiliated
+
+An unofficial fan tool, not affiliated with or endorsed by [Game Jawn](https://www.gamejawn.com/),
+the developers of EverQuest Legends, or Daybreak Game Company, its publisher. EverQuest is a
+registered trademark of Daybreak Game Company LLC. They say "Go Birds". We say Go Pack Go.

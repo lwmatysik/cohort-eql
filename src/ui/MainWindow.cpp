@@ -531,8 +531,10 @@ void MainWindow::buildMenus() {
                               "<p>Copyright &copy; 2026 Lance Matysik. Released under the BSD 3-Clause License "
                               "(Help &gt; License).</p>"
                               "<p><small>Version %1 &middot; Qt %2 (built with %3) &middot; %4 &middot; display: %5</small></p>%6"
-                              "<p><small>An unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company. "
-                              "EverQuest is a registered trademark of Daybreak Game Company LLC.</small></p>")
+                              "<p><small>An unofficial fan tool, not affiliated with or endorsed by "
+                              "<a href='https://www.gamejawn.com/'>Game Jawn</a>, the developers of EverQuest Legends, or "
+                              "Daybreak Game Company, its publisher. EverQuest is a registered trademark of Daybreak Game "
+                              "Company LLC. They say \"Go Birds\". We say Go Pack Go.</small></p>")
                                .arg(QCoreApplication::applicationVersion(), qVersion(), QT_VERSION_STR,
                                     QSysInfo::prettyProductName(), platform::sessionName(), knowledgeCredits()));
     });

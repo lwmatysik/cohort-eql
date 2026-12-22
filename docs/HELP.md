@@ -541,5 +541,6 @@ settings aren't in the AppImage, so they carry over.
 Item, spell, zone, quest and mob facts come from the EverQuest Legends Wiki, and best-gear kits and
 tier rules from TrioForge, both under CC BY-SA 4.0; zone notes from EQL Source; where Kunark's
 raids start from Garlaanx's "Raid Voidling Locations" video on YouTube. See **Help >
-License** for every notice. Cohort is an unofficial fan tool, not affiliated with
-Daybreak Game Company.
+License** for every notice. Cohort is an unofficial fan tool, not affiliated with or
+endorsed by [Game Jawn](https://www.gamejawn.com/), the developers of EverQuest Legends, or Daybreak
+Game Company, its publisher. They say "Go Birds". We say Go Pack Go.

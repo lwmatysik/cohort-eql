@@ -36,7 +36,7 @@
     "url": "https://lwmatysik.github.io/cohort-eql/",
     "image": "https://lwmatysik.github.io/cohort-eql/img/social-card.png",
     "screenshot": ["https://lwmatysik.github.io/cohort-eql/img/maps-3d-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/kits-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/treasure-hunt-dark.webp"],
-    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter, fight browser and fight infographics", "Overlays over the game", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "2D, 3D and world maps, GPU-drawn on Vulkan, Metal or Direct3D", "Named mob respawn timers", "Loot and coin tracker", "Game settings backup and restore"],
+    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter, fight browser and fight infographics", "Overlays over the game", "Phone and tablet second screen", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "2D, 3D and world maps, GPU-drawn on Vulkan, Metal or Direct3D", "Named mob respawn timers", "Loot and coin tracker", "Game settings backup and restore"],
     "keywords": "EverQuest Legends, EQ Legends, EQL, log parser, log analysis, parse, DPS meter, damage meter, overlay, triggers, utility, tool, /outputfile, achievements, Plane of Sky, epic quests, Dungeon Crawl, exaltations, respawn timers, Linux, Wine, Proton",
     "applicationCategory": "GameApplication",
     "operatingSystem": "Linux (AppImage; .deb for Debian 13 and Ubuntu 26.04), Windows, macOS",
@@ -87,6 +87,14 @@
       },
       {
         "@type": "Question",
+        "name": "Can I use my phone or tablet as a second screen?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Turn on View > Phone or Tablet, scan the code, and Cohort's meters, timers, buffs, map and alerts are live in the device's browser, with nothing to install. It's off until you turn it on, view-only, and only for devices on the same network. The connection isn't encrypted, so use it on a network you trust, not public Wi-Fi."
+        }
+      },
+      {
+        "@type": "Question",
         "name": "Is it allowed? Can it get me banned?",
         "acceptedAnswer": {
           "@type": "Answer",
@@ -98,7 +106,7 @@
         "name": "Does it cost anything or send my data anywhere?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. It's free and open source (BSD licence), with no accounts, ads or telemetry. Your data stays on your computer."
+          "text": "No. It's free and open source (BSD licence), with no accounts, ads or telemetry. Your data stays on your computer, unless you choose otherwise: the phone view shows your widgets on your own devices, and the assistant sends your question to the model you pick."
         }
       }
     ]
@@ -172,6 +180,9 @@
         <div class="card"><div class="ic">✨</div><h3>Buffs overlay</h3><p>Every spell on you - yours or anyone's - as
           an icon with the time it has left, at your own extended durations; the buffs you keep up, warned
           before they end; and yours on your group.</p></div>
+        <div class="card"><div class="ic">📱</div><h3>Phone or tablet</h3><p>A second screen beside the keyboard: scan a
+          code and your meters, timers, buffs, map and alerts are live in its browser. Nothing to install, arranged
+          your way, view-only - and off until you turn it on.</p></div>
         <div class="card"><div class="ic">⏳</div><h3>Timers</h3><p>Named mobs you've seen die and when the wiki says
           they're back, your weekly tasks, and your own countdowns.</p></div>
         <div class="card"><div class="ic">🧭</div><h3>Maps and crawls</h3><p>Every Legends zone map from your game in 2D
@@ -234,6 +245,12 @@
           <figcaption><b>Buffs overlay</b> - spells on you, with the time they have left.</figcaption></figure>
         <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" width="340" height="220" alt="The alerts overlay" loading="lazy"></a>
           <figcaption><b>Alerts overlay</b> - spell timers, deaths and countdowns, over the game.</figcaption></figure>
+        <figure class="small"><a href="img/phone-fight.webp"><img src="img/phone-fight.webp" width="390" height="640" alt="Cohort on a phone: the damage meter and a DPS graph" loading="lazy"></a>
+          <figcaption><b>On your phone</b> - the fight as it happens, in the browser.</figcaption></figure>
+        <figure class="small"><a href="img/phone-zone.webp"><img src="img/phone-zone.webp" width="390" height="640" alt="Cohort on a phone: the zone's map and named mobs" loading="lazy"></a>
+          <figcaption><b>Swipe for the zone</b> - where you are, and when each named is back up.</figcaption></figure>
+        <figure class="small"><a href="img/phone-week.webp"><img src="img/phone-week.webp" width="390" height="640" alt="Cohort on a phone: the Dungeon Crawl checklist and this week's raids" loading="lazy"></a>
+          <figcaption><b>And your week</b> - the crawl you're in, and the raids still open.</figcaption></figure>
       </div>
     </div>
   </section>
@@ -259,13 +276,19 @@
           <p>The Quests tab lists every quest on the wiki and can show the Plane of Sky class tests or the epics
           on their own, with who gives them, the way there and which of their items you already have. Put the
           missing ones on your treasure hunt to see who drops them.</p></details>
+        <details><summary>Can I use my phone or tablet as a second screen?</summary>
+          <p>Yes. Turn on View &gt; Phone or Tablet, scan the code, and Cohort's meters, timers, buffs, map and
+          alerts are live in the device's browser, with nothing to install. It's off until you turn it on,
+          view-only, and only for devices on the same network. The connection isn't encrypted, so use it on a
+          network you trust, not public Wi-Fi.</p></details>
         <details><summary>Is it allowed? Can it get me banned?</summary>
           <p>It only reads files the game writes for you - the log and the <code>/outputfile</code> exports. No
           memory reading, no injection into the game, no automation: the same kind of tool as any log parser or
           trigger utility.</p></details>
         <details><summary>Does it cost anything or send my data anywhere?</summary>
           <p>No. It's free and open source (BSD licence), with no accounts, ads or telemetry. Your data stays on
-          your computer.</p></details>
+          your computer, unless you choose otherwise: the phone view shows your widgets on your own devices, and
+          the assistant sends your question to the model you pick.</p></details>
       </div>
     </div>
   </section>
@@ -274,7 +297,7 @@
     <div class="wrap">
       <h2>Light, private, honest</h2>
       <p class="sub">It reads the log and data files the game writes - nothing else. No memory reading, no injection,
-        no automation, no telemetry. Your data stays on your computer.</p>
+        no automation, no telemetry. Your data stays on your computer unless you choose to share it.</p>
       <div class="facts">
         <div class="fact"><b>~86 MB</b><span>of memory, idle</span></div>
         <div class="fact"><b>~0.1%</b><span>CPU while you play</span></div>
@@ -320,8 +343,9 @@
       <a href="https://github.com/lwmatysik/cohort-eql/blob/main/LICENSE" data-repo-link="/blob/main/LICENSE">BSD 3-Clause License</a>. Game data from the EverQuest Legends Wiki
       and TrioForge (CC BY-SA 4.0) and EQL Source - see the
       <a href="https://github.com/lwmatysik/cohort-eql/blob/main/THIRD_PARTY_NOTICES.md" data-repo-link="/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.</p>
-    <p>An unofficial fan tool, not affiliated with or endorsed by Daybreak Game Company. EverQuest is a registered
-      trademark of Daybreak Game Company LLC.</p>
+    <p>An unofficial fan tool, not affiliated with or endorsed by <a href="https://www.gamejawn.com/">Game Jawn</a>,
+      the developers of EverQuest Legends, or Daybreak Game Company, its publisher. EverQuest is a registered
+      trademark of Daybreak Game Company LLC. They say "Go Birds". We say Go Pack Go.</p>
   </div>
 </footer>
 
