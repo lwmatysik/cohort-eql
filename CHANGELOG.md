@@ -14,6 +14,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   countdowns.
 - Crawl: every completed crawl shows the motes it gave, and **Motes by dungeon** compares dungeons
   and difficulties by motes a crawl and an hour.
+- Game data refreshed from the wiki (2026-12-21): 57 more items, 9 more AAs, the Triumvirate and
+  Unyielding Arte quests, the druid and wizard ports to Skyfire and the Emerald Jungle, and more
+  Kunark mobs with where they stand. Items show their flags (Lore, No Trade...) in the wiki's new
+  wording, about 970 of them for the first time.
 - Maps: the zone list leaves out zones there's nothing to see of - the Velious ones Legends hasn't
   opened yet, the old Firiona Vie, and places without a map of their own (Kelethin). Search for one
   by name and it's still there, greyed, with the reason.

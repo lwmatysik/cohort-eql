@@ -320,6 +320,13 @@ STAT = re.compile(r"\b(AC|HP|Mana|Endurance|STR|STA|AGI|DEX|WIS|INT|CHA|SV ?[A-Z
                   r"Charges|Skill|Effect|Focus|Recommended level|Required level)\s*:\s*([+-]?[\w.%/+-]+)")
 
 
+# The wiki's flags as it lists them since December 2026, commas between ("MAGIC ITEM, Lore Equipped,
+# No Trade"). Named, so that a line of prose with a comma isn't taken for flags.
+FLAG = (r"(?:MAGIC ITEM|LORE(?: ITEM| EQUIPPED)?|NO ?(?:DROP|TRADE|RENT|STORAGE|DESTROY)|QUEST(?: ITEM)?|ATTUNABLE|PLACEABLE|"
+        r"TEMPORARY|HEIRLOOM|EXPENDABLE|ARTIFACT|PRESTIGE)")
+FLAG_LINE = re.compile(rf"{FLAG}(?:[\s,]+{FLAG})*,?", re.I)
+
+
 def parse_stats(text):
     """The stats block as text lines plus the facts worth querying."""
     lines = plain(text)
@@ -336,7 +343,7 @@ def parse_stats(text):
         for k, v in STAT.findall(line):
             info["stats"].append((k, v))
         # A line of upper-case words and nothing else is flags: "MAGIC ITEM LORE ITEM NO DROP", "Quest".
-        if re.fullmatch(r"[A-Za-z ]+", line) and ":" not in line and len(line) < 60:
+        if len(line) < 60 and (re.fullmatch(r"[A-Za-z ]+", line) or FLAG_LINE.fullmatch(line.strip())):
             info["flags"].append(line)
     return lines, info
 

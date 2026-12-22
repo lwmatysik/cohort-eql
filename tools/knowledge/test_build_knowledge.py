@@ -46,6 +46,15 @@ class SpellIcons(unittest.TestCase):
 ZONE = '{{Kunark Era}}\n{| class="zoneTopTable"\n! \'\'\' Level of Monsters: \'\'\'\n| 23-38\n|-\n! \'\'\' Adjacent Zones: \'\'\'\n|[[Lake of Ill Omen]], [[Dreadlands]]\n|-\n! \'\'\' Name in /who: \'\'\'\n|%s\n|}'
 
 
+class ItemFlags(unittest.TestCase):
+    def test_flags_with_and_without_commas(self):
+        for line in ("MAGIC ITEM LORE ITEM NO DROP", "MAGIC ITEM, Lore Equipped, No Trade", "Lore Equipped, Attunable, Placeable",
+                     "No Trade, No Storage, No Destroy", "Lore Equipped, No Trade, QUEST ITEM"):
+            self.assertEqual(bk.parse_stats(line + "\nWT: 1.0 Size: SMALL")[1]["flags"], [line])
+        for line in ("This is a meal, and a good one", "Slot: HEAD, NECK", "Class: WAR, CLR"):
+            self.assertEqual(bk.parse_stats(line)[1]["flags"], [])
+
+
 class ItemWeight(unittest.TestCase):
     def test_a_typo_in_the_weight_is_no_crash(self):
         for text, weight in (("WT: 2.0.0 Size: SMALL", 2.0), ("WT: 0.1", 0.1), ("WT: .5", 0.5), ("WT: 12", 12.0)):
