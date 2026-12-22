@@ -75,6 +75,7 @@
 #include "ui/CustomOverlay.h"
 #include "ui/ExportReminder.h"
 #include "ui/OverlayEditor.h"
+#include "ui/PhoneView.h"
 #include "ui/CrawlTracker.h"
 #include "ui/MapsPage.h"
 #include "ui/Platform.h"
@@ -166,6 +167,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     stopwatch_ = new StopwatchOverlay;
     connect(stopwatch_, &StopwatchOverlay::hidden, this, [this] { setStopwatchVisible(false); });
     customs_ = new CustomOverlays(engine_, db_, *alerts_, this);
+    phone_ = new PhoneView(*customs_, *alerts_, this);
     exportReminder_ = new ExportReminder(db_, *gear_);
     auto* kits = new KitsPage(*gear_);
     auto* hunt = new HuntPage(*gear_, db_);
@@ -252,6 +254,16 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     statusBar()->addPermanentWidget(stats_);
     statusBar()->addPermanentWidget(statusChar_);
     statusBar()->addPermanentWidget(statusZone_);
+    // Sharing with a phone: always said while it's on.
+    auto* sharing = new QLabel(this);
+    sharing->setToolTip(tr("Cohort is answering phones and tablets on your network: View > Phone or Tablet turns it off"));
+    statusBar()->addPermanentWidget(sharing);
+    const auto say = [this, sharing] {
+        sharing->setVisible(phone_->on());
+        sharing->setText(tr("Phone sharing on (%1)").arg(phone_->server().phones()));
+    };
+    connect(phone_, &PhoneView::changed, sharing, say);
+    say();
 
     FloatingPanel::watchForQuit();
     overlay_ = new OverlayWindow(engine_);
@@ -358,6 +370,7 @@ void MainWindow::buildMenus() {
     todoAction_ = view->addAction(tr("&To-do Overlay"), QKeySequence(tr("Ctrl+T")), this, [this](bool on) { setTodoVisible(on); });
     todoAction_->setCheckable(true);
     QMenu* customs = view->addMenu(tr("C&ustom Overlays"));
+    view->addAction(tr("&Phone or Tablet..."), this, [this] { phone_->openDialog(); });
     view->addSeparator();
     QAction* through = view->addAction(tr("Overlays Click &Through to the Game"));
     through->setCheckable(true);
@@ -904,6 +917,7 @@ void MainWindow::onTimer() {
     });
     if (levelingOverlay_->isVisible()) prof.time("leveling overlay", [&] { levelingOverlay_->updateFrom(s, dbChanged); });
     prof.time("custom overlays", [&] { customs_->update(s, dbChanged); });
+    prof.time("phone", [&] { phone_->update(); });
     prof.time("export reminder", [&] { exportReminder_->update(s, dbChanged); });
     if (overlay_->isVisible()) prof.time("meter overlay", [&] {
         overlay_->setMergePets(meter_->mergePets());
@@ -1126,6 +1140,12 @@ void MainWindow::screenshotTour(const QString& prefix) {
                         c->resize(320, c->fitHeight());
                         c->grab().save(QString("%1-custom-%2.png").arg(prefix).arg(shot++));
                         if (shot == 2) second = o.id;
+                    }
+                    if (phone_->setOn(true)) {  // the phone view's pairing window
+                        phone_->openDialog();
+                        QApplication::processEvents();
+                        if (auto* pairing = findChild<PhoneDialog*>()) pairing->grab().save(prefix + "-phone.png"), pairing->close();
+                        phone_->setOn(false);
                     }
                     customs_->edit(second);  // the editor, on the group fight's
                     if (auto* ed = findChild<OverlayEditor*>()) {

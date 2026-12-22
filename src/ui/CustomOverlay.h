@@ -12,6 +12,7 @@
 #include "core/MobDrops.h"
 #include "core/Store.h"
 #include "ui/FloatingPanel.h"
+#include "ui/WidgetData.h"
 #include "ui/WidgetSpec.h"
 
 class QMenu;
@@ -21,32 +22,6 @@ namespace eqb::ui {
 class AlertCenter;
 class CustomOverlays;
 class OverlayEditor;
-
-// What the widgets draw from, worked out once a tick for every custom overlay.
-struct WidgetData {
-    Snapshot snap;
-    EncounterPtr fight;                      // the one going on, else the last
-    bool live = false;                       // `fight` is still going
-    std::optional<LevelStats::Now> level;    // when a widget wants it
-    std::vector<Store::LootRow> loot;        // newest first
-    // Plat and motes, for "session" and "today" (whichever a widget wants).
-    struct Haul {
-        int64_t since = 0;
-        int64_t copper = 0;
-        std::vector<std::pair<std::string, int64_t>> coin;   // by source, most first
-        std::vector<std::pair<std::string, int64_t>> motes;  // "Mote of Lesser Potential" -> 3 (and fragments)
-    };
-    std::map<QString, Haul> haul;
-    // Your target: the mob you're fighting, or the one you /considered since; what it drops.
-    struct Drop {
-        MobDrop d;
-        bool hunt = false, upgrade = false;  // on your treasure hunt; better than what you wear
-    };
-    std::string target;
-    bool targetConsidered = false;  // from a /consider (else the fight)
-    int64_t targetKills = 0;
-    std::vector<Drop> drops;
-};
 
 // One custom overlay: its widgets stacked top to bottom, floating over the game like the others.
 class CustomOverlay : public FloatingPanel {
@@ -92,6 +67,9 @@ public:
     ~CustomOverlays() override;
 
     void update(const Snapshot& s, bool dbChanged);
+    // Widgets shown somewhere else (a phone): their data is worked out each tick with the overlays'.
+    void setExtraWidgets(const QList<widgets::Widget>& list);
+    const WidgetData& data() const { return data_; }
     void fillMenu(QMenu* menu);  // View > Custom Overlays, rebuilt each time it opens
     void edit(const QString& id = {});
     void add(widgets::Overlay o, bool show);
@@ -110,6 +88,7 @@ private:
     void save(bool shownToo = true);  // the list, and which are shown (as they are now)
     void refeed();
     void feed(const Snapshot& s, bool dbChanged, const std::vector<CustomOverlay*>& to);
+    QList<widgets::Widget> extra_;
 
     Engine& engine_;
     Store& db_;

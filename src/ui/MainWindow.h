@@ -26,6 +26,7 @@ class LevelingOverlay;
 class StopwatchOverlay;
 class TodoOverlay;
 class CrawlPage;
+class PhoneView;
 class CustomOverlays;
 class CrawlTracker;
 class MapsPage;
@@ -104,6 +105,7 @@ private:
     QAction* buffsAction_ = nullptr;
     TriggersPage* triggersPage_ = nullptr;
     CustomOverlays* customs_ = nullptr;
+    PhoneView* phone_ = nullptr;
 
     uint64_t lastVersion_ = 0;
     uint64_t lastCommits_ = 0;

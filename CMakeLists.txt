@@ -141,6 +141,10 @@ if(EQB_BUILD_GUI)
     src/ui/SpawnShare.cpp
     src/ui/WidgetSpec.cpp
     src/ui/CustomOverlay.cpp
+    src/ui/WidgetData.cpp
+    src/ui/PhoneServer.cpp
+    src/ui/PhoneView.cpp
+    src/ui/Qr.cpp
     src/ui/OverlayEditor.cpp
     src/ui/Util.cpp
     src/ui/Gear.cpp
@@ -180,6 +184,10 @@ if(EQB_BUILD_GUI)
     endforeach()
   endforeach()
   qt_add_resources(cohort-eql "sounds" PREFIX "/sounds" BASE data/sounds FILES ${EQB_SOUND_FILES})
+  # The phone view's page (PhoneServer serves it).
+  set(EQB_PHONE_FILES src/ui/phone/index.html src/ui/phone/app.js src/ui/phone/app.css src/ui/phone/sortable.js
+    src/ui/phone/awake.mp4 src/ui/phone/icon.png)
+  qt_add_resources(cohort-eql "phone" PREFIX "/phone" BASE src/ui/phone FILES ${EQB_PHONE_FILES})
   # Help > Help Documentation, Changelog and License read these, built in (they work offline).
   qt_add_resources(cohort-eql "docs" PREFIX "/docs" BASE .
     FILES docs/HELP.md CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md data/sounds/NOTICE.txt)
@@ -342,9 +350,10 @@ if(EQB_BUILD_TESTS)
     add_test(NAME knowledge_tool_tests COMMAND Python3::Interpreter -B ${CMAKE_SOURCE_DIR}/tools/knowledge/test_build_knowledge.py)
   endif()
   if(EQB_BUILD_GUI)  # the assistant's wire formats: Qt Core and Network, no GUI
-    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp tests/test_widgetspec.cpp tests/test_gina.cpp src/ui/GinaImport.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp src/ui/WidgetSpec.cpp)
+    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp tests/test_widgetspec.cpp tests/test_gina.cpp tests/test_phone.cpp src/ui/PhoneServer.cpp src/ui/Qr.cpp src/ui/GinaImport.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp src/ui/WidgetSpec.cpp)
     target_include_directories(eqb_wire_tests PRIVATE src)
     target_link_libraries(eqb_wire_tests PRIVATE Qt6::Core Qt6::Network)
+    qt_add_resources(eqb_wire_tests "phone_test" PREFIX "/phone" BASE src/ui/phone FILES ${EQB_PHONE_FILES})
     target_compile_options(eqb_wire_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_wire_tests COMMAND eqb_wire_tests)
     add_executable(eqb_gear_tests tests/test_main.cpp tests/test_gear.cpp src/ui/Gear.cpp src/ui/Exports.cpp)

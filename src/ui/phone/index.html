@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Cohort">
+<title>Cohort</title>
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>Cohort</h1>
+  <button id="awake" type="button" aria-pressed="false">Keep screen on</button>
+  <button id="edit" type="button" aria-pressed="false">Edit</button>
+</header>
+<p id="banner" role="status" hidden></p>
+<div id="tools" hidden>
+  <button id="add" type="button">+ Add widget</button>
+  <button id="load" type="button">Load a layout</button>
+</div>
+<main id="board"></main>
+<footer id="net" aria-label="Connection">
+  <span id="dot"></span><span id="state">Connecting</span>
+  <span id="ping" title="Round trip to the computer"></span>
+  <span id="rate" title="Data arriving now"></span>
+  <span id="total" title="Data since this page opened"></span>
+</footer>
+<dialog id="sheet"><form method="dialog"><div id="sheet-head"><h2></h2><button value="close">Done</button></div><div id="sheet-body"></div></form></dialog>
+<video id="video" loop playsinline preload="none" src="/awake.mp4" tabindex="-1" aria-hidden="true"></video>
+<noscript>This page needs JavaScript.</noscript>
+<script src="/sortable.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

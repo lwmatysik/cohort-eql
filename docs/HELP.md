@@ -358,6 +358,30 @@ Choose who answers with the box at the top and **Connection...**:
 Reasoning models answer much faster with thinking off (the default); turn it on under Connection
 for hard questions.
 
+## On your phone or tablet
+
+**View > Phone or Tablet** puts Cohort's widgets on a phone or tablet beside the keyboard. Tick
+**Share with my phone now**, scan the code with the device's camera, and they're live in its browser.
+There's nothing to install. The device has to be on the same network as the computer.
+
+- **Arrange it on the device**: tap **Edit**, then drag a widget by its handle. The buttons on each
+  move it up, make it narrow or wide, open its options, or remove it. **Add widget** has everything
+  the custom overlays do except the line counter; **Load a layout** starts from one of your overlays
+  or a ready-made one. Each device keeps its own layout.
+- **Keep screen on** stops the device dimming. Browsers only let encrypted pages ask for that, so
+  this plays a silent black video instead. If yours dims anyway, raise its auto-lock time.
+- **The bar at the bottom** always shows the connection: live or lost, the round trip, how much data
+  is arriving, and how much has in all. While sharing is on, Cohort's own status bar says so too.
+- **If the device can't open it**, the computer's firewall is the likeliest reason. Windows asks
+  about Cohort the first time: allow it on private networks. If the computer has several addresses,
+  try another one under the code.
+
+It's off until you turn it on, and then only answers devices on your own network (up to four). It
+starts by itself with Cohort only if you tick that. The code is the key: **Unpair All Phones** makes a
+new one and shuts out every device that had the old. The connection isn't encrypted, so someone on
+your own network could see the widgets. Chat is never sent, and a phone can't change anything in
+Cohort.
+
 ## Two computers
 
 Play on a laptop and a desktop? Each keeps its own log, so each half of your history is in a
