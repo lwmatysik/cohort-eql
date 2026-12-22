@@ -5,6 +5,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 ## Unreleased
 
 <!-- Contributors: add a line here for each user-visible change. -->
+
+## 0.11.0 - 2026-12-21
+
 - **Raids**, a new tab: this week's raids by difficulty - done, still open, or ready for one more
   piece of loot - with the Voidling's weekly tasks, your Void-Touched Potentials out of three, and
   the time to the reset. All from your log, for the Classic and Kunark raids.
