@@ -309,8 +309,8 @@ QList<Overlay> starters() {
         Widget clock = w(Type::Clock);
         clock.mode = "both";
         Widget note = w(Type::Note);
-        note.label = T("Camp");
-        note.text = T("Placeholders up: kill them as they spawn.");
+        note.label = T("My notes");
+        note.text = T("Edit this to add your own: the pull order, whose turn it is, what to loot.");
         o.widgets = {cleanWidget(spawns), w(Type::Location), cleanWidget(clock), cleanWidget(note)};
         out << o;
     }

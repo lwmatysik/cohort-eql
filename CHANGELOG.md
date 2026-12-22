@@ -15,6 +15,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   on the way and stops where the mob can be seen.
 - **AA an hour** is now over your whole session, waits between kills included, and to a tenth. It
   counted only the busy minutes of the last hour, so one point at a slow camp could read 9 an hour.
+- The *Camping a named* layout's note no longer looks like a live alert ("Placeholders up"): it's a
+  spot for your own notes, and now says so.
 
 ## 0.11.0 - 2026-12-21
 
