@@ -5,6 +5,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 ## Unreleased
 
 <!-- Contributors: add a line here for each user-visible change. -->
+- Maps: the zone list leaves out zones there's nothing to see of - the Velious ones Legends hasn't
+  opened yet, the old Firiona Vie, and places without a map of their own (Kelethin). Search for one
+  by name and it's still there, greyed, with the reason.
 - Lighter during fights: the Combat tab uses less than half the CPU it did, with or without the GPU.
   Every update was repainting the whole tab three times over because a label had changed width; now
   only what changed is drawn. The Live feed no longer rebuilds its list behind another tab.

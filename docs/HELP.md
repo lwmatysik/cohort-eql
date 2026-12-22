@@ -108,7 +108,7 @@ empty box for the searches you ran lately.
 - **History** - experience, kills, fights, loot and coin per day.
 - **Maps** - every Legends zone's map from your game folder, in 2D or 3D, with your /loc and named spawns.
   (The folder also holds retail EverQuest's maps - Luclin, the rebuilt Freeport, guild halls - which
-  aren't listed.)
+  aren't listed, nor are zones Legends hasn't opened yet: search for one by name to see it.)
   Kunark's raids are marked where they start - the Voidling to hail (a purple square), or the
   Chardok door - with the zone's notes naming the raid.
   Pick a zone to look at it: the way there from where you are is listed and drawn on the world map.

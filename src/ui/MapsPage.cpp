@@ -639,6 +639,9 @@ void MapsPage::fillList() {
     for (int z = 0; z < static_cast<int>(world_.zones().size()); ++z) {
         const auto& zone = world_.zones()[static_cast<size_t>(z)];
         if (!zone.knowledgeId && z != current_) continue;
+        // Nothing to look at: no map of its own (Kelethin is on Greater Faydark's), not open in Legends
+        // yet (Velious), or since revamped. Searching for one still finds it, greyed, with why.
+        if (q.isEmpty() && z != current_ && z != zone_ && (zone.mapName.empty() || zone.closed())) continue;
         if (!q.isEmpty() && !U(zone.name).contains(q, Qt::CaseInsensitive) && !U(zone.shortName).contains(q, Qt::CaseInsensitive))
             continue;
         const QString key = U(zone.name).toLower();
