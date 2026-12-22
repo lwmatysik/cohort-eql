@@ -35,7 +35,7 @@ const TypeInfo kInfo[kTypes] = {
     {Type::Drops, "drops", "Target's drops",
      "What the mob you're fighting (or last /considered) drops: how often it has for you, and what the wiki lists. "
      "Your treasure hunt and upgrades are marked."},
-    {Type::Abilities, "abilities", "Fight breakdown", "Your damage or healing by ability, or which mobs are hurting you."},
+    {Type::Abilities, "abilities", "Abilities", "The fight by ability: your damage or your healing. Or which mobs are hurting you."},
     {Type::Procs, "procs", "Procs", "What went off by itself this fight: how often, and what it did."},
     {Type::Fights, "fights", "Recent fights", "Your last fights: your DPS and how long each took."},
 };

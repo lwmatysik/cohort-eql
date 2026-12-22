@@ -13,7 +13,7 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Maps: clicking a named mob or an exit while walking in 3D now ends looking at it. If you'd been
   looking down you'd arrive facing the floor, often with a wall in between; now the view levels out
   on the way and stops where the mob can be seen.
-- More combat widgets, for overlays and phones: **Fight breakdown** (your damage or healing by
+- More combat widgets, for overlays and phones: **Abilities** (your damage or healing by
   ability, or which mobs are hurting you), **Procs** and **Recent fights**. *Numbers* can show how
   often you hit, crit and avoid, your biggest hit, share of the damage, healing and damage taken a
   second, and spells resisted. A ready-made *Combat detail* layout has them together.
