@@ -239,6 +239,7 @@
   function got(bytes) { total += bytes; windowBytes.push([performance.now(), bytes]); }
   async function connect() {
     clearTimeout(retryTimer);
+    if (document.hidden) return;
     ctl?.abort();
     const mine = ctl = new AbortController();
     if (!code) { state("Not paired", "off"); banner(refused[401]); return; }
@@ -280,7 +281,12 @@
     }
   }
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && (!linked || performance.now() - heard > 12000)) { retry = 0; connect(); }
+    if (!document.hidden) { retry = 0; connect(); return; }
+    // Out of sight: nothing to send, or to keep the radio awake for, until it's back.
+    clearTimeout(retryTimer);
+    ctl?.abort();
+    ctl = null;
+    if (code) state("Paused", "");
   });
 
   // ---- the footer, always there ----
