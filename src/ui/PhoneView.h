@@ -43,6 +43,8 @@ signals:
 
 private:
     QJsonObject catalog() const;
+    void alert(const QString& text, const QString& sound);
+    QString soundUrl(const QString& sound) const;
 
     CustomOverlays& customs_;
     AlertCenter& alerts_;

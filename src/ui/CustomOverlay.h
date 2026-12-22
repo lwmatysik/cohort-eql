@@ -2,6 +2,7 @@
 #include <QPointer>
 #include <QTimer>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -55,6 +56,7 @@ private:
         int n = 0;
         qint64 last = 0;  // ms since the epoch
     };
+    std::vector<ZoneMapCache> maps_;  // by widget index
     std::vector<Count> counts_;  // by widget index
 };
 
@@ -70,6 +72,8 @@ public:
     // Widgets shown somewhere else (a phone): their data is worked out each tick with the overlays'.
     void setExtraWidgets(const QList<widgets::Widget>& list);
     const WidgetData& data() const { return data_; }
+    void setCrawl(const CrawlTracker& crawl) { crawl_ = &crawl; }
+    std::function<std::shared_ptr<const ZoneMap>(const std::string& zone, const std::string& logPath)> zoneMap;
     void fillMenu(QMenu* menu);  // View > Custom Overlays, rebuilt each time it opens
     void edit(const QString& id = {});
     void add(widgets::Overlay o, bool show);
@@ -102,6 +106,14 @@ private:
     int64_t levelBuiltAt_ = -1, levelLog_ = 0;
     int64_t haulLog_ = 0;
     int64_t targetLog_ = 0;
+    const CrawlTracker* crawl_ = nullptr;
+    // What the zone's widgets were worked out for: again when it's another zone, or the gear moved.
+    std::string namedZone_, huntZone_, mapZone_;
+    int64_t namedLog_ = 0, zoneLog_ = 0, factionsFrom_ = 0;
+    bool namedStale_ = true, huntStale_ = true;
+    int64_t weekAt_ = 0;
+    void feedNamed(const std::string& zone, int64_t logId);
+    void feedHunt(const std::string& zone);
     Snapshot last_;
     bool haveLast_ = false;
 };

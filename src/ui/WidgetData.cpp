@@ -1,14 +1,17 @@
 #include "ui/WidgetData.h"
 
+#include <QDateTime>
 #include <QLocale>
 #include <QObject>
 
 #include <algorithm>
 #include <cmath>
 
+#include "core/Tracker.h"
 #include "ui/Actors.h"
 #include "ui/Charts.h"
 #include "ui/LevelingPage.h"
+#include "ui/TodoOverlay.h"
 #include "ui/Util.h"
 
 namespace eqb::ui {
@@ -164,8 +167,12 @@ std::vector<double> smooth(const std::vector<int32_t>& lane) {
     return out;
 }
 
-CombatList combatList(const Widget& w, const WidgetData& d) {
-    CombatList out;
+static WidgetList zoneList(const Widget& w, const WidgetData& d);
+
+bool isList(Type t) { return t >= Type::Abilities && t <= Type::Factions; }
+
+WidgetList widgetList(const Widget& w, const WidgetData& d) {
+    WidgetList out;
     const auto num = [](int64_t v) { return compact(static_cast<double>(v)); };
     if (w.type == Type::Fights) {
         out.title = QObject::tr("Recent fights");
@@ -177,6 +184,7 @@ CombatList combatList(const Widget& w, const WidgetData& d) {
         if (out.rows.empty()) out.empty = QObject::tr("No fights yet");
         return out;
     }
+    if (w.type >= Type::Death) return zoneList(w, d);
     if (!d.fight) {
         out.empty = QObject::tr("Waiting for a fight");
         return out;
@@ -220,6 +228,187 @@ CombatList combatList(const Widget& w, const WidgetData& d) {
         if (static_cast<int>(out.rows.size()) >= w.rows) break;
         out.rows.push_back({U(name), QStringLiteral("%1  %2%").arg(num(s.total)).arg(100.0 * static_cast<double>(s.total) / all, 0, 'f', 0),
                             static_cast<double>(s.total) / top});
+    }
+    return out;
+}
+
+// The lists about where you are and what you're after, rather than the fight.
+static WidgetList zoneList(const Widget& w, const WidgetData& d) {
+    WidgetList out;
+    const auto full = [&] { return static_cast<int>(out.rows.size()) >= w.rows; };
+    const auto num = [](int64_t v) { return compact(static_cast<double>(v)); };
+    const int64_t now = QDateTime::currentSecsSinceEpoch();
+    const auto span = [](int64_t secs) {
+        return secs >= 86400 ? QObject::tr("%1 d %2 h").arg(secs / 86400).arg(secs % 86400 / 3600) : hoursMinutes(secs);
+    };
+    const auto when = [](int64_t ts) { return QDateTime::fromSecsSinceEpoch(ts).toString("ddd HH:mm"); };
+    switch (w.type) {
+        case Type::Death: {
+            if (!d.death) {
+                out.empty = QObject::tr("No deaths recorded. Keep it that way.");
+                break;
+            }
+            const auto& x = *d.death;
+            out.title = x.killer.empty() ? QObject::tr("Died") : QObject::tr("Killed by %1").arg(U(x.killer));
+            out.note = dateTime(x.ts);
+            out.sub = QObject::tr("%1 damage in the last %2 seconds · %3").arg(num(x.recentDamage)).arg(Tracker::kDeathWindow).arg(U(x.zone));
+            out.colour = colours::taken();
+            const auto& list = w.mode == "ability" ? x.bySkill : x.bySource;
+            int64_t top = 1;
+            for (const auto& n : list) top = std::max(top, n.amount);
+            for (const auto& n : list) {
+                if (full()) break;
+                out.rows.push_back({U(n.name), num(n.amount), static_cast<double>(n.amount) / static_cast<double>(top)});
+            }
+            break;
+        }
+        case Type::Named: {
+            const QString zone = U(d.snap.session.zone);
+            if (d.named.empty()) {
+                out.empty = zone.isEmpty() ? QObject::tr("Zone unknown") : QObject::tr("No named mobs known for %1").arg(zone);
+                break;
+            }
+            out.title = QObject::tr("Named here");
+            out.note = QObject::tr("%1 known").arg(d.named.size());
+            for (const auto& m : d.named) {
+                if (full()) break;
+                WidgetList::Row r;
+                r.left = (m.hunt ? QString::fromUtf8("⚑ ") : m.upgrade ? QString::fromUtf8("▲ ") : QString()) + U(m.name);
+                if (!m.level.empty()) r.left += QStringLiteral(" (%1)").arg(U(m.level));
+                r.tone = m.hunt ? WidgetList::Hunt : m.upgrade ? WidgetList::Up : WidgetList::Plain;
+                r.right = m.kills ? QStringLiteral("×%1").arg(m.kills) : QObject::tr("not killed yet");
+                if (m.back > now) r.start = m.died * 1000, r.end = m.back * 1000;
+                else if (m.back) r.right = QObject::tr("should be up  %1").arg(r.right);
+                out.rows.push_back(std::move(r));
+            }
+            break;
+        }
+        case Type::Crawl: {
+            if (!d.crawl || d.crawl->zone.isEmpty() || !d.crawl->list.rares) {
+                out.empty = !d.crawl || d.crawl->zone.isEmpty() ? QObject::tr("Zone into a dungeon")
+                                                                : QObject::tr("No rares known for %1 yet").arg(d.crawl->zone);
+                break;
+            }
+            const auto& v = *d.crawl;
+            out.title = v.zone;
+            out.note = QStringLiteral("%1/%2").arg(v.list.raresKilled).arg(v.list.rares);
+            if (v.completed) out.sub = QObject::tr("Crawl done");
+            else if (const int64_t in = now - v.start; v.inRun && in >= 0)
+                out.sub = in < crawl::kWindow ? QObject::tr("About %1 left").arg(hoursMinutes(crawl::kWindow - in)) : QObject::tr("%1 in").arg(hoursMinutes(in));
+            for (const auto& it : v.list.items) {
+                if (full()) break;
+                if (it.notNeeded || (it.killed && w.mode == "left")) continue;
+                WidgetList::Row r;
+                r.left = (it.killed ? QString::fromUtf8("✓ ") : QString::fromUtf8("○ ")) + U(it.name);
+                r.right = it.killed ? clockTime(it.killedAt).left(5) : U(it.level);
+                r.tone = it.killed ? WidgetList::Dim : WidgetList::Plain;
+                out.rows.push_back(std::move(r));
+            }
+            if (out.rows.empty()) out.sub = QObject::tr("All of them are down");
+            break;
+        }
+        case Type::Raids: {
+            if (!d.week) {
+                out.empty = QObject::tr("Waiting for the log...");
+                break;
+            }
+            const bool tasks = w.mode == "tasks";
+            out.title = tasks ? QObject::tr("Voidling's tasks") : QObject::tr("Raids this week");
+            out.note = QObject::tr("resets in %1").arg(span(std::max<int64_t>(0, d.weekReset - now)));
+            out.sub = QObject::tr("Void-Touched Potential %1 of %2").arg(std::min(d.week->potentials, raids::kPotentialsAWeek)).arg(raids::kPotentialsAWeek);
+            // Ready for more first, then part done and open, then what's waiting or done.
+            std::vector<std::pair<int, WidgetList::Row>> rows;
+            for (const auto& r : d.week->rows) {
+                WidgetList::Row x;
+                x.left = U(r.name);
+                int rank = 2;
+                if (tasks) {
+                    x.right = r.taskDone ? QString::fromUtf8("✓ done") : r.taskHeld ? QObject::tr("taken") : QObject::tr("not taken");
+                    rank = r.taskDone ? 3 : r.taskHeld ? 0 : 2;
+                } else {
+                    // By difficulty (0 is plain): "one more: 2, 3 · ✓ 4".
+                    QStringList ready, part, waiting;
+                    int64_t next = 0;
+                    for (int t = 0; t < raids::kTiers; ++t) {
+                        const auto& c = r.tiers[static_cast<size_t>(t)];
+                        if (!c.killed) continue;
+                        const QString name = t ? QString::number(t) : QObject::tr("plain");
+                        const int64_t again = c.last + raids::kAgain;
+                        if (c.killed < r.bossCount) part << QObject::tr("%1: %2 of %3").arg(name).arg(c.killed).arg(r.bossCount);
+                        else if (again <= now) ready << name;
+                        else waiting << name, next = again;
+                    }
+                    QStringList bits = part;
+                    if (!ready.isEmpty()) bits << QObject::tr("one more: %1").arg(ready.join(QStringLiteral(", ")));
+                    if (waiting.size() == 1 && bits.isEmpty()) bits << QObject::tr("✓ %1, again %2").arg(waiting.front(), when(next));
+                    else if (!waiting.isEmpty()) bits << QObject::tr("✓ %1").arg(waiting.join(QStringLiteral(", ")));
+                    x.right = bits.isEmpty() ? QObject::tr("open") : bits.join(QStringLiteral(" · "));
+                    rank = !ready.isEmpty() ? 0 : !part.isEmpty() ? 1 : bits.isEmpty() ? 2 : 3;
+                }
+                x.tone = rank < 2 ? WidgetList::Hunt : rank == 3 ? WidgetList::Dim : WidgetList::Plain;
+                rows.push_back({rank, std::move(x)});
+            }
+            std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (auto& [rank, r] : rows)
+                if (!full()) out.rows.push_back(std::move(r));
+            break;
+        }
+        case Type::Hunt:
+            if (d.hunt.empty()) {
+                out.empty = QObject::tr("Nothing left on your treasure hunt");
+                break;
+            }
+            out.title = QObject::tr("Treasure hunt");
+            out.note = QObject::tr("%1 to find").arg(d.hunt.size());
+            for (const auto& h : d.hunt) {
+                if (full()) break;
+                WidgetList::Row r;
+                r.left = U(h.item);
+                r.right = h.here ? (h.from.empty() ? QObject::tr("here") : QObject::tr("here: %1").arg(U(h.from))) : U(h.from);
+                r.tone = h.here ? WidgetList::Hunt : WidgetList::Plain;
+                out.rows.push_back(std::move(r));
+            }
+            break;
+        case Type::Todo: {
+            const auto& items = TodoList::instance().items();
+            if (items.isEmpty()) {
+                out.empty = QObject::tr("Nothing on your to-do list");
+                break;
+            }
+            const auto done = std::count_if(items.begin(), items.end(), [](const TodoItem& it) { return it.done; });
+            out.title = QObject::tr("To-do");
+            out.note = QStringLiteral("%1/%2").arg(done).arg(items.size());
+            for (const bool ticked : {false, true})
+                for (const auto& it : items) {
+                    if (full()) break;
+                    if (it.done != ticked || (ticked && w.mode == "left")) continue;
+                    const QString verb = TodoList::kindVerb(it.kind);
+                    WidgetList::Row r;
+                    r.left = (ticked ? QString::fromUtf8("✓ ") : QString::fromUtf8("○ ")) + it.text;
+                    r.right = ticked ? QString() : verb;
+                    r.tone = ticked ? WidgetList::Dim : WidgetList::Plain;
+                    out.rows.push_back(std::move(r));
+                }
+            if (out.rows.empty()) out.sub = QObject::tr("All done");
+            break;
+        }
+        case Type::Factions:
+            if (d.factions.empty()) {
+                out.empty = QObject::tr("No faction changes this session");
+                break;
+            }
+            out.title = QObject::tr("Faction this session");
+            for (const auto& f : d.factions) {
+                if (full()) break;
+                WidgetList::Row r;
+                r.left = U(f.faction);
+                r.right = f.sinceNet > 0 ? QStringLiteral("+%1").arg(f.sinceNet) : f.sinceNet < 0 ? QStringLiteral("−%1").arg(-f.sinceNet) : QString();
+                if (f.bound) r.right += (r.right.isEmpty() ? QString() : QStringLiteral("  ")) + (f.bound > 0 ? QObject::tr("best") : QObject::tr("worst"));
+                r.tone = f.sinceNet > 0 || (!f.sinceNet && f.bound > 0) ? WidgetList::Up : WidgetList::Bad;
+                out.rows.push_back(std::move(r));
+            }
+            break;
+        default: break;
     }
     return out;
 }

@@ -169,6 +169,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     stopwatch_ = new StopwatchOverlay;
     connect(stopwatch_, &StopwatchOverlay::hidden, this, [this] { setStopwatchVisible(false); });
     customs_ = new CustomOverlays(engine_, db_, *alerts_, this);
+    customs_->setCrawl(*crawl_);
+    customs_->zoneMap = [this](const std::string& zone, const std::string& logPath) { return maps_->zoneMap(zone, logPath); };
     phone_ = new PhoneView(*customs_, *alerts_, this);
     exportReminder_ = new ExportReminder(db_, *gear_);
     auto* kits = new KitsPage(*gear_);

@@ -12,7 +12,9 @@
 #include <QPainterPath>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <unordered_map>
 
 #include "core/DropRate.h"
 #include "core/Knowledge.h"
@@ -22,6 +24,8 @@
 #include "ui/Gear.h"
 #include "ui/LevelingPage.h"
 #include "ui/OverlayEditor.h"
+#include "ui/RaidsPage.h"
+#include "ui/TodoOverlay.h"
 #include "ui/Util.h"
 #include "ui/WidgetData.h"
 
@@ -84,6 +88,7 @@ void CustomOverlay::setSpec(const widgets::Overlay& spec) {
     setWindowTitle(tr("Cohort - %1").arg(spec_.name));
     setHeader(spec_.name, QString(), false);
     counts_.resize(static_cast<size_t>(spec_.widgets.size()));
+    maps_.assign(counts_.size(), {});
     for (size_t i = 0; i < counts_.size(); ++i) {
         const Widget& w = spec_.widgets[static_cast<qsizetype>(i)];
         if (w.type != Type::Counter || counts_[i].text != w.text) counts_[i] = Count{w.text, 0, 0};
@@ -95,7 +100,7 @@ void CustomOverlay::setSpec(const widgets::Overlay& spec) {
 
 bool CustomOverlay::ticks() const {
     return std::any_of(spec_.widgets.begin(), spec_.widgets.end(),
-                       [](const Widget& w) { return w.type == Type::Timers || w.type == Type::Buffs || w.type == Type::Clock; });
+                       [](const Widget& w) { return w.type == Type::Timers || w.type == Type::Buffs || w.type == Type::Clock || w.type == Type::Named; });
 }
 
 void CustomOverlay::setData(const WidgetData* d) {
@@ -146,7 +151,14 @@ int CustomOverlay::shownRows(const Widget& w) const {
         case Type::Abilities:
         case Type::Procs:
         case Type::Fights:
-            n = data_ ? static_cast<int>(combatList(w, *data_).rows.size()) : 0;
+        case Type::Death:
+        case Type::Named:
+        case Type::Crawl:
+        case Type::Raids:
+        case Type::Hunt:
+        case Type::Todo:
+        case Type::Factions:
+            n = data_ ? static_cast<int>(widgetList(w, *data_).rows.size()) : 0;
             if (!n) return 0;  // (its one line says so)
             break;
         case Type::Currency:
@@ -179,7 +191,16 @@ int CustomOverlay::heightOf(const Widget& w, int width, bool full) const {
         case Type::Drops: return line + rows * line;
         case Type::Abilities:
         case Type::Procs:
-        case Type::Fights: return line + rows * (line + 2);
+        case Type::Fights:
+        case Type::Death:
+        case Type::Named:
+        case Type::Crawl:
+        case Type::Raids:
+        case Type::Hunt:
+        case Type::Todo:
+        case Type::Factions:
+            return line + (data_ && !widgetList(w, *data_).sub.isEmpty() ? line : 0) + rows * (line + 2);
+        case Type::Map: return line + 220;
         case Type::Note: {
             const QRect b = fm.boundingRect(QRect(0, 0, std::max(40, width), 10000), Qt::TextWordWrap, w.text);
             return (w.label.isEmpty() ? 0 : line) + b.height();
@@ -527,8 +548,15 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
         }
         case Type::Abilities:
         case Type::Procs:
-        case Type::Fights: {
-            const CombatList list = combatList(w, *d);
+        case Type::Fights:
+        case Type::Death:
+        case Type::Named:
+        case Type::Crawl:
+        case Type::Raids:
+        case Type::Hunt:
+        case Type::Todo:
+        case Type::Factions: {
+            const WidgetList list = widgetList(w, *d);
             if (!list.empty.isEmpty()) return waiting(list.empty);
             QFont bold = font();
             bold.setBold(true);
@@ -536,6 +564,7 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
             pair(p, QRect(r.left(), r.top(), r.width(), line), list.title, list.note, kText, kDim);
             p.setFont(font());
             int y = r.top() + line;
+            if (!list.sub.isEmpty()) text(p, QRect(r.left(), y, r.width(), line), list.sub, kDim), y += line;
             for (const auto& x : list.rows) {
                 const QRect row(r.left(), y, r.width(), line);
                 if (x.fill >= 0) {
@@ -545,9 +574,24 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
                     p.setBrush(c);
                     p.drawRoundedRect(QRectF(row.left(), row.top() + 1, std::max(4.0, row.width() * x.fill), row.height() - 2), 3, 3);
                     pair(p, row.adjusted(5, 0, -5, 0), x.left, x.right, kText, kText);
-                } else pair(p, row, x.left, x.right, kText, kDim);
+                } else {
+                    const QColor colour = x.tone == WidgetList::Hunt ? QColor(255, 206, 84) : x.tone == WidgetList::Up ? QColor(120, 214, 120)
+                                          : x.tone == WidgetList::Bad ? QColor(240, 140, 140) : x.tone == WidgetList::Dim ? kDim : kText;
+                    const QString right = !x.end ? x.right : x.end > nowMs ? duration((x.end - nowMs + 999) / 1000) : tr("up!");
+                    pair(p, row, x.left, right, colour, kDim);
+                    if (x.end > x.start && x.end > nowMs)
+                        bar(p, QRectF(row.left(), row.bottom(), row.width(), 2), static_cast<double>(x.end - nowMs) / static_cast<double>(x.end - x.start), kTimer);
+                }
                 y += line + 2;
             }
+            break;
+        }
+        case Type::Map: {
+            if (!d->map) return waiting(d->snap.session.zone.empty() ? tr("Zone unknown") : tr("No map of %1").arg(U(d->snap.session.zone)));
+            const bool lost = w.mode == "near" && !d->you;
+            pair(p, QRect(r.left(), r.top(), r.width(), line), d->map->name,
+                 d->you ? ago(std::max<int64_t>(0, QDateTime::currentSecsSinceEpoch() - d->you->ts)) : lost ? tr("type /loc") : QString(), kText, kDim);
+            paintZoneMap(p, QRect(r.left(), r.top() + line, r.width(), r.height() - line), *d->map, d->you, w.mode == "near", maps_[index]);
             break;
         }
         case Type::Currency: {
@@ -628,6 +672,7 @@ CustomOverlays::CustomOverlays(Engine& engine, Store& db, AlertCenter& alerts, Q
     : QObject(window), engine_(engine), db_(db), alerts_(alerts), window_(window) {
     const auto list = widgets::loadAll(settings().value("CustomOverlays/List").toByteArray());
     const QStringList wereShown = settings().value("CustomOverlays/Shown").toStringList();  // (setAll saves)
+    connect(&alerts.gear(), &Gear::changed, this, [this] { namedStale_ = huntStale_ = true; });  // your hunt, what you wear
     setAll(list);
     // Shown ones come back on the next start (not in screenshot runs).
     if (!std::getenv("EQB_SCREENSHOT"))
@@ -817,9 +862,11 @@ void CustomOverlays::update(const Snapshot& s, bool dbChanged) {
 void CustomOverlays::feed(const Snapshot& s, bool dbChanged, const std::vector<CustomOverlay*>& to) {
     bool level = false, loot = false, drops = false;
     QStringList hauls;
+    std::array<bool, widgets::kTypes> wants{};
     const auto needs = [&](const QList<Widget>& list) {
         for (const auto& w : list) {
             level = level || wantsLevel(w);
+            wants[static_cast<size_t>(w.type)] = true;
             loot = loot || w.type == Type::Loot;
             drops = drops || w.type == Type::Drops;
             if (const QString h = wantsHaul(w); !h.isEmpty() && !hauls.contains(h)) hauls << h;
@@ -889,7 +936,113 @@ void CustomOverlays::feed(const Snapshot& s, bool dbChanged, const std::vector<C
         }
         data_.targetConsidered = considered;
     }
+    const auto wanted = [&](Type t) { return wants[static_cast<size_t>(t)]; };
+    const std::string& zone = s.session.zone;
+    const bool moved = dbChanged || logId != zoneLog_;
+    zoneLog_ = logId;
+    if (wanted(Type::Death) && moved) data_.death = logId ? db_.lastDeath(logId) : std::nullopt;
+    if (wanted(Type::Named) && (dbChanged || namedStale_ || zone != namedZone_ || logId != namedLog_)) feedNamed(zone, logId);
+    if (wanted(Type::Crawl) && crawl_) data_.crawl = crawl_->here();
+    if (const int64_t now = QDateTime::currentSecsSinceEpoch(); wanted(Type::Raids) && (moved || !data_.week || now >= data_.weekReset || now - weekAt_ >= 60)) {
+        std::vector<raids::Kill> kills;
+        std::vector<raids::TaskEvent> tasks;
+        if (logId) {
+            auto ev = db_.raidEvents(logId);
+            for (auto& k : ev.kills) kills.push_back({k.ts, std::move(k.zone), std::move(k.mob)});
+            for (auto& t : ev.tasks) tasks.push_back({t.ts, std::move(t.task), std::move(t.event)});
+        }
+        const int64_t start = RaidsPage::weekStart(now);
+        data_.week = raids::week(kills, tasks, start);
+        // The next Tuesday's: a clock change in between moves it by an hour.
+        data_.weekReset = RaidsPage::weekStart(start + 8 * 86400);
+        weekAt_ = now;
+    }
+    if (wanted(Type::Hunt) && (huntStale_ || zone != huntZone_)) feedHunt(zone);
+    if (wanted(Type::Factions) && (moved || s.session.start != factionsFrom_)) {
+        factionsFrom_ = s.session.start;
+        data_.factions = logId && s.session.start ? db_.factions(logId, s.session.start) : std::vector<Store::FactionRow>{};
+        std::erase_if(data_.factions, [](const Store::FactionRow& f) { return f.sinceHits == 0; });
+        std::stable_sort(data_.factions.begin(), data_.factions.end(),
+                         [](const Store::FactionRow& a, const Store::FactionRow& b) { return std::abs(a.sinceNet) > std::abs(b.sinceNet); });
+    }
+    if (wanted(Type::Map)) {
+        if (zone != mapZone_) {
+            mapZone_ = zone;
+            data_.map = zone.empty() || !zoneMap ? nullptr : zoneMap(zone, s.status.path);
+        }
+        data_.you.reset();
+        if (const auto& l = s.session.loc; l.ts && l.zone == zone)  // a /loc of "Y, X, Z" is drawn at (-X, -Y)
+            data_.you = ZoneYou{static_cast<float>(-l.x), static_cast<float>(-l.y), static_cast<float>(l.z), l.ts};
+    }
     for (auto* o : to) o->setData(&data_);
+}
+
+void CustomOverlays::feedNamed(const std::string& zone, int64_t logId) {
+    const Gear& gear = alerts_.gear();
+    auto& list = data_.named;
+    if (namedStale_ || zone != namedZone_) {  // who they are, and whether you want what they drop
+        list.clear();
+        if (!zone.empty() && knowledge().isOpen())
+            for (const int64_t id : knowledge().zonesFor(zone))
+                for (const auto& m : knowledge().mobsIn(id)) {
+                    if (!m.rare || std::any_of(list.begin(), list.end(), [&](const auto& x) { return x.name == m.name; })) continue;
+                    WidgetData::NamedMob n;
+                    n.name = m.name;
+                    n.level = m.level;
+                    for (const auto& item : knowledge().dropsOf(m.name)) {
+                        n.hunt = n.hunt || (gear.huntEntry(item) && !gear.owned(item));
+                        n.upgrade = n.upgrade || gear.beatsWorn(item);
+                    }
+                    list.push_back(std::move(n));
+                }
+    }
+    namedZone_ = zone;
+    namedLog_ = logId;
+    namedStale_ = false;
+    const std::string key = Knowledge::zoneKey(zone);
+    std::unordered_map<std::string, WidgetData::NamedMob*> byName;
+    for (auto& n : list) n.kills = n.last = n.died = n.back = 0, byName[Knowledge::normalize(n.name)] = &n;
+    if (logId && !list.empty())
+        for (const auto& k : db_.killsByZone(logId)) {
+            const auto it = byName.find(Knowledge::normalize(k.mob));
+            if (it == byName.end() || Knowledge::zoneKey(k.zone) != key) continue;
+            it->second->kills += k.kills;
+            it->second->last = std::max(it->second->last, k.last);
+            if (k.zone == zone) it->second->died = k.last;  // (another instance has its own)
+        }
+    const int64_t now = QDateTime::currentSecsSinceEpoch();
+    for (auto& n : list)
+        if (n.died)
+            if (const auto r = gear.respawnFor(n.name, zone)) n.back = n.died + r->secs;
+    // Back soon first, then what drops something you want, then the ones you've killed most.
+    std::stable_sort(list.begin(), list.end(), [now](const auto& a, const auto& b) {
+        const bool at = a.back > now, bt = b.back > now;
+        if (at != bt) return at;
+        if (at) return a.back < b.back;
+        const int aw = a.hunt ? 2 : a.upgrade, bw = b.hunt ? 2 : b.upgrade;
+        return aw != bw ? aw > bw : a.kills > b.kills;
+    });
+}
+
+void CustomOverlays::feedHunt(const std::string& zone) {
+    huntZone_ = zone;
+    huntStale_ = false;
+    const Gear& gear = alerts_.gear();
+    const auto here = gear.huntIn(zone);
+    data_.hunt.clear();
+    for (const auto& h : gear.hunt()) {
+        if (gear.owned(h.item)) continue;
+        WidgetData::Hunted x;
+        x.item = h.item;
+        const auto at = std::find_if(here.begin(), here.end(), [&](const auto& p) { return p.first == h.item; });
+        if (at != here.end()) x.here = true, x.from = at->second;
+        else if (const auto from = gear.sourcesOf(h.item); !from.empty()) {
+            const auto& f = from.front();
+            x.from = !f.quest.empty() ? f.quest : !f.craft.empty() ? f.craft : f.mob.empty() ? f.zone : f.mob + ", " + f.zone;
+        }
+        data_.hunt.push_back(std::move(x));
+    }
+    std::stable_partition(data_.hunt.begin(), data_.hunt.end(), [](const auto& x) { return x.here; });
 }
 
 CustomOverlay* CustomOverlays::showForTest(const widgets::Overlay& spec, QSize size) {

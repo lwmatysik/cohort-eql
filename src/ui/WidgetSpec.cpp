@@ -38,6 +38,15 @@ const TypeInfo kInfo[kTypes] = {
     {Type::Abilities, "abilities", "Abilities", "The fight by ability: your damage or your healing. Or which mobs are hurting you."},
     {Type::Procs, "procs", "Procs", "What went off by itself this fight: how often, and what it did."},
     {Type::Fights, "fights", "Recent fights", "Your last fights: your DPS and how long each took."},
+    {Type::Death, "death", "Last death", "What killed you last, and the damage you took in the final seconds: by mob or by ability."},
+    {Type::Named, "named", "Named in this zone",
+     "The zone's named mobs: when each is back up, how often you've killed it, and whether it drops something on your hunt or an upgrade."},
+    {Type::Crawl, "crawl", "Crawl checklist", "The dungeon you're in: named mobs still to kill this crawl, then the ones that are down."},
+    {Type::Raids, "raids", "Raid week", "This week's raids: done, open, or ready for one more piece of loot. Or the Voidling's tasks."},
+    {Type::Hunt, "hunt", "Treasure hunt", "The items you're still after and who drops them, this zone's first."},
+    {Type::Todo, "todo", "To-do list", "Your to-do list, what's left first."},
+    {Type::Factions, "factions", "Faction changes", "The factions that moved this session, the most first."},
+    {Type::Map, "map", "Map", "The zone's map with your last /loc, the named mobs and the ways out. Bind /loc to a key you press often and it follows you."},
 };
 
 struct MetricInfo {
@@ -127,6 +136,11 @@ QList<QPair<QString, QString>> modes(Type t) {
         case Type::Graph: return {{"you", T("Yours")}, {"group", T("Yours and your group's")}, {"taken", T("Damage you took")}};
         case Type::Clock: return {{"local", T("The time")}, {"played", T("Played this session")}, {"both", T("Both")}};
         case Type::Abilities: return {{"dealt", T("Your damage")}, {"heals", T("Your healing")}, {"taken", T("What's hurting you")}};
+        case Type::Death: return {{"mob", T("By mob")}, {"ability", T("By ability")}};
+        case Type::Crawl: return {{"all", T("Everything")}, {"left", T("Only what's left")}};
+        case Type::Raids: return {{"week", T("This week's raids")}, {"tasks", T("The Voidling's tasks")}};
+        case Type::Todo: return {{"all", T("Everything")}, {"left", T("Only what's left")}};
+        case Type::Map: return {{"near", T("Around you")}, {"zone", T("The whole zone")}};
         case Type::Currency: return {{"session", T("This session")}, {"today", T("Today")}};
         default: return {};
     }
@@ -165,7 +179,14 @@ bool hasRows(Type t) {
         case Type::Drops:
         case Type::Abilities:
         case Type::Procs:
-        case Type::Fights: return true;
+        case Type::Fights:
+        case Type::Death:
+        case Type::Named:
+        case Type::Crawl:
+        case Type::Raids:
+        case Type::Hunt:
+        case Type::Todo:
+        case Type::Factions: return true;
         default: return false;
     }
 }
@@ -182,7 +203,14 @@ Widget defaultWidget(Type t) {
         case Type::Drops:
         case Type::Abilities: w.rows = 6; break;
         case Type::Procs:
-        case Type::Fights: w.rows = 5; break;
+        case Type::Fights:
+        case Type::Death:
+        case Type::Factions: w.rows = 5; break;
+        case Type::Named:
+        case Type::Crawl:
+        case Type::Raids:
+        case Type::Hunt:
+        case Type::Todo: w.rows = 8; break;
         case Type::Counter:
             w.text = "You have been slain";
             w.label = T("Deaths");
@@ -370,6 +398,16 @@ QList<Overlay> starters() {
         Widget loot = w(Type::Loot);
         loot.rows = 3;
         o.widgets = {cleanWidget(drops), cleanWidget(loot)};
+        out << o;
+    }
+    {
+        Overlay o{newId(), T("Exploring"), {}};
+        o.widgets = {w(Type::Map), w(Type::Named), w(Type::Hunt)};
+        out << o;
+    }
+    {
+        Overlay o{newId(), T("Raids and crawls"), {}};
+        o.widgets = {w(Type::Crawl), w(Type::Raids), w(Type::Todo), w(Type::Death)};
         out << o;
     }
     {

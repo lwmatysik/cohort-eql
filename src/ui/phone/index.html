@@ -16,14 +16,17 @@
 <body>
 <header>
   <h1>Cohort</h1>
-  <button id="awake" type="button" aria-pressed="false">Keep screen on</button>
+  <button id="awake" type="button" aria-pressed="false" title="Each tap adds 5 minutes; hold to choose">Keep screen on</button>
+  <button id="alerts" type="button">Alerts</button>
   <button id="edit" type="button" aria-pressed="false">Edit</button>
 </header>
 <p id="banner" role="status" hidden></p>
 <div id="tools" hidden>
   <button id="add" type="button">+ Add widget</button>
   <button id="load" type="button">Load a layout</button>
+  <button id="page" type="button">This page</button>
 </div>
+<nav id="pages" aria-label="Pages" hidden></nav>
 <main id="board"></main>
 <footer id="net" aria-label="Connection">
   <span id="dot"></span><span id="state">Connecting</span>
@@ -33,6 +36,7 @@
 </footer>
 <dialog id="sheet"><form method="dialog"><div id="sheet-head"><h2></h2><button value="close">Done</button></div><div id="sheet-body"></div></form></dialog>
 <video id="video" playsinline preload="none" src="/awake.mp4" tabindex="-1" aria-hidden="true"></video>
+<div id="flash" hidden></div><p id="toast" role="alert" hidden></p>
 <noscript>This page needs JavaScript.</noscript>
 <script src="/sortable.js"></script>
 <script src="/app.js"></script>

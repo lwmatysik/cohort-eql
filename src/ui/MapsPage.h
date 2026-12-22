@@ -36,6 +36,7 @@ class ZoneLootPanel;
 class MapView2D;
 class WireView;
 struct MapMarker;
+struct ZoneMap;
 
 // Zone maps from the player's own game folder, drawn top-down or as a 3D wireframe, with what
 // the wiki and EQL Source say about each zone and how the zones connect.
@@ -50,6 +51,8 @@ public:
     void showMob(const QString& zone, const QString& mob);
     // Screenshot tour: a few zones in both views, saved as <prefix>-<name>.png.
     void captureExtras(const QString& prefix);
+    // A zone's map with its named mobs and exits, for the Map widget (null: no map of it).
+    std::shared_ptr<const ZoneMap> zoneMap(const std::string& zone, const std::string& logPath);
     void setGear(Gear* gear);  // for the Loot tab: your kit, what you have, your hunt
 
 signals:

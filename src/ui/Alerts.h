@@ -74,6 +74,7 @@ public:
         QString text;
         QString line;
         QString sound;
+        bool chat = false;  // from a chat line: its text may be someone's words
     };
     const std::deque<Fired>& recent() const { return recent_; }
 
@@ -86,6 +87,7 @@ public:
         bool ring = false;          // an ability coming back: worth a ding
         qint64 warnAt = 0;          // play the alert sound at this time (0 = no warning)
         bool warned = false;
+        QString chatTrigger;        // started by a trigger on a chat line: the trigger (`label` may be someone's words)
         uint64_t timerId = 0;       // one of the spell timers (SpellTimers), mirrored here
         static constexpr uint64_t kMezIdBit = uint64_t(1) << 62;  // mezzes' ids, apart from the spell timers'
         bool mez() const { return (timerId & kMezIdBit) != 0; }
@@ -178,6 +180,7 @@ public:
 
 signals:
     void fired(const eqb::ui::AlertCenter::Fired& f);
+    void warned(const eqb::ui::AlertCenter::Countdown& c);  // a countdown is nearly over (its warning sounded)
     void countdownsChanged();
     void buffsChanged();
 
@@ -190,7 +193,7 @@ private:
     void compile();
     void load();
     void save() const;
-    void fire(const Trigger& t, const QStringList& caps, const QString& line);
+    void fire(const Trigger& t, const QStringList& caps, const QString& line, bool chat = false);
     void emitFired(Fired f);
     void onLoot(const std::string& item);
     void onKill(const std::string& mob, int64_t ts);

@@ -93,7 +93,7 @@ QJsonObject widgetJson(const Widget& w, const WidgetData* d, const AlertCenter& 
             for (const auto& c : alerts.countdowns()) {
                 if (!timerWanted(c, w.mode)) continue;
                 if (rows.size() >= w.rows) break;
-                QJsonObject r{{"l", c.label}, {"start", c.start}, {"end", c.end}};
+                QJsonObject r{{"l", c.chatTrigger.isEmpty() ? c.label : c.chatTrigger}, {"start", c.start}, {"end", c.end}};
                 if (c.done) r["done"] = true;
                 rows.append(r);
             }
@@ -211,16 +211,45 @@ QJsonObject widgetJson(const Widget& w, const WidgetData* d, const AlertCenter& 
             break;
         case Type::Abilities:
         case Type::Procs:
-        case Type::Fights: {
-            const CombatList list = combatList(w, *d);
+        case Type::Fights:
+        case Type::Death:
+        case Type::Named:
+        case Type::Crawl:
+        case Type::Raids:
+        case Type::Hunt:
+        case Type::Todo:
+        case Type::Factions: {
+            const WidgetList list = widgetList(w, *d);
             if (!list.empty.isEmpty()) return empty(list.empty);
             o["head"] = row(list.title, list.note);
+            if (!list.sub.isEmpty()) o["sub"] = list.sub;
             for (const auto& x : list.rows) {
                 QJsonObject r = row(x.left, x.right);
                 if (x.fill >= 0) r["f"] = three(x.fill), r["c"] = list.colour.name();
+                if (x.end) r["start"] = x.start, r["end"] = x.end;
+                if (x.tone == WidgetList::Bad) r["bad"] = true;
+                else if (x.tone != WidgetList::Plain) r["t"] = x.tone == WidgetList::Hunt ? "hunt" : x.tone == WidgetList::Up ? "up" : "dim";
                 rows.append(r);
             }
             break;
+        }
+        case Type::Map: {
+            const std::string& zone = d->snap.session.zone;
+            if (!d->map) return empty(zone.empty() ? QObject::tr("Zone unknown") : QObject::tr("No map of %1").arg(U(zone)));
+            const ZoneMap& m = *d->map;
+            o["head"] = row(m.name, QString());
+            QJsonObject map{{"key", m.key}};
+            if (d->you) {
+                map["you"] = QJsonArray{std::round(d->you->x), std::round(d->you->y)};
+                map["band"] = m.bandAt(d->you->z);
+                o["sub"] = QObject::tr("Your last /loc");
+                o["since"] = static_cast<qint64>(d->you->ts) * 1000;
+            } else o["sub"] = QObject::tr("Type /loc and you're on it");
+            QJsonArray spots;
+            for (const auto& s : m.spots) spots.append(QJsonArray{std::round(s.x), std::round(s.y), s.exit, s.name, m.bandAt(s.z)});
+            map["spots"] = spots;
+            o["map"] = map;
+            return o;
         }
         case Type::Currency: {
             const auto it = d->haul.find(w.mode);
@@ -254,6 +283,20 @@ PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* wind
     : QObject(window), customs_(customs), alerts_(alerts), window_(window) {
     server_.catalog = [this] { return catalog(); };
     server_.render = [this](const Widget& w) { return widgetJson(w, &customs_.data(), alerts_); };
+    server_.map = [this](const QString& key) { return customs_.data().map && customs_.data().map->key == key ? customs_.data().map->json() : QByteArray(); };
+    server_.sound = [](const QString& pack, const QString& id) {
+        const auto known = [](const auto& list, const QString& what) { return std::any_of(list.begin(), list.end(), [&](const auto& x) { return what == x.id; }); };
+        if (!known(soundPacks(), pack) || !known(builtinSounds(), id)) return QString();
+        const auto p = std::find_if(soundPacks().begin(), soundPacks().end(), [&](const SoundPack& x) { return pack == x.id; });
+        return QStringLiteral(":/sounds/%1%2.wav").arg(p->dir, id);
+    };
+    connect(&alerts_, &AlertCenter::fired, this, [this](const AlertCenter::Fired& f) {
+        // Chat is never sent: an alert on a chat line is just its trigger's name.
+        alert(f.chat || f.text.isEmpty() ? f.source : f.text, f.sound);
+    });
+    connect(&alerts_, &AlertCenter::warned, this, [this](const AlertCenter::Countdown& c) {
+        alert(tr("%1 is nearly over").arg(c.chatTrigger.isEmpty() ? c.label : c.chatTrigger), "alert");
+    });
     connect(&server_, &PhoneServer::phonesChanged, this, [this] {
         customs_.setExtraWidgets(server_.wanted());
         emit changed();
@@ -273,6 +316,19 @@ bool PhoneView::setOn(bool on, QString* err) {
     } else server_.stop();
     emit changed();
     return true;
+}
+
+void PhoneView::alert(const QString& text, const QString& sound) {
+    if (!server_.phones()) return;
+    QJsonObject a{{"text", text}};
+    if (!sound.isEmpty()) a["sound"] = soundUrl(sound);
+    server_.alert(a);
+}
+
+// One of Cohort's own sounds, from the pack you use (your own files stay here: "Alert" stands in).
+QString PhoneView::soundUrl(const QString& sound) const {
+    const bool ours = std::any_of(builtinSounds().begin(), builtinSounds().end(), [&](const BuiltinSound& b) { return sound == b.id; });
+    return QStringLiteral("/sound/%1/%2.wav").arg(alerts_.soundPack(), ours ? sound : QStringLiteral("alert"));
 }
 
 void PhoneView::newCode() {
@@ -337,7 +393,7 @@ QJsonObject PhoneView::catalog() const {
         return out;
     };
     return {{"version", EQB_VERSION}, {"types", types}, {"metrics", metrics}, {"yours", list(customs_.all())},
-            {"starters", list(widgets::starters())}, {"max", widgets::kMaxWidgets}};
+            {"starters", list(widgets::starters())}, {"max", widgets::kMaxWidgets}, {"test", soundUrl("alert")}};
 }
 
 void PhoneView::openDialog() {

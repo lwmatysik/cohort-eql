@@ -190,12 +190,25 @@ void PhoneServer::handle(Conn& c, const QByteArray& method, const QByteArray& pa
         if (method != "GET") return reply(c, 405, "text/plain", "GET only");
         if (path == "/api/ping") return reply(c, 200, "application/json", "{}");
         if (path == "/api/catalog") return reply(c, 200, "application/json", json(catalog ? catalog() : QJsonObject{}));
+        if (path.startsWith("/api/map/") && map)
+            if (const QByteArray m = map(QString::fromLatin1(path.mid(9))); !m.isEmpty()) return reply(c, 200, "application/json", m);
         return reply(c, 404, "text/plain", "Not found");
     }
     if (method != "GET" && method != "HEAD") return reply(c, 405, "text/plain", "GET only");
     for (const File& f : kFiles)
-        if (path == f.path) return file(c, QString::fromLatin1(f.name), f.type, header("range"), method == "HEAD");
+        if (path == f.path) return file(c, ":/phone/" + QString::fromLatin1(f.name), f.type, header("range"), method == "HEAD");
+    if (path.startsWith("/sound/") && path.endsWith(".wav") && sound) {
+        const QList<QByteArray> parts = path.mid(7).chopped(4).split('/');
+        if (parts.size() == 2)
+            if (const QString f = sound(QString::fromLatin1(parts[0]), QString::fromLatin1(parts[1])); !f.isEmpty())
+                return file(c, f, "audio/wav", header("range"), method == "HEAD");
+    }
     reply(c, 404, "text/plain", "Not found");
+}
+
+void PhoneServer::alert(const QJsonObject& a) {
+    for (auto& c : conns_)
+        if (c->stream && c->socket->bytesToWrite() <= kBehind) write(*c, sse({{"now", now()}, {"alert", a}}));
 }
 
 void PhoneServer::write(Conn& c, const QByteArray& bytes) {
@@ -224,8 +237,8 @@ void PhoneServer::reply(Conn& c, int status, const QByteArray& type, const QByte
     c.socket->disconnectFromHost();  // once it's all sent
 }
 
-void PhoneServer::file(Conn& c, const QString& name, const QByteArray& type, const QByteArray& range, bool head) {
-    QFile f(":/phone/" + name);
+void PhoneServer::file(Conn& c, const QString& path, const QByteArray& type, const QByteArray& range, bool head) {
+    QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return reply(c, 404, "text/plain", "Not found");
     const QByteArray all = f.readAll();
     QByteArray extra = "Cache-Control: no-cache\r\nAccept-Ranges: bytes\r\n";

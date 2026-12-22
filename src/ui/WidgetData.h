@@ -13,9 +13,12 @@
 #include "core/Engine.h"
 #include "core/LevelStats.h"
 #include "core/MobDrops.h"
+#include "core/Raids.h"
 #include "core/Store.h"
 #include "ui/Alerts.h"
+#include "ui/CrawlTracker.h"
 #include "ui/WidgetSpec.h"
+#include "ui/ZoneMap.h"
 
 namespace eqb::ui {
 
@@ -43,6 +46,27 @@ struct WidgetData {
     bool targetConsidered = false;  // from a /consider (else the fight)
     int64_t targetKills = 0;
     std::vector<Drop> drops;
+
+    std::optional<Store::DeathRow> death;
+    // The zone's named mobs (the wiki's list), what matters first.
+    struct NamedMob {
+        std::string name, level;
+        int64_t kills = 0, last = 0;       // here: seen killed, and when last
+        int64_t died = 0, back = 0;        // died in this very zone or instance, and due back (0: not known)
+        bool hunt = false, upgrade = false;
+    };
+    std::vector<NamedMob> named;
+    std::optional<CrawlTracker::View> crawl;
+    std::optional<raids::Week> week;
+    int64_t weekReset = 0;  // the next one
+    struct Hunted {
+        std::string item, from;  // who drops it, or which quest gives it
+        bool here = false;       // ...in this zone
+    };
+    std::vector<Hunted> hunt;
+    std::vector<Store::FactionRow> factions;  // that moved this session, the most first
+    std::shared_ptr<const ZoneMap> map;       // null: the game has none for this zone (or no game folder)
+    std::optional<ZoneYou> you;               // your last /loc, if it was in this zone
 };
 
 QString ago(int64_t secs);  // "5m ago"
@@ -66,17 +90,21 @@ QString metricValue(const QString& id, const WidgetData& d);
 bool timerWanted(const AlertCenter::Countdown& c, const QString& mode);  // which a Timers widget shows
 std::vector<double> smooth(const std::vector<int32_t>& lane);            // averaged over five seconds
 
-// The combat lists (Abilities, Procs, Fights), the same wherever they're drawn.
-struct CombatList {
+// The widgets that are a titled list (Abilities ... Factions), the same wherever they're drawn.
+struct WidgetList {
+    enum Tone { Plain, Dim, Hunt, Up, Bad };
     struct Row {
         QString left, right;
         double fill = -1;  // 0-1 of the longest bar; < 0: no bar
+        Tone tone = Plain;
+        qint64 start = 0, end = 0;  // ms since the epoch: counts down to `end` in place of `right`
     };
     QString empty;  // set: nothing to list, and why
-    QString title, note;
+    QString title, note, sub;  // sub: a line under the title
     QColor colour;  // its bars'
     std::vector<Row> rows;
 };
-CombatList combatList(const widgets::Widget& w, const WidgetData& d);
+bool isList(widgets::Type t);
+WidgetList widgetList(const widgets::Widget& w, const WidgetData& d);
 
 }  // namespace eqb::ui

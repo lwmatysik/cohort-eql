@@ -32,8 +32,16 @@ enum class Type {
     Abilities, // the fight by ability: your damage or healing; or by mob: what's hitting you
     Procs,     // the fight's procs: how often, and what they did
     Fights,    // your last fights: your DPS and how long each took
+    Death,     // your last death: what killed you, and what hit you just before
+    Named,     // the zone's named mobs: back up when, your kills, whether one drops something you want
+    Crawl,     // the dungeon's checklist: named down and left this crawl
+    Raids,     // this week's raids, or the Voidling's tasks
+    Hunt,      // your treasure hunt: what's left to find and who drops it, this zone's first
+    Todo,      // your to-do list
+    Factions,  // faction changes this session
+    Map,       // the zone's map: your last /loc, the named mobs and the ways out
 };
-inline constexpr int kTypes = 17;
+inline constexpr int kTypes = 25;
 
 struct Widget {
     Type type = Type::Note;

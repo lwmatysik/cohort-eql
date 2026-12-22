@@ -112,6 +112,9 @@ public:
     int64_t killsOf(int64_t logId, const std::string& mob);  // seen killed, by anyone
     // Kills seen in a zone and its instances, by mob (anyone's: you loot your group's too).
     std::unordered_map<std::string, int64_t> killsIn(int64_t logId, const std::string& zone);
+    // Kills seen by zone (as the log names it, instance and all) and mob: how many, and the last.
+    struct ZoneKillRow { std::string zone, mob; int64_t kills = 0, last = 0; };
+    std::vector<ZoneKillRow> killsByZone(int64_t logId);
     // Coin since `since`, by where it came from (corpse, sold, item, vendor, split, other).
     std::vector<std::pair<std::string, int64_t>> coinBySource(int64_t logId, int64_t since);
     // How many of each item whose name is LIKE `like` you've looted (not sold) since `since`.

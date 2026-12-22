@@ -43,6 +43,7 @@
 #include "ui/MapViews.h"
 #include "ui/ZoneLootPanel.h"
 #include "ui/Util.h"
+#include "ui/ZoneMap.h"
 
 namespace eqb::ui {
 
@@ -1020,10 +1021,9 @@ bool MapsPage::onMap(float x, float y) const {
     return x >= map_->minX - mx && x <= map_->maxX + mx && y >= map_->minY - my && y <= map_->maxY + my;
 }
 
-float MapsPage::floorAt(float x, float y) const {
-    if (!map_) return 0;
-    float best = 1e30f, z = (map_->minZ + map_->maxZ) / 2;
-    for (const auto& layer : map_->lines)
+static float floorOf(const GameData::Map& m, float x, float y) {
+    float best = 1e30f, z = (m.minZ + m.maxZ) / 2;
+    for (const auto& layer : m.lines)
         for (const auto& l : layer) {
             const float d1 = (l.x1 - x) * (l.x1 - x) + (l.y1 - y) * (l.y1 - y);
             const float d2 = (l.x2 - x) * (l.x2 - x) + (l.y2 - y) * (l.y2 - y);
@@ -1031,6 +1031,37 @@ float MapsPage::floorAt(float x, float y) const {
             if (d2 < best) best = d2, z = l.z2;
         }
     return z;
+}
+
+float MapsPage::floorAt(float x, float y) const { return map_ ? floorOf(*map_, x, y) : 0; }
+
+std::shared_ptr<const ZoneMap> MapsPage::zoneMap(const std::string& zone, const std::string& logPath) {
+    ensureWorld(logPath);
+    const int at = world_.find(zone);
+    if (at < 0) return nullptr;
+    const auto& z = world_.zones()[static_cast<size_t>(at)];
+    if (z.mapName.empty()) return nullptr;
+    auto m = game_.loadMap(z.mapName);
+    if (!m || m->empty()) return nullptr;
+    auto out = std::make_shared<ZoneMap>();
+    out->name = U(z.name);
+    out->key = U(z.mapName);
+    const float mx = (m->maxX - m->minX) * 0.05f + 20, my = (m->maxY - m->minY) * 0.05f + 20;
+    if (z.knowledgeId)
+        for (const auto& mob : knowledge().mobsIn(z.knowledgeId)) {
+            if (!mob.rare) continue;
+            for (const auto& sp : mob.spots) {
+                const float x = -sp.x, y = -sp.y;  // /loc order (Y, X) -> map point (-X, -Y)
+                if (x < m->minX - mx || x > m->maxX + mx || y < m->minY - my || y > m->maxY + my) continue;
+                out->spots.push_back({x, y, sp.hasZ ? sp.z : floorOf(*m, x, y), false, U(mob.name)});
+            }
+        }
+    for (const auto& e : world_.edges(at))
+        for (const auto& ex : e.exits)
+            out->spots.push_back({ex.x, ex.y, ex.z, true, tr("to %1").arg(e.to >= 0 ? U(world_.zones()[static_cast<size_t>(e.to)].name) : U(e.target))});
+    out->bands = heightBands(*m);
+    out->map = std::make_shared<const GameData::Map>(std::move(*m));
+    return out;
 }
 
 void MapsPage::flyTo(float mapX, float mapY, float mapZ) {

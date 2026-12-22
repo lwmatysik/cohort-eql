@@ -12,8 +12,18 @@ button { min-height: 44px; padding: 0 14px; cursor: pointer; }
 button[aria-pressed=true] { background: #2b3a63; border-color: var(--blue); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 #banner { margin: 0 12px 8px; padding: 10px 12px; border-radius: 8px; background: #4a3a17; }
-#tools { display: flex; gap: 8px; padding: 0 12px 8px; }
-#board { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px; align-content: start; grid-auto-flow: row dense; }
+#tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 8px; }
+#pages { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
+#pages::-webkit-scrollbar { display: none; }
+#pages button { flex: 0 0 auto; padding: 0 12px; color: var(--dim); }
+#pages button[aria-current=page] { color: var(--text); background: #2b3a63; border-color: var(--blue); }
+#awake { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+header { gap: 6px; } header h1 { min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap; } header button { padding: 0 10px; flex: none; }
+#flash { position: fixed; inset: 0; z-index: 9; pointer-events: none; border: 14px solid var(--warn); background: #ffd27840; animation: flash 1.6s ease-out forwards; }
+@keyframes flash { 0%, 100% { opacity: 0; } 12%, 60% { opacity: 1; } }
+#toast { position: fixed; z-index: 10; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); margin: 0; padding: 14px 16px; border-radius: 10px; font-weight: 600; font-size: 18px; background: #4a3a17; border: 1px solid var(--warn); overflow-wrap: anywhere; }
+canvas { display: block; width: 100%; height: 280px; margin-top: 6px; border-radius: 6px; background: #101216; }
+#board { touch-action: pan-y pinch-zoom; flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px; align-content: start; grid-auto-flow: row dense; }
 @media (min-width: 700px) { #board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { #board { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .tile { grid-column: span 2; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }

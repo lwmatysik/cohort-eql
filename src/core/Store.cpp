@@ -771,6 +771,14 @@ std::unordered_map<std::string, int64_t> Store::killsIn(int64_t logId, const std
     return out;
 }
 
+std::vector<Store::ZoneKillRow> Store::killsByZone(int64_t logId) {
+    std::vector<ZoneKillRow> out;
+    Stmt q(prep("SELECT zone, mob, COUNT(*), MAX(ts) FROM kills WHERE log_id = ? GROUP BY zone, mob"));
+    q.b(1, logId);
+    while (q.step()) out.push_back({q.str(0), q.str(1), q.i64(2), q.i64(3)});
+    return out;
+}
+
 std::vector<std::pair<std::string, int64_t>> Store::coinBySource(int64_t logId, int64_t since) {
     std::vector<std::pair<std::string, int64_t>> out;
     Stmt q(prep("SELECT source, SUM(copper) FROM coin WHERE log_id = ? AND ts >= ? GROUP BY source ORDER BY 2 DESC"));

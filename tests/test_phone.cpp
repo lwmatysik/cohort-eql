@@ -143,6 +143,28 @@ TEST(phone_stream_sends_what_changed) {
     CHECK(!server.running());
 }
 
+TEST(phone_alerts_maps_and_sounds) {
+    app();
+    PhoneServer server;
+    server.setCode("secret");
+    QString err;
+    CHECK(server.start(0, &err));
+    server.map = [](const QString& key) { return key == "gukbottom" ? QByteArray("{\"key\":1}") : QByteArray(); };
+    server.sound = [](const QString& pack, const QString& id) { return pack == "day" && id == "alert" ? QString(":/phone/app.css") : QString(); };
+    const QByteArray auth = "Authorization: Bearer secret\r\n";
+    CHECK(Client(server, get("/api/map/gukbottom")).has("401"));  // which zone you're in is yours
+    CHECK(Client(server, get("/api/map/gukbottom", auth)).has("{\"key\":1}"));
+    CHECK(Client(server, get("/api/map/../secrets", auth)).has("404"));
+    CHECK(Client(server, get("/sound/day/alert.wav")).has("audio/wav"));
+    CHECK(Client(server, get("/sound/day/alert.wav", "Range: bytes=0-1\r\n")).has("206"));
+    for (const char* bad : {"/sound/alert.wav", "/sound/day/nope.wav", "/sound/../day/alert.wav", "/sound/day/.wav"}) CHECK(Client(server, get(bad)).has("404"));
+    Client phone(server, stream(R"({"device":"a","widgets":[]})"));
+    CHECK(phone.has("text/event-stream"));
+    CHECK(until([&] { return server.phones() == 1; }));
+    server.alert({{"text", "Mez broke"}});
+    CHECK(phone.has(R"("alert":{"text":"Mez broke"})"));
+}
+
 TEST(phone_home_network_only) {
     for (const char* a : {"127.0.0.1", "10.1.1.64", "172.16.0.9", "172.31.255.1", "192.168.1.5", "::ffff:192.168.1.5", "fe80::1", "fd12::1", "::1"})
         CHECK(PhoneServer::onHomeNetwork(QHostAddress(a)));

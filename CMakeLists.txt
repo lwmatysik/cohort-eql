@@ -142,6 +142,7 @@ if(EQB_BUILD_GUI)
     src/ui/WidgetSpec.cpp
     src/ui/CustomOverlay.cpp
     src/ui/WidgetData.cpp
+    src/ui/ZoneMap.cpp
     src/ui/PhoneServer.cpp
     src/ui/PhoneView.cpp
     src/ui/Qr.cpp

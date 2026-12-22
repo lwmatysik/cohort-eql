@@ -261,7 +261,7 @@ beneath - turn it off again to move one or use its menu.
 
 **Custom overlays** are yours to put together. **View > Custom Overlays > New Overlay** starts from
 a ready-made one - *Grinding*, *Group fight*, *Combat detail*, *Camping a named*, *Caster*, *Currency*, *Session*,
-*Loot hunting* - or an empty
+*Loot hunting*, *Exploring*, *Raids and crawls* - or an empty
 one, and **Edit Overlays** (or right-click an overlay > **Edit This Overlay**) adds, orders and sets
 up its widgets. Changes show on the overlay as you make them. The widgets:
 
@@ -283,6 +283,14 @@ up its widgets. Changes show on the overlay as you make them. The widgets:
 | Recent loot | what you looted last |
 | Target's drops | what the mob you're fighting (or last `/con`sidered) drops: how often it has for you, and what the wiki lists - your hunt items marked ⚑, upgrades ▲ |
 | Plat and motes | the platinum you've made this session or today - looted, sold on the spot, from items - with plat an hour, and the Motes of Potential (and fragments) you've looted, by tier |
+| Map | the zone's map with your last `/loc`, the named mobs and the ways out: around you, or the whole zone. Bind `/loc` to a key you press often and it follows you |
+| Named in this zone | the zone's named mobs: counting down to when each is back up, how often you've killed it, and whether it drops something on your hunt ⚑ or an upgrade ▲ |
+| Treasure hunt | the items you're still after and who drops them, the ones in this zone first |
+| Crawl checklist | the dungeon's named mobs still to kill this crawl, then the ones that are down |
+| Raid week | this week's raids by difficulty - done (✓), part done, open, or ready for one more piece of loot - or the Voidling's tasks |
+| Last death | what killed you, and the damage in the final seconds by mob or by ability |
+| To-do list | your to-do list, what's left first |
+| Faction changes | the factions that moved this session, the most first |
 | Note | your own text: a reminder, a list, a camp's rotation |
 
 Lists take the room of what's in them; **Fit to Its Widgets** on the right-click menu sizes the
@@ -370,14 +378,25 @@ There's nothing to install. The device has to be on the same network as the comp
 
 - **Arrange it on the device**: tap **Edit**, then drag a widget by its handle. The buttons on each
   move it up, make it narrow or wide, open its options, or remove it. **Add widget** has everything
-  the custom overlays do except the line counter; **Load a layout** starts from one of your overlays
-  or a ready-made one. Each device keeps its own layout.
+  the custom overlays do except the line counter; **Load a layout** fills the
+  page from one of your overlays or a ready-made one. Each device keeps its own layout.
 - **It pauses when out of sight** (another app in front, or the screen locked) and picks up again when
   you come back.
 - **The clock** shows only how long you've played, since the device has the time already. The widget's
   options can add it.
-- **Keep screen on** stops the device dimming. Browsers only let encrypted pages ask for that, so
-  this plays a silent black video instead (which can pause other apps' music). If yours dims anyway, raise its auto-lock time.
+- **Pages**: swipe left or right, or tap a page's name. A new device starts with one for the fight,
+  one for the zone and one for raids and crawls. While you're editing, **+ Page** adds one and **This
+  page** renames, moves or removes the one you're on.
+- **Tap the map** to switch between what's around you and the whole zone.
+- **Keep screen on** stops the device dimming for a while: each tap adds 5 minutes. Hold it for
+  longer times, *Until I turn it off*, or to turn it off. Browsers only let encrypted pages ask for
+  this, so it plays a silent black video instead (which can pause other apps' music). If yours dims
+  anyway, raise its auto-lock time.
+- **Alerts**: when Cohort alerts you on the computer - a trigger, a mez breaking, a buff ending, a
+  named back up - the device flashes and says what it is, and plays the sound too if you tick that.
+  Only while the page is showing. After reloading it, tap anywhere once for the sound: browsers
+  don't let a page make noise before that. An alert set off by a line of chat shows only its trigger's
+  name, not what was said.
 - **The bar at the bottom** always shows the connection: live or lost, the round trip, how much data
   is arriving, and how much has in all. While sharing is on, Cohort's own status bar says so too.
 - **If the device can't open it**, the computer's firewall is the likeliest reason. Windows asks
