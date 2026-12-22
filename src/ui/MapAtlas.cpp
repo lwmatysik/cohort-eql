@@ -143,6 +143,7 @@ void AtlasView::hideEvent(QHideEvent* e) {
 #ifdef EQB_GPU
     gpu_.reset();  // its GPU memory, until it's shown again
 #endif
+    frame_ = {};
     QWidget::hideEvent(e);
 }
 
@@ -153,7 +154,7 @@ bool AtlasView::paintGpu(const Cam& k, QSize dev) {
         return false;
     }
     if (!gpu_) gpu_ = std::make_unique<GpuCanvas>(), meshGen_ = ~0ull;
-    if (meshGen_ != gen_) {
+    if (meshGen_ != gen_ || gpu_->needsMesh(false)) {
         meshGen_ = gen_;
         std::vector<GpuCanvas::Vertex> v;
         eachLine([&](float x1, float y1, float z1, float x2, float y2, float z2, const QColor& col, int extraDim) {
@@ -368,14 +369,13 @@ void AtlasView::paintEvent(QPaintEvent*) {
     const qreal dpr = devicePixelRatioF();
     const QSize dev(static_cast<int>(std::ceil(width() * dpr)), static_cast<int>(std::ceil(height() * dpr)));
     const Cam k = camFor(dev, dpr);
-    if (!zones_.empty() && paintGpu(k, dev)) {
-        // drawn by the GPU into frame_
-    } else {
+    const bool drawn = !zones_.empty() && paintGpu(k, dev);  // by the GPU, into frame_
+    if (!drawn) {
         if (frame_.size() != dev || frame_.format() != QImage::Format_RGB32) frame_ = QImage(dev, QImage::Format_RGB32);
         frame_.setDevicePixelRatio(1);
         frame_.fill(bg);
     }
-    if (!zones_.empty() && frame_.format() == QImage::Format_RGB32) {
+    if (!drawn && !zones_.empty()) {
         QPainter ip(&frame_);
         ip.setRenderHint(QPainter::Antialiasing, smooth_);
         const qreal penW = smooth_ ? 1.0 : 0.0;

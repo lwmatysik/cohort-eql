@@ -130,6 +130,7 @@ private:
     void rebuild();
     Engine& engine_;
     uint64_t lastSeq_ = 0;
+    bool stale_ = false;  // lines came in since the list was last made
     std::deque<FeedItem> all_;
     std::vector<const FeedItem*> shown_;
     QComboBox* filter_ = nullptr;

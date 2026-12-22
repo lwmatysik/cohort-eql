@@ -61,6 +61,10 @@ public:
 
     // The drawing: vertices and the draws over them. Sent to the GPU on the next render.
     void setMesh(std::vector<Vertex> verts, std::vector<Draw> draws);
+    // Whether render() with smooth lines on or off needs setMesh() first: nothing's been set, or
+    // what's on the GPU is for the other kind of lines or a device that's gone. (The vertices aren't
+    // kept here once they're uploaded: a big zone's are 20 MB.)
+    bool needsMesh(bool smoothLines) const;
     // The picture, `pixels` big (device pixels), with `samples` times multisampling (1: none).
     // A null image if the GPU couldn't draw it: the setting is then off for the session (see
     // gpu::markFailed) and the caller draws on the CPU.
@@ -73,11 +77,12 @@ private:
     std::unique_ptr<Res> r_;
     std::vector<Vertex> verts_;
     std::vector<Draw> draws_;
-    bool meshDirty_ = true;
-    // Smooth lines: each line pair of the line draws as one instance; which instances each draw
-    // has (by draws_ index), and whether they're on the GPU for the current mesh.
-    std::vector<std::pair<quint32, quint32>> wide_;
-    bool wideReady_ = false;
+    bool meshSet_ = false;    // there's a mesh: in verts_, or uploaded
+    bool meshDirty_ = false;  // it's in verts_, to upload
+    bool meshSmooth_ = false; // what was uploaded has its lines as smooth strips
+    // Where each draw (by draws_ index) is on the GPU, first and count: vertices of the vertex
+    // buffer, or instances - one a line - of the smooth lines' buffer.
+    std::vector<std::pair<quint32, quint32>> at_;
 };
 
 }  // namespace eqb::ui

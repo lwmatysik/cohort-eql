@@ -177,7 +177,7 @@ QImage MapView2D::gpuLines() {
         return {};
     }
     if (!gpu_) gpu_ = std::make_unique<GpuCanvas>(), meshGen_ = ~0ull;
-    if (meshGen_ != linesGen_) {
+    if (meshGen_ != linesGen_ || gpu_->needsMesh(gpu::smoothLines())) {
         meshGen_ = linesGen_;
         std::vector<GpuCanvas::Vertex> v;
         size_t n = 0;
@@ -578,7 +578,7 @@ bool WireView::paintGpu(const Proj& pj, QSize dev) {
 GpuCanvas::Frame WireView::gpuFrame(const Proj& pj) {
     ensureShape();
     const MeshKey key{shapeGen_, wall_, solid_, floors_, static_cast<int>(phosphor_)};
-    if (!(key == meshKey_)) {
+    if (!(key == meshKey_) || gpu_->needsMesh(gpu::smoothLines())) {
         meshKey_ = key;
         const QColor bg = screenColour(), base = ink();
         const bool mapColours = phosphor_ == Phosphor::MapColours;
@@ -842,18 +842,28 @@ bool WireView::blocked(const V3& from, const V3& to) const {
     return hit;
 }
 
+// Walls turn up in every grid cell they cross: a stamp each, to take each one once in a search.
+uint32_t WireView::newStamp() const {
+    if (stamps_.size() != segs_.size() || ++stampNow_ == 0) stamps_.assign(segs_.size(), 0), stampNow_ = 1;
+    return stampNow_;
+}
+
+bool WireView::stamp(const Seg& s, uint32_t search) const {
+    uint32_t& at = stamps_[static_cast<size_t>(&s - segs_.data())];
+    return std::exchange(at, search) != search;
+}
+
 bool WireView::hidden(const V3& eye, const V3& at) const {
     const float ex = at.x - eye.x, ey = at.y - eye.y;
     const float len = std::sqrt(ex * ex + ey * ey);
     if (len < 1) return false;
     bool hit = false;
-    QSet<const Seg*> tried;
+    const uint32_t tried = newStamp();
     // Walk the grid along the sight line, testing the walls in each cell once.
     for (float d = 0; d <= len + kCell && !hit; d += kCell / 2) {
         const float t = std::min(1.0f, d / len);
         nearby(eye.x + ex * t, eye.y + ey * t, kCell / 2, [&](const Seg& s) {
-            if (hit || tried.contains(&s)) return;
-            tried.insert(&s);
+            if (hit || !stamp(s, tried)) return;
             const float dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
             const float den = ex * dy - ey * dx;
             if (std::abs(den) < 1e-6f) return;
@@ -1009,6 +1019,8 @@ void WireView::hideEvent(QHideEvent*) {
 #ifdef EQB_GPU
     gpu_.reset();  // its GPU memory, until it's shown again
 #endif
+    frame_ = {};  // the last picture and the minimap: a screenful, redrawn on showing
+    mini_ = {};
 }
 
 WireView::Cam WireView::camera() const {
@@ -1367,6 +1379,7 @@ void WireView::paintOverlay(QPainter& p, const Proj& pj) {
         const V3 c = toCam(V3{m.x, -m.y, m.z});
         if (c.z < nearZ * 2 || c.z > (m.kind == MapMarker::Npc ? fog : fog * 1.2f)) continue;
         const int rank = m.kind == MapMarker::You ? 0 : m.kind == MapMarker::Exit || m.kind == MapMarker::Raid ? 1 : m.kind == MapMarker::Named ? 2 : 3;
+        if (!rect().contains((toScreen(c) / dpr).toPoint())) continue;
         // Walking among solid walls, what's behind a wall stays out of sight.
         if (walk_ && solid_ && wall_ > 0 && m.kind != MapMarker::You && hidden(eye_, V3{m.x, -m.y, m.z + 4})) continue;
         pins.push_back({&m, c, rank});
@@ -1376,7 +1389,6 @@ void WireView::paintOverlay(QPainter& p, const Proj& pj) {
     for (const Pin& pin : pins) {
         const MapMarker& m = *pin.m;
         const QPointF s = toScreen(pin.c) / dpr;
-        if (!rect().contains(s.toPoint())) continue;
         const QColor col = depthShade(m.kind == MapMarker::You    ? QColor(255, 210, 90)
                                       : m.kind == MapMarker::Exit ? words
                                       : m.kind == MapMarker::Raid ? QColor(190, 150, 255)
@@ -1442,18 +1454,39 @@ void WireView::paintMinimap(QPainter& p, const QColor& base) const {
     p.setClipRect(box.adjusted(1, 1, -1, -1));
     const QPointF c = box.center();
     const float feet = eye_.z - kEye;
-    QVector<QLineF> near, far;
-    QSet<const Seg*> done;
-    nearby(eye_.x, eye_.y, range * 1.42f, [&](const Seg& s) {
-        if (done.contains(&s)) return;
-        done.insert(&s);
-        const QLineF l(c + QPointF((s.a.x - eye_.x) * k, -(s.a.y - eye_.y) * k), c + QPointF((s.b.x - eye_.x) * k, -(s.b.y - eye_.y) * k));
-        (std::abs((s.a.z + s.b.z) / 2 - feet) < 25 ? near : far).append(l);
-    });
-    p.setPen(QPen(depthShade(base, 4, 6), 1));
-    p.drawLines(far);
-    p.setPen(QPen(base, 1));
-    p.drawLines(near);
+    // The walls come from a picture drawn a margin wider than the box: a step slides it, and it's
+    // only drawn again once you've walked out of the margin, or gone up or down.
+    constexpr int kMargin = 32;
+    const qreal dpr = devicePixelRatioF();
+    const float slack = static_cast<float>(kMargin / k);
+    const QRgb ink = base.rgba();
+    MiniMap& mm = mini_;
+    if (mm.pic.isNull() || mm.gen != shapeGen_ || mm.side != side || mm.dpr != dpr || mm.ink != ink || std::abs(eye_.x - mm.x) > slack ||
+        std::abs(eye_.y - mm.y) > slack || std::abs(feet - mm.feet) > 2) {
+        const qreal full = side + 2 * kMargin;
+        mm = {{}, shapeGen_, side, dpr, ink, eye_.x, eye_.y, feet};
+        mm.pic = QPixmap(QSizeF(full * dpr, full * dpr).toSize());
+        mm.pic.setDevicePixelRatio(dpr);
+        mm.pic.fill(screenColour());
+        QPainter q(&mm.pic);
+        q.setRenderHint(QPainter::Antialiasing, true);
+        const QPointF mid(full / 2, full / 2);
+        QVector<QLineF> near, far;
+        const uint32_t done = newStamp();
+        nearby(eye_.x, eye_.y, (range + slack) * 1.42f, [&](const Seg& s) {
+            if (!stamp(s, done)) return;
+            const QLineF l(mid + QPointF((s.a.x - eye_.x) * k, -(s.a.y - eye_.y) * k), mid + QPointF((s.b.x - eye_.x) * k, -(s.b.y - eye_.y) * k));
+            (std::abs((s.a.z + s.b.z) / 2 - feet) < 25 ? near : far).append(l);
+        });
+        q.setPen(QPen(depthShade(base, 4, 6), 1));
+        q.drawLines(far);
+        q.setPen(QPen(base, 1));
+        q.drawLines(near);
+    }
+    {
+        const QPointF at = c - QPointF(side / 2 + kMargin, side / 2 + kMargin) - QPointF((eye_.x - mm.x) * k, -(eye_.y - mm.y) * k);
+        p.drawPixmap(QPointF(std::round(at.x() * dpr) / dpr, std::round(at.y() * dpr) / dpr), mm.pic);  // on whole pixels: crisp
+    }
     // You: an arrow along your heading (east is +x, north is up on screen).
     const QPointF f(std::cos(yaw_), -std::sin(yaw_)), r(-f.y(), f.x());
     QPolygonF arrow{c + f * 9, c - f * 5 + r * 5, c - f * 2, c - f * 5 - r * 5};

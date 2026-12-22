@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QPointF>
+#include <QPixmap>
 #include <QSet>
 #include <QTimer>
 #include <QWidget>
@@ -225,6 +226,18 @@ private:
     bool blocked(const V3& from, const V3& to) const;
     // Walking with solid walls: is a wall between the eye and this point?
     bool hidden(const V3& eye, const V3& at) const;
+    uint32_t newStamp() const;                         // begins a search over segs_
+    bool stamp(const Seg& s, uint32_t search) const;  // true the first time this search meets s
+    mutable std::vector<uint32_t> stamps_;
+    mutable uint32_t stampNow_ = 0;
+    struct MiniMap {  // the minimap's walls, as drawn from (x, y)
+        QPixmap pic;
+        uint64_t gen = 0;
+        qreal side = 0, dpr = 0;
+        QRgb ink = 0;
+        float x = 0, y = 0, feet = 0;
+    };
+    mutable MiniMap mini_;
     float floorUnder(const V3& eye, bool* found) const;
     void paintMinimap(QPainter& p, const QColor& base) const;
 

@@ -31,6 +31,7 @@
 #include <QScrollArea>
 #include <QStatusBar>
 #include <QSysInfo>
+#include <QTabBar>
 #include <QTabWidget>
 
 #include <filesystem>
@@ -81,9 +82,35 @@
 
 namespace eqb::ui {
 
+namespace {
+// QTabWidget answers every layout request from below - a label's text changing is one, several
+// times a second in a fight - by laying its bar and page out again and repainting all of itself, so
+// the whole tab was drawn three times over for each update. If nothing that decides that layout has
+// changed there's nothing to do: the page's own layout has already placed what's in it.
+class MainTabs : public QTabWidget {
+public:
+    using QTabWidget::QTabWidget;
+
+protected:
+    bool event(QEvent* e) override {
+        if (e->type() != QEvent::LayoutRequest) return QTabWidget::event(e);
+        const QWidget* left = cornerWidget(Qt::TopLeftCorner);
+        const QWidget* right = cornerWidget(Qt::TopRightCorner);
+        auto hint = [](const QWidget* w) { return w && !w->isHidden() ? w->sizeHint() : QSize(); };
+        const std::array<QSize, 6> now{size(), tabBar()->sizeHint(), tabBar()->minimumSizeHint(), hint(left), hint(right), minimumSizeHint()};
+        if (now == laidOut_) return true;
+        laidOut_ = now;
+        return QTabWidget::event(e);
+    }
+
+private:
+    std::array<QSize, 6> laidOut_{};
+};
+}  // namespace
+
 MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb) {
     setWindowTitle("Cohort");
-    tabs_ = new QTabWidget(this);
+    tabs_ = new MainTabs(this);
     tabs_->setDocumentMode(true);
     auto addPage = [this](Page* p, const QString& title) {
         pages_.push_back(p);

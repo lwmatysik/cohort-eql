@@ -5,6 +5,14 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 ## Unreleased
 
 <!-- Contributors: add a line here for each user-visible change. -->
+- Lighter during fights: the Combat tab uses less than half the CPU it did, with or without the GPU.
+  Every update was repainting the whole tab three times over because a label had changed width; now
+  only what changed is drawn. The Live feed no longer rebuilds its list behind another tab.
+- Maps: walking in 3D costs a quarter of the CPU a frame with the GPU on. The minimap is drawn once
+  and slides along with you, and labels off the screen aren't tested for walls in the way.
+- GPU drawing takes less memory: about half the video memory for the 2D map (no multisampling where
+  Smooth Lines already smooths, no depth buffer where nothing's hidden), and about 20 MB less RAM in
+  a big 3D zone, whose walls were kept in memory after the graphics card had them.
 
 ## 0.10.0 - 2026-12-17
 

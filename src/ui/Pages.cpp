@@ -486,10 +486,16 @@ void FeedPage::rebuild() {
 void FeedPage::updatePage(const Snapshot&, bool) {
     std::vector<FeedItem> fresh;
     lastSeq_ = engine_.feedSince(lastSeq_, fresh, 4000);
-    if (fresh.empty()) return;
-    for (auto& f : fresh) all_.push_back(std::move(f));
-    while (all_.size() > 4000) all_.pop_front();
-    rebuild();
+    if (!fresh.empty()) {
+        for (auto& f : fresh) all_.push_back(std::move(f));
+        while (all_.size() > 4000) all_.pop_front();
+        stale_ = true;
+    }
+    // Behind another tab it only collects; the list is made when it's looked at (updated on showing).
+    if (stale_ && isVisible()) {
+        stale_ = false;
+        rebuild();
+    }
 }
 
 // --- Unparsed lines -------------------------------------------------------------------------
