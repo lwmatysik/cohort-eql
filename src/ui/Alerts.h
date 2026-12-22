@@ -74,7 +74,10 @@ public:
         QString text;
         QString line;
         QString sound;
-        bool chat = false;  // from a chat line: its text may be someone's words
+        bool chat = false;  // set off by a chat line, or a trigger's test: `text` may be someone's words
+        QString safe = {};  // ...what to say off this computer in its place
+        // What a phone is sent. Chat never is.
+        QString shareable() const { return chat ? (safe.isEmpty() ? tr("Chat alert") : safe) : !text.isEmpty() ? text : !source.isEmpty() ? source : tr("Alert"); }
     };
     const std::deque<Fired>& recent() const { return recent_; }
 
@@ -87,8 +90,10 @@ public:
         bool ring = false;          // an ability coming back: worth a ding
         qint64 warnAt = 0;          // play the alert sound at this time (0 = no warning)
         bool warned = false;
-        QString chatTrigger;        // started by a trigger on a chat line: the trigger (`label` may be someone's words)
+        bool chat = false;          // started by a chat line, or a trigger's test: `label` may be someone's words
+        QString trigger;            // ...the trigger that did
         uint64_t timerId = 0;       // one of the spell timers (SpellTimers), mirrored here
+        QString shareable() const { return !chat ? label : trigger.isEmpty() ? tr("Chat alert") : trigger; }  // as Fired's
         static constexpr uint64_t kMezIdBit = uint64_t(1) << 62;  // mezzes' ids, apart from the spell timers'
         bool mez() const { return (timerId & kMezIdBit) != 0; }
     };

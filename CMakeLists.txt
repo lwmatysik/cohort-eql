@@ -186,7 +186,7 @@ if(EQB_BUILD_GUI)
   endforeach()
   qt_add_resources(cohort-eql "sounds" PREFIX "/sounds" BASE data/sounds FILES ${EQB_SOUND_FILES})
   # The phone view's page (PhoneServer serves it).
-  set(EQB_PHONE_FILES src/ui/phone/index.html src/ui/phone/app.js src/ui/phone/app.css src/ui/phone/sortable.js
+  set(EQB_PHONE_FILES src/ui/phone/index.html src/ui/phone/app.js src/ui/phone/app.css src/ui/phone/hmac.js src/ui/phone/sortable.js
     src/ui/phone/awake.mp4 src/ui/phone/icon.png)
   qt_add_resources(cohort-eql "phone" PREFIX "/phone" BASE src/ui/phone FILES ${EQB_PHONE_FILES})
   # Help > Help Documentation, Changelog and License read these, built in (they work offline).
@@ -361,6 +361,16 @@ if(EQB_BUILD_TESTS)
     target_link_libraries(eqb_gear_tests PRIVATE eqb_core Qt6::Widgets)
     target_compile_options(eqb_gear_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_gear_tests COMMAND eqb_gear_tests)
+    # The alerts, on their own (silent: without Qt Multimedia they'd only beep, and EQB_QUIET stops that).
+    add_executable(eqb_alert_tests tests/test_main.cpp tests/test_alerts.cpp src/ui/Alerts.cpp src/ui/Gear.cpp src/ui/Exports.cpp src/ui/GinaImport.cpp)
+    target_link_libraries(eqb_alert_tests PRIVATE eqb_core Qt6::Widgets)
+    target_compile_options(eqb_alert_tests PRIVATE ${EQB_WARNINGS})
+    add_test(NAME eqb_alert_tests COMMAND eqb_alert_tests)
+    set_tests_properties(eqb_alert_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;EQB_QUIET=1")
+    find_program(EQB_NODE node)
+    if(EQB_NODE)  # the phone page's signing, against Node's own
+      add_test(NAME phone_hmac_tests COMMAND ${EQB_NODE} ${CMAKE_SOURCE_DIR}/tests/test_hmac.mjs)
+    endif()
   endif()
 endif()
 

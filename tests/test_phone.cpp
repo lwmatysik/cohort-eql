@@ -43,8 +43,23 @@ struct Client {
 };
 
 QByteArray get(const QByteArray& path, const QByteArray& more = {}) { return "GET " + path + " HTTP/1.1\r\nHost: x\r\n" + more + "\r\n"; }
-QByteArray stream(const QByteArray& body, const QByteArray& code = "secret") {
-    return "POST /api/stream HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + code + "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+const PhoneServer::Place kHere{QHostAddress(QHostAddress::LocalHost), 8};
+
+QByteArray nonce(const PhoneServer& server) {
+    Client c(server, get("/api/hello"));
+    CHECK(c.has("\"}") && c.closed());
+    return QJsonDocument::fromJson(c.in.mid(c.in.indexOf("\r\n\r\n") + 4)).object()["nonce"].toString().toLatin1();
+}
+QByteArray header(const QByteArray& nonce, int n, const QByteArray& method, const QByteArray& path, const QByteArray& body, const QByteArray& code) {
+    const QByteArray i = QByteArray::number(n);
+    return "Authorization: Cohort " + nonce + '.' + i + '.' + PhoneServer::sign(QString::fromLatin1(code), nonce, i, method, path, body) + "\r\n";
+}
+QByteArray signedGet(const PhoneServer& server, const QByteArray& path, const QByteArray& code = "secret") {
+    return get(path, header(nonce(server), 1, "GET", path, {}, code));
+}
+QByteArray stream(const PhoneServer& server, const QByteArray& body, const QByteArray& code = "secret") {
+    return "POST /api/stream HTTP/1.1\r\nHost: x\r\n" + header(nonce(server), 1, "POST", "/api/stream", body, code) +
+           "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
 }
 }  // namespace
 
@@ -54,24 +69,94 @@ TEST(phone_server_needs_the_code) {
     CHECK(!server.running());  // off until asked
     server.setCode("secret");
     QString err;
-    CHECK(server.start(0, &err));
+    CHECK(server.start(kHere, 0, &err));
     server.catalog = [] { return QJsonObject{{"mine", 1}}; };
     CHECK(Client(server, get("/api/catalog")).has("401"));
-    CHECK(Client(server, get("/api/catalog", "Authorization: Bearer secreT\r\n")).has("401"));
     CHECK(Client(server, get("/api/catalog?code=secret")).has("401"));
-    Client bad(server, stream("{}", "nope"));
-    CHECK(bad.has("401"));
-    Client good(server, get("/api/catalog", "authorization: Bearer secret\r\n"));
+    CHECK(Client(server, get("/api/catalog", "Authorization: Bearer secret\r\n")).has("401"));  // the code itself is no way in
+    CHECK(Client(server, signedGet(server, "/api/catalog", "secreT")).has("401"));
+    CHECK(Client(server, stream(server, "{}", "nope")).has("401"));
+    const QByteArray asked = signedGet(server, "/api/catalog");
+    CHECK(!asked.contains("secret"));
+    Client good(server, asked);
     CHECK(good.has("{\"mine\":1}"));
     CHECK(good.closed());
     server.setCode("");  // no code: nobody, not everybody
-    CHECK(Client(server, get("/api/ping", "Authorization: Bearer \r\n")).has("401"));
+    CHECK(Client(server, signedGet(server, "/api/ping", "")).has("401"));
+}
+
+TEST(phone_overheard_requests_are_no_use) {
+    app();
+    PhoneServer server;
+    server.setCode("secret");
+    CHECK(server.start(kHere, 0, nullptr));
+    const QByteArray asked = signedGet(server, "/api/ping");
+    CHECK(Client(server, asked).has("200 OK"));
+    CHECK(Client(server, asked).has("{\"error\":\"nonce\"}"));  // again, word for word
+    const QByteArray n = nonce(server);
+    CHECK(Client(server, get("/api/catalog", header(n, 1, "GET", "/api/ping", {}, "secret"))).has("\"code\""));  // for something else
+    CHECK(Client(server, "POST /api/stream HTTP/1.1\r\n" + header(n, 1, "POST", "/api/stream", "{}", "secret") + "Content-Length: 2\r\n\r\n[]").has("\"code\""));
+    // Two at once may arrive out of order; each still counts once, and an old one doesn't.
+    CHECK(Client(server, get("/api/ping", header(n, 5, "GET", "/api/ping", {}, "secret"))).has("200 OK"));
+    CHECK(Client(server, get("/api/ping", header(n, 4, "GET", "/api/ping", {}, "secret"))).has("200 OK"));
+    CHECK(Client(server, get("/api/ping", header(n, 4, "GET", "/api/ping", {}, "secret"))).has("401"));
+    CHECK(Client(server, get("/api/ping", header(n, 200, "GET", "/api/ping", {}, "secret"))).has("200 OK"));
+    CHECK(Client(server, get("/api/ping", header(n, 6, "GET", "/api/ping", {}, "secret"))).has("401"));
+    // Someone asking for nonces by the hundred doesn't push a paired phone's out.
+    for (int i = 0; i < 100; ++i) nonce(server);
+    CHECK(Client(server, get("/api/ping", header(n, 201, "GET", "/api/ping", {}, "secret"))).has("200 OK"));
+    server.stop();  // turned off and on: every request before is worth nothing
+    CHECK(server.start(kHere, 0, nullptr));
+    CHECK(Client(server, get("/api/ping", header(n, 202, "GET", "/api/ping", {}, "secret"))).has("\"nonce\""));
+}
+
+TEST(phone_listens_on_one_network) {
+    app();
+    using Place = PhoneServer::Place;
+    const Place home{QHostAddress("192.168.1.7"), 24}, moved{QHostAddress("192.168.1.90"), 24}, vpn{QHostAddress("10.8.0.2"), 24};
+    CHECK(PhoneServer::pick({home, vpn}, {}) == home);              // never shared: the likeliest
+    CHECK(PhoneServer::pick({home, vpn}, vpn.text()) == vpn);       // where you chose
+    CHECK(PhoneServer::pick({vpn, moved}, home.text()) == moved);   // a new address on the same network
+    CHECK(!PhoneServer::pick({vpn}, home.text()));                  // another network: not without asking
+    CHECK(!PhoneServer::pick({}, {}));
+    PhoneServer server;
+    CHECK(server.start(kHere, 0, nullptr));
+    QTcpSocket other;  // this computer again, at an address it isn't shared on
+    other.connectToHost(QHostAddress("127.0.0.2"), server.port());
+    CHECK(!until([&] { return other.state() == QAbstractSocket::ConnectedState; }, 300));
+    server.stop();
+    // The right address, but a caller from outside its network: hung up on.
+    CHECK(server.start({QHostAddress(QHostAddress::LocalHost), 32}, 0, nullptr));
+    QTcpSocket caller;
+    if (!caller.bind(QHostAddress("127.0.0.2"))) return;  // (a Mac has only 127.0.0.1)
+    caller.connectToHost(QHostAddress::LocalHost, server.port());
+    until([&] { return caller.state() == QAbstractSocket::ConnectedState; }, 500);
+    caller.write(get("/"));
+    CHECK(until([&] { return caller.state() == QAbstractSocket::UnconnectedState; }));
+    CHECK(!caller.readAll().contains("200 OK"));
+}
+
+TEST(phone_screenshots_show_no_real_code) {
+    app();
+    PhoneServer server;
+    server.setCode("my-real-pairing-code-1");
+    server.pretend();
+    server.setCode("my-real-pairing-code-2");
+    CHECK(!server.running());
+    CHECK(server.start({}, 0, nullptr));
+    CHECK(server.running());
+    CHECK(!server.code().contains("real-pairing"));
+    CHECK_EQ(server.code().size(), qsizetype(22));  // (as long as a real one: the picture looks the same)
+    CHECK(server.place().address == QHostAddress("192.168.1.20"));
+    CHECK(!server.listening());  // no port is open
+    server.stop();
+    CHECK(!server.running());
 }
 
 TEST(phone_server_files) {
     app();
     PhoneServer server;
-    server.start(0, nullptr);
+    server.start(kHere, 0, nullptr);
     Client page(server, get("/"));
     CHECK(page.has("</html>"));
     CHECK(page.in.contains("Content-Security-Policy: default-src 'none'"));
@@ -90,14 +175,14 @@ TEST(phone_server_refuses_nonsense) {
     app();
     PhoneServer server;
     server.setCode("secret");
-    server.start(0, nullptr);
+    server.start(kHere, 0, nullptr);
     CHECK(Client(server, "hello\r\n\r\n").has("400"));
     CHECK(Client(server, get("/", "no colon\r\n")).has("400"));
     CHECK(Client(server, "GET / HTTP/1.1\r\nX: " + QByteArray(20000, 'a')).has("431"));
     CHECK(Client(server, "POST /api/stream HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n").has("413"));
     CHECK(Client(server, "POST /api/stream HTTP/1.1\r\nContent-Length: -5\r\n\r\n").has("400"));
     CHECK(Client(server, "POST /api/stream HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n").has("411"));
-    Client junk(server, stream("not json"));
+    Client junk(server, stream(server, "not json"));
     CHECK(junk.has("text/event-stream"));  // a phone with nothing on it
 }
 
@@ -105,12 +190,12 @@ TEST(phone_stream_sends_what_changed) {
     app();
     PhoneServer server;
     server.setCode("secret");
-    server.start(0, nullptr);
+    server.start(kHere, 0, nullptr);
     int kills = 1;
     server.render = [&](const widgets::Widget& w) {
         return w.type == widgets::Type::Note ? QJsonObject{{"text", w.text}} : QJsonObject{{"kills", kills}};
     };
-    Client phone(server, stream(R"({"device":"a","widgets":[{"type":"stats"},{"type":"no such"},{"type":"note","text":"hi"}]})"));
+    Client phone(server, stream(server, R"({"device":"a","widgets":[{"type":"stats"},{"type":"no such"},{"type":"note","text":"hi"}]})"));
     CHECK(phone.has("\"text\":\"hi\""));
     CHECK(phone.in.contains(R"({"d":{"kills":1},"i":0})"));
     CHECK(phone.in.contains(R"("i":2)"));  // the unknown one keeps its place
@@ -128,13 +213,13 @@ TEST(phone_stream_sends_what_changed) {
     CHECK(!phone.in.contains("\"text\""));
     CHECK(phone.in.count("data: ") <= 2);
 
-    Client again(server, stream(R"({"device":"a","widgets":[]})"));  // the same phone, back: the old one's dropped
+    Client again(server, stream(server, R"({"device":"a","widgets":[]})"));  // the same phone, back: the old one's dropped
     CHECK(again.has("data: "));
     CHECK(phone.closed());
     CHECK_EQ(server.phones(), 1);
-    Client b(server, stream(R"({"device":"b"})")), c(server, stream(R"({"device":"c"})")), d(server, stream(R"({"device":"d"})"));
+    Client b(server, stream(server, R"({"device":"b"})")), c(server, stream(server, R"({"device":"c"})")), d(server, stream(server, R"({"device":"d"})"));
     CHECK(b.has("data: ") && c.has("data: ") && d.has("data: "));
-    CHECK(Client(server, stream(R"({"device":"e"})")).has("503"));
+    CHECK(Client(server, stream(server, R"({"device":"e"})")).has("503"));
     server.setCode(PhoneServer::newCode());  // unpaired
     CHECK(b.closed());
     CHECK_EQ(server.phones(), 0);
@@ -148,17 +233,20 @@ TEST(phone_alerts_maps_and_sounds) {
     PhoneServer server;
     server.setCode("secret");
     QString err;
-    CHECK(server.start(0, &err));
+    CHECK(server.start(kHere, 0, &err));
     server.map = [](const QString& key) { return key == "gukbottom" ? QByteArray("{\"key\":1}") : QByteArray(); };
     server.sound = [](const QString& pack, const QString& id) { return pack == "day" && id == "alert" ? QString(":/phone/app.css") : QString(); };
-    const QByteArray auth = "Authorization: Bearer secret\r\n";
+    server.layout = [](const QString& id) { return id == "abc" ? QJsonObject{{"name", "Mine"}} : QJsonObject(); };
     CHECK(Client(server, get("/api/map/gukbottom")).has("401"));  // which zone you're in is yours
-    CHECK(Client(server, get("/api/map/gukbottom", auth)).has("{\"key\":1}"));
-    CHECK(Client(server, get("/api/map/../secrets", auth)).has("404"));
+    CHECK(Client(server, signedGet(server, "/api/map/gukbottom")).has("{\"key\":1}"));
+    CHECK(Client(server, signedGet(server, "/api/map/../secrets")).has("404"));
+    CHECK(Client(server, get("/api/layout/abc")).has("401"));
+    CHECK(Client(server, signedGet(server, "/api/layout/abc")).has("Mine"));
+    CHECK(Client(server, signedGet(server, "/api/layout/xyz")).has("404"));
     CHECK(Client(server, get("/sound/day/alert.wav")).has("audio/wav"));
     CHECK(Client(server, get("/sound/day/alert.wav", "Range: bytes=0-1\r\n")).has("206"));
     for (const char* bad : {"/sound/alert.wav", "/sound/day/nope.wav", "/sound/../day/alert.wav", "/sound/day/.wav"}) CHECK(Client(server, get(bad)).has("404"));
-    Client phone(server, stream(R"({"device":"a","widgets":[]})"));
+    Client phone(server, stream(server, R"({"device":"a","widgets":[]})"));
     CHECK(phone.has("text/event-stream"));
     CHECK(until([&] { return server.phones() == 1; }));
     server.alert({{"text", "Mez broke"}});

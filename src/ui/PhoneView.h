@@ -35,8 +35,10 @@ public:
     void update();        // the overlays' data has moved on
     const PhoneServer& server() const { return server_; }
     QString link(const QString& address) const;
-    // This computer's addresses on the home network, the likeliest first.
-    static QStringList addresses();
+    // This computer's addresses on home networks, the likeliest first.
+    QList<PhoneServer::Place> places() const;
+    QString address() const;  // the one it's shared at, or would be; empty: that network isn't here
+    void useAddress(const QString& address);  // from now on (phones on the old one lose it)
 
 signals:
     void changed();  // on, off, a phone came or went
@@ -50,6 +52,8 @@ private:
     AlertCenter& alerts_;
     QWidget* window_;
     PhoneServer server_;
+    QTimer follow_;
+    void follow();
     QPointer<QDialog> dialog_;
 };
 

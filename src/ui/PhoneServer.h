@@ -4,14 +4,19 @@
 // nothing a phone sends changes anything here. Qt Core and Network only (tested without a GUI).
 //
 //   GET  /            the page and its files (nothing of yours in them)
-//   GET  /api/catalog the widgets there are, and your overlays to start from
+//   GET  /api/catalog the widgets there are, and your overlays' names and outlines
+//   GET  /api/layout/<id> one of your overlays
 //   GET  /api/map/<key> a zone map's lines (the zone you're in)
 //   GET  /sound/<pack>/<id>.wav Cohort's own alert sounds
 //   GET  /api/ping    for the page's round-trip time
 //   POST /api/stream  {"device", "widgets": [...]} -> server-sent events, until either side hangs up
 //
-// Everything under /api needs the code from the QR link ("Authorization: Bearer ..."), which the
-// link carries after the # - the part a browser never sends by itself.
+// Everything under /api but hello needs the code from the QR link. The code itself is never sent: the
+// link has it after the # (which a browser keeps to itself), and each request is signed with it -
+//   GET /api/hello -> {"nonce"}
+//   Authorization: Cohort <nonce>.<n>.<HMAC-SHA256(code, nonce \n n \n method \n path \n SHA-256(body))>
+// with a new n each time, so a request someone overheard is no use to them. What's sent back isn't
+// encrypted (that would take HTTPS, and a certificate no home address can have).
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QJsonObject>
@@ -45,10 +50,30 @@ public:
     // Something worth a look (and a sound): to every phone, at once.
     void alert(const QJsonObject& a);
 
-    bool start(quint16 port, QString* err);  // that port, or one of the next few if it's taken
+    std::function<QJsonObject(const QString& id)> layout;       // for /api/layout/<id>; empty if there's none
+
+    // One of this computer's addresses, and how much of it names the network it's on (24: 192.168.1.*).
+    struct Place {
+        QHostAddress address;
+        int prefix = 24;
+        bool operator==(const Place& o) const { return address == o.address && prefix == o.prefix; }
+        QString text() const { return address.toString() + '/' + QString::number(prefix); }
+    };
+    // Where to listen, of `now` (likeliest first): where it did `last` (a Place's text), or the same
+    // network under a new address. Never yet: the likeliest. Its network's gone: nowhere, until you
+    // pick another - not whatever network this computer's on today.
+    static std::optional<Place> pick(const QList<Place>& now, const QString& last);
+
+    // At that address only, for that network only; that port, or one of the next few if it's taken.
+    bool start(const Place& at, quint16 port, QString* err);
     void stop();
-    bool running() const { return server_.isListening(); }
-    quint16 port() const { return server_.serverPort(); }
+    bool running() const { return pretend_ ? pretendOn_ : server_.isListening(); }
+    quint16 port() const { return pretend_ ? 8642 : server_.serverPort(); }
+    const Place& place() const { return place_; }
+    // For screenshots: it says it's on, at a made-up address with a made-up code, and opens no port.
+    void pretend();
+    bool pretending() const { return pretend_; }
+    bool listening() const { return server_.isListening(); }
 
     void setCode(const QString& code);  // a new one hangs up on every phone
     const QString& code() const { return code_; }
@@ -62,6 +87,7 @@ public:
     qint64 bytesReceived() const { return received_; }
 
     static bool onHomeNetwork(QHostAddress a);
+    static QByteArray sign(const QString& code, const QByteArray& nonce, const QByteArray& n, const QByteArray& method, const QByteArray& path, const QByteArray& body);
 
     static constexpr int kMaxPhones = 4;
     static constexpr int kMinGap = 250;       // ms between updates to a phone
@@ -94,6 +120,20 @@ private:
     void drop(QTcpSocket* s);
     void beat();
     Conn* find(QTcpSocket* s);
+
+    // A nonce given out, and which numbers have been used with it.
+    struct Session {
+        QByteArray nonce;
+        bool proven = false;    // someone with the code has used it
+        quint64 top = 0, seen = 0;  // the highest n, and which of the 64 up to it have come
+        qint64 last = 0;
+    };
+    enum class Auth { Ok, Nonce, Code };
+    Auth check(const QByteArray& header, const QByteArray& method, const QByteArray& path, const QByteArray& body);
+    QByteArray hello();
+    std::vector<Session> sessions_;
+    Place place_;
+    bool pretend_ = false, pretendOn_ = false;
 
     QTcpServer server_;
     std::vector<std::unique_ptr<Conn>> conns_;

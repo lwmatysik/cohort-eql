@@ -93,7 +93,7 @@ QJsonObject widgetJson(const Widget& w, const WidgetData* d, const AlertCenter& 
             for (const auto& c : alerts.countdowns()) {
                 if (!timerWanted(c, w.mode)) continue;
                 if (rows.size() >= w.rows) break;
-                QJsonObject r{{"l", c.chatTrigger.isEmpty() ? c.label : c.chatTrigger}, {"start", c.start}, {"end", c.end}};
+                QJsonObject r{{"l", c.shareable()}, {"start", c.start}, {"end", c.end}};
                 if (c.done) r["done"] = true;
                 rows.append(r);
             }
@@ -281,6 +281,13 @@ QJsonObject widgetJson(const Widget& w, const WidgetData* d, const AlertCenter& 
 
 PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* window)
     : QObject(window), customs_(customs), alerts_(alerts), window_(window) {
+    if (std::getenv("EQB_SCREENSHOT")) server_.pretend();  // a real code in a picture would let its viewers in
+    server_.layout = [this](const QString& id) {
+        for (const auto& o : customs_.all())
+            if (o.id == id) return widgets::forPhone(o);
+        return QJsonObject();
+    };
+    connect(&follow_, &QTimer::timeout, this, &PhoneView::follow);
     server_.catalog = [this] { return catalog(); };
     server_.render = [this](const Widget& w) { return widgetJson(w, &customs_.data(), alerts_); };
     server_.map = [this](const QString& key) { return customs_.data().map && customs_.data().map->key == key ? customs_.data().map->json() : QByteArray(); };
@@ -291,11 +298,10 @@ PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* wind
         return QStringLiteral(":/sounds/%1%2.wav").arg(p->dir, id);
     };
     connect(&alerts_, &AlertCenter::fired, this, [this](const AlertCenter::Fired& f) {
-        // Chat is never sent: an alert on a chat line is just its trigger's name.
-        alert(f.chat || f.text.isEmpty() ? f.source : f.text, f.sound);
+        alert(f.shareable(), f.sound);
     });
     connect(&alerts_, &AlertCenter::warned, this, [this](const AlertCenter::Countdown& c) {
-        alert(tr("%1 is nearly over").arg(c.chatTrigger.isEmpty() ? c.label : c.chatTrigger), "alert");
+        alert(tr("%1 is nearly over").arg(c.shareable()), "alert");
     });
     connect(&server_, &PhoneServer::phonesChanged, this, [this] {
         customs_.setExtraWidgets(server_.wanted());
@@ -303,19 +309,61 @@ PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* wind
     });
     connect(&alerts_, &AlertCenter::countdownsChanged, this, &PhoneView::update);
     connect(&alerts_, &AlertCenter::buffsChanged, this, &PhoneView::update);
-    if (settings().value("Phone/StartWithCohort", false).toBool() && !std::getenv("EQB_SCREENSHOT")) setOn(true);
+    if (settings().value("Phone/StartWithCohort", false).toBool() && !server_.pretending()) setOn(true);
 }
 
 bool PhoneView::setOn(bool on, QString* err) {
     if (on == server_.running()) return true;
-    if (on) {
+    if (server_.pretending()) {
+        if (on) server_.start({}, 0, err);
+        else server_.stop();
+    } else if (on) {
+        const auto at = PhoneServer::pick(places(), settings().value("Phone/Address").toString());
+        if (!at) {
+            if (err) *err = places().isEmpty() ? tr("this computer doesn't seem to be on a home network.")
+                                               : tr("this computer isn't on the network it was shared on. Pick the one it's on now.");
+            return false;
+        }
         QString code = settings().value("Phone/Code").toString();
         if (code.size() != 22) settings().setValue("Phone/Code", code = PhoneServer::newCode());
         server_.setCode(code);
-        if (!server_.start(static_cast<quint16>(settings().value("Phone/Port", kPort).toUInt()), err)) return false;
-    } else server_.stop();
+        if (!server_.start(*at, static_cast<quint16>(settings().value("Phone/Port", kPort).toUInt()), err)) return false;
+        settings().setValue("Phone/Address", at->text());
+        follow_.start(10000);
+    } else {
+        server_.stop();
+        follow_.stop();
+    }
     emit changed();
     return true;
+}
+
+void PhoneView::useAddress(const QString& address) {
+    if (server_.pretending() || address == this->address()) return;
+    for (const auto& p : places())
+        if (p.address.toString() == address) {
+            settings().setValue("Phone/Address", p.text());
+            if (!on()) return;
+            setOn(false);
+            setOn(true);
+            return;
+        }
+}
+
+QString PhoneView::address() const {
+    if (on()) return server_.place().address.toString();
+    const auto at = PhoneServer::pick(places(), settings().value("Phone/Address").toString());
+    return at ? at->address.toString() : QString();
+}
+
+// The router's given this computer another address on the same network: listen there instead.
+void PhoneView::follow() {
+    const auto now = places();
+    if (now.contains(server_.place())) return;
+    const auto at = PhoneServer::pick(now, server_.place().text());
+    if (!at) return;  // off that network: nothing can reach it till it's back
+    setOn(false);
+    setOn(true);
 }
 
 void PhoneView::alert(const QString& text, const QString& sound) {
@@ -346,8 +394,9 @@ QString PhoneView::link(const QString& address) const {
     return QStringLiteral("http://%1:%2/#%3").arg(address).arg(server_.port()).arg(server_.code());
 }
 
-QStringList PhoneView::addresses() {
-    QStringList wired, other;
+QList<PhoneServer::Place> PhoneView::places() const {
+    if (server_.pretending()) return {server_.place()};
+    QList<PhoneServer::Place> wired, other;
     for (const QNetworkInterface& i : QNetworkInterface::allInterfaces()) {
         const auto f = i.flags();
         if (!f.testFlag(QNetworkInterface::IsUp) || !f.testFlag(QNetworkInterface::IsRunning) || f.testFlag(QNetworkInterface::IsLoopBack)) continue;
@@ -357,20 +406,9 @@ QStringList PhoneView::addresses() {
         const bool inside = std::any_of(kInside.begin(), kInside.end(), [&](const QString& p) { return i.humanReadableName().startsWith(p); });
         for (const QNetworkAddressEntry& e : i.addressEntries())
             if (e.ip().protocol() == QAbstractSocket::IPv4Protocol && !e.ip().isLinkLocal() && PhoneServer::onHomeNetwork(e.ip()))
-                (real && !inside ? wired : other) << e.ip().toString();
+                (real && !inside ? wired : other) << PhoneServer::Place{e.ip(), e.prefixLength() > 0 ? e.prefixLength() : 24};
     }
     return wired + other;
-}
-
-// Phones and tablets show the time themselves: a clock starts as the time played there, and goes
-// where the layout's numbers already have that. (Its options still offer the time.)
-static widgets::Overlay withoutTheTime(widgets::Overlay o) {
-    const bool said = std::any_of(o.widgets.begin(), o.widgets.end(),
-                                  [](const Widget& w) { return w.type == Type::Stats && w.metrics.contains(QStringLiteral("played")); });
-    if (said) o.widgets.removeIf([](const Widget& w) { return w.type == Type::Clock; });
-    for (Widget& w : o.widgets)
-        if (w.type == Type::Clock) w.mode = QStringLiteral("played");
-    return o;
 }
 
 QJsonObject PhoneView::catalog() const {
@@ -378,7 +416,7 @@ QJsonObject PhoneView::catalog() const {
     for (int i = 0; i < widgets::kTypes; ++i) {
         const Type t = static_cast<Type>(i);
         if (t == Type::Counter) continue;
-        const QJsonObject start = widgets::toJson(withoutTheTime({widgets::newId(), "x", {widgets::defaultWidget(t)}}));
+        const QJsonObject start = widgets::forPhone({widgets::newId(), "x", {widgets::defaultWidget(t)}});
         QJsonArray modes;
         for (const auto& [id, name] : widgets::modes(t)) modes.append(QJsonArray{id, name});
         types.append(QJsonObject{{"id", widgets::typeId(t)}, {"name", widgets::typeName(t)}, {"help", widgets::typeHelp(t)},
@@ -386,14 +424,14 @@ QJsonObject PhoneView::catalog() const {
     }
     QJsonArray metrics;
     for (const QString& m : widgets::metricIds()) metrics.append(QJsonArray{m, widgets::metricName(m)});
-    const auto list = [](const QList<widgets::Overlay>& all) {
+    const auto list = [](const QList<widgets::Overlay>& all, bool outline) {
         QJsonArray out;
         for (const auto& o : all)
-            if (!o.widgets.isEmpty()) out.append(widgets::toJson(withoutTheTime(o)));
+            if (const QJsonObject j = widgets::forPhone(o, outline); !j["widgets"].toArray().isEmpty()) out.append(j);
         return out;
     };
-    return {{"version", EQB_VERSION}, {"types", types}, {"metrics", metrics}, {"yours", list(customs_.all())},
-            {"starters", list(widgets::starters())}, {"max", widgets::kMaxWidgets}, {"test", soundUrl("alert")}};
+    return {{"version", EQB_VERSION}, {"types", types}, {"metrics", metrics}, {"yours", list(customs_.all(), true)},
+            {"starters", list(widgets::starters(), false)}, {"max", widgets::kMaxWidgets}, {"test", soundUrl("alert")}};
 }
 
 void PhoneView::openDialog() {
@@ -425,7 +463,7 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     code_->setMinimumSize(280, 280);
     v->addWidget(code_);
     address_ = new QComboBox;
-    address_->setToolTip(tr("This computer's address, as your phone sees it. If the code doesn't open, try another one."));
+    address_->setToolTip(tr("Which network to share on: only devices on that one can connect. If the code doesn't open, try another one."));
     v->addWidget(address_);
     link_ = new QLabel;
     link_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -437,7 +475,7 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     v->addWidget(status_);
     auto* notes = new QLabel(tr("<ul style='margin-left:-24px'><li>If the phone can't open it, this computer's firewall is probably blocking Cohort: "
                                 "allow it on private networks.</li><li>The connection isn't encrypted, so someone on your own network could see "
-                                "these widgets. Chat is never sent, and a phone can't change anything here.</li>"
+                                "these widgets. Chat and the pairing code are never sent, and a phone can't change anything here.</li>"
                                 "<li>The code is the key: anyone with it can look while this is on. Unpair to make a new one.</li></ul>"));
     notes->setWordWrap(true);
     v->addWidget(notes);
@@ -457,7 +495,10 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
         refresh();
     });
     connect(start_, &QCheckBox::toggled, this, [](bool on) { settings().setValue("Phone/StartWithCohort", on); });
-    connect(address_, &QComboBox::currentTextChanged, this, [this] { refresh(); });
+    connect(address_, &QComboBox::currentTextChanged, this, [this](const QString& a) {
+        view_.useAddress(a);
+        refresh();
+    });
     connect(copy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(view_.link(address_->currentText())); });
     connect(unpair_, &QPushButton::clicked, this, [this] { view_.newCode(); });
     connect(close, &QPushButton::clicked, this, &QDialog::close);
@@ -465,7 +506,6 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     auto* tick = new QTimer(this);
     connect(tick, &QTimer::timeout, this, &PhoneDialog::refresh);
     tick->start(1000);
-    address_->addItems(PhoneView::addresses());
     refresh();
 }
 
@@ -475,9 +515,19 @@ void PhoneDialog::refresh() {
         const QSignalBlocker quiet(on_);
         on_->setChecked(on);
     }
-    const bool can = on && address_->count() > 0;
-    address_->setVisible(address_->count() > 1);
-    address_->setEnabled(on);
+    {
+        QStringList all;
+        for (const auto& p : view_.places()) all << p.address.toString();
+        const QString at = view_.address();
+        if (on && !all.contains(at)) all << at;  // (its network's gone for now)
+        QStringList shown;
+        for (int i = 0; i < address_->count(); ++i) shown << address_->itemText(i);
+        const QSignalBlocker quiet(address_);
+        if (all != shown) address_->clear(), address_->addItems(all);
+        address_->setCurrentIndex(static_cast<int>(all.indexOf(at)));  // none: the one it was on isn't here
+    }
+    const bool can = on && address_->currentIndex() >= 0;
+    address_->setVisible(address_->count() > 1 || (address_->count() && address_->currentIndex() < 0));
     copy_->setEnabled(can);
     unpair_->setEnabled(on);
     const QString link = can ? view_.link(address_->currentText()) : QString();

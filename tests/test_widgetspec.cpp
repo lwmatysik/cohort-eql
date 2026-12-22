@@ -101,3 +101,17 @@ TEST(widget_spec_share_codes) {
     CHECK(!fromShareCode("COHO1:" + QString::fromLatin1(empty), &err));
     CHECK(!err.isEmpty());
 }
+
+TEST(widget_spec_for_phones) {
+    Overlay o{newId(), "Camp", {defaultWidget(Type::Note), defaultWidget(Type::Counter), defaultWidget(Type::Clock), defaultWidget(Type::Meter)}};
+    o.widgets[0].text = "ask Fironia about the key";
+    o.widgets[0].label = "Private";
+    o.widgets[1].text = "secret phrase";
+    const auto bytes = [&](bool outline) { return QJsonDocument(forPhone(o, outline)).toJson(); };
+    const QByteArray outline = bytes(true), whole = bytes(false);
+    CHECK(outline.contains(o.id.toLatin1()) && outline.contains("Camp") && outline.contains("\"note\"") && outline.contains("\"meter\""));
+    CHECK(!outline.contains("Fironia") && !outline.contains("Private"));  // only once you pick it
+    CHECK(whole.contains("Fironia") && whole.contains("Private"));
+    for (const QByteArray& b : {outline, whole}) CHECK(!b.contains("counter") && !b.contains("secret phrase"));
+    CHECK(whole.contains("\"played\"") && !whole.contains("\"local\""));  // the phone has the time already
+}

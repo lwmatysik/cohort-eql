@@ -1,9 +1,11 @@
 #include "ui/PhoneServer.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMessageAuthenticationCode>
 #include <QRandomGenerator>
 #include <QTcpSocket>
 
@@ -16,6 +18,7 @@ constexpr int kMaxHead = 8 * 1024, kMaxBody = 64 * 1024;
 constexpr int kMaxConns = 32;           // sockets at once, phones or not
 constexpr int kRequestTime = 10000;     // ms to send a whole request
 constexpr qint64 kBehind = 32 * 1024;   // unsent bytes past which a phone skips to the newest later
+constexpr size_t kMaxSessions = 64;     // nonces kept
 constexpr qint64 kStuck = 30000;        // ms without taking any data: gone
 
 QByteArray json(const QJsonObject& o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); }
@@ -33,6 +36,7 @@ struct File { const char *path, *name, *type; };
 constexpr File kFiles[] = {
     {"/", "index.html", "text/html; charset=utf-8"},
     {"/app.js", "app.js", "text/javascript; charset=utf-8"},
+    {"/hmac.js", "hmac.js", "text/javascript; charset=utf-8"},
     {"/sortable.js", "sortable.js", "text/javascript; charset=utf-8"},
     {"/app.css", "app.css", "text/css; charset=utf-8"},
     {"/awake.mp4", "awake.mp4", "video/mp4"},
@@ -69,10 +73,72 @@ bool PhoneServer::onHomeNetwork(QHostAddress a) {
     return a.isInSubnet(QHostAddress("fc00::"), 7);
 }
 
-bool PhoneServer::start(quint16 port, QString* err) {
+std::optional<PhoneServer::Place> PhoneServer::pick(const QList<Place>& now, const QString& last) {
+    if (now.isEmpty()) return std::nullopt;
+    if (last.isEmpty()) return now.front();
+    const QStringList parts = last.split('/');
+    const QHostAddress was(parts[0]);
+    for (const Place& p : now)
+        if (p.address == was) return p;
+    for (const Place& p : now)
+        if (parts.size() == 2 && p.prefix == parts[1].toInt() && was.isInSubnet(p.address, p.prefix)) return p;
+    return std::nullopt;
+}
+
+void PhoneServer::pretend() {
+    pretend_ = true;
+    code_ = QStringLiteral("Example-Not-A-Real-Key");
+    place_ = {QHostAddress(QStringLiteral("192.168.1.20")), 24};
+}
+
+QByteArray PhoneServer::sign(const QString& code, const QByteArray& nonce, const QByteArray& n, const QByteArray& method, const QByteArray& path,
+                             const QByteArray& body) {
+    const QByteArray what = nonce + '\n' + n + '\n' + method + '\n' + path + '\n' + QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex();
+    return QMessageAuthenticationCode::hash(what, code.toLatin1(), QCryptographicHash::Sha256).toHex();
+}
+
+QByteArray PhoneServer::hello() {
+    if (sessions_.size() >= kMaxSessions)  // the one longest unused goes, those nobody proved first
+        sessions_.erase(std::min_element(sessions_.begin(), sessions_.end(), [](const Session& a, const Session& b) {
+            return a.proven != b.proven ? !a.proven : a.last < b.last;
+        }));
+    Session s;
+    s.nonce = newCode().toLatin1();
+    s.last = now();
+    sessions_.push_back(s);
+    return s.nonce;
+}
+
+PhoneServer::Auth PhoneServer::check(const QByteArray& header, const QByteArray& method, const QByteArray& path, const QByteArray& body) {
+    if (code_.isEmpty() || !header.startsWith("Cohort ")) return Auth::Code;
+    const QList<QByteArray> parts = header.mid(7).split('.');
+    if (parts.size() != 3) return Auth::Code;
+    const auto s = std::find_if(sessions_.begin(), sessions_.end(), [&](const Session& x) { return x.nonce == parts[0]; });
+    if (s == sessions_.end()) return Auth::Nonce;  // Cohort's restarted, say: the page asks for another
+    if (!sameText(parts[2], sign(code_, parts[0], parts[1], method, path, body))) return Auth::Code;
+    bool ok = false;
+    const quint64 n = parts[1].toULongLong(&ok);
+    if (!ok || !n) return Auth::Code;
+    // Once each. (Two sent together may arrive the other way round.)
+    if (n > s->top) {
+        const quint64 by = n - s->top;
+        s->seen = by >= 64 ? 0 : s->seen << by;
+        s->top = n;
+    } else if (s->top - n >= 64) return Auth::Nonce;
+    const quint64 bit = quint64(1) << (s->top - n);
+    if (s->seen & bit) return Auth::Nonce;
+    s->seen |= bit;
+    s->proven = true;
+    s->last = now();
+    return Auth::Ok;
+}
+
+bool PhoneServer::start(const Place& at, quint16 port, QString* err) {
+    if (pretend_) return pretendOn_ = true;
     if (running()) return true;
+    place_ = at;
     for (int i = 0; i < 10; ++i)
-        if (server_.listen(QHostAddress::Any, port ? static_cast<quint16>(port + i) : 0)) {
+        if (server_.listen(at.address, port ? static_cast<quint16>(port + i) : 0)) {
             sent_ = received_ = 0;
             beat_.start();
             return true;
@@ -82,6 +148,8 @@ bool PhoneServer::start(quint16 port, QString* err) {
 }
 
 void PhoneServer::stop() {
+    pretendOn_ = false;
+    sessions_.clear();
     server_.close();
     gap_.stop();
     beat_.stop();
@@ -90,8 +158,9 @@ void PhoneServer::stop() {
 }
 
 void PhoneServer::setCode(const QString& code) {
-    if (code == code_) return;
+    if (code == code_ || pretend_) return;
     code_ = code;
+    sessions_.clear();
     while (!conns_.empty()) drop(conns_.back()->socket);
     emit phonesChanged();
 }
@@ -115,7 +184,9 @@ void PhoneServer::drop(QTcpSocket* s) {
 
 void PhoneServer::accept() {
     while (QTcpSocket* s = server_.nextPendingConnection()) {
-        if (!onHomeNetwork(s->peerAddress()) || conns_.size() >= kMaxConns) {
+        // From the network it's shared on, and no other this computer happens to be on.
+        const bool close = s->peerAddress() == place_.address || s->peerAddress().isInSubnet(place_.address, place_.prefix);
+        if (!close || !onHomeNetwork(s->peerAddress()) || conns_.size() >= kMaxConns) {
             s->abort();
             s->deleteLater();
             continue;
@@ -184,12 +255,18 @@ void PhoneServer::handle(Conn& c, const QByteArray& method, const QByteArray& pa
         return QByteArray();
     };
     if (path.startsWith("/api/")) {
-        if (code_.isEmpty() || !sameText(header("authorization"), "Bearer " + code_.toLatin1()))
-            return reply(c, 401, "application/json", R"({"error":"code"})");
+        if (path == "/api/hello" && method == "GET") return reply(c, 200, "application/json", json({{"nonce", QString::fromLatin1(hello())}}));
+        switch (check(header("authorization"), method, path, body)) {
+            case Auth::Ok: break;
+            case Auth::Nonce: return reply(c, 401, "application/json", R"({"error":"nonce"})");
+            case Auth::Code: return reply(c, 401, "application/json", R"({"error":"code"})");
+        }
         if (path == "/api/stream") return method == "POST" ? openStream(c, body) : reply(c, 405, "text/plain", "POST only");
         if (method != "GET") return reply(c, 405, "text/plain", "GET only");
         if (path == "/api/ping") return reply(c, 200, "application/json", "{}");
         if (path == "/api/catalog") return reply(c, 200, "application/json", json(catalog ? catalog() : QJsonObject{}));
+        if (path.startsWith("/api/layout/") && layout)
+            if (const QJsonObject o = layout(QString::fromLatin1(path.mid(12))); !o.isEmpty()) return reply(c, 200, "application/json", json(o));
         if (path.startsWith("/api/map/") && map)
             if (const QByteArray m = map(QString::fromLatin1(path.mid(9))); !m.isEmpty()) return reply(c, 200, "application/json", m);
         return reply(c, 404, "text/plain", "Not found");

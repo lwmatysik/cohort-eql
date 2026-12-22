@@ -299,6 +299,19 @@ QList<Overlay> loadAll(const QByteArray& json) {
     return out;
 }
 
+QJsonObject forPhone(const Overlay& from, bool outline) {
+    Overlay o = from;
+    o.widgets.removeIf([](const Widget& w) { return w.type == Type::Counter; });
+    // Its options still offer the time; where the layout's numbers have the time played, no clock at all.
+    if (std::any_of(o.widgets.begin(), o.widgets.end(), [](const Widget& w) { return w.type == Type::Stats && w.metrics.contains(QStringLiteral("played")); }))
+        o.widgets.removeIf([](const Widget& w) { return w.type == Type::Clock; });
+    for (Widget& w : o.widgets) {
+        if (w.type == Type::Clock) w.mode = QStringLiteral("played");
+        if (outline) w.text.clear(), w.label.clear();
+    }
+    return toJson(o);
+}
+
 QString shareCode(const Overlay& o) {
     QJsonObject j = toJson(o);
     j.remove("id");  // where it sits on your screen is yours

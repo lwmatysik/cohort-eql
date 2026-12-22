@@ -658,7 +658,7 @@ void AlertCenter::fireForTest(const Trigger& t, const QString& line) {
         if (m.hasMatch()) caps = m.capturedTexts();
     }
     if (caps.isEmpty()) caps << line;
-    fire(t, caps, line);
+    fire(t, caps, line, true);  // (whatever was pasted to try it on: as private as chat)
 }
 
 void AlertCenter::fire(const Trigger& t, const QStringList& caps, const QString& line, bool chat) {
@@ -669,13 +669,15 @@ void AlertCenter::fire(const Trigger& t, const QStringList& caps, const QString&
     f.line = line;
     f.sound = t.sound;
     f.chat = chat;
+    f.safe = t.name.trimmed();
     if (!t.sound.isEmpty()) play(t.sound);
     if (t.speak) say(expand(t.speech.isEmpty() ? (t.display.isEmpty() ? t.name : t.display) : t.speech, caps, line, t.name));
     if (t.notify) notifyDesktop(t.name, f.text.isEmpty() ? line : f.text);
     if (t.timerSecs > 0) {
         Countdown c;
         c.label = expand(!t.timerLabel.isEmpty() ? t.timerLabel : !t.display.isEmpty() ? t.display : t.name, caps, line, t.name);
-        if (chat) c.chatTrigger = t.name;
+        c.chat = chat;
+        c.trigger = t.name.trimmed();
         c.start = f.at;
         c.end = f.at + t.timerSecs * 1000LL;
         if (t.timerWarnSecs > 0 && t.timerWarnSecs < t.timerSecs) c.warnAt = c.end - t.timerWarnSecs * 1000LL;
@@ -1477,7 +1479,8 @@ void AlertCenter::tickCountdowns() {
             if (c.spell.isEmpty() || c.ring) {  // spell timers end quietly; your timers and abilities ring
                 play("timer");
                 Fired f{now, tr("Timer"), tr("%1 is up").arg(c.label), {}, "timer"};
-                f.chat = !c.chatTrigger.isEmpty();
+                f.chat = c.chat;
+                f.safe = tr("%1 is up").arg(c.shareable());
                 emitFired(std::move(f));
             }
         }

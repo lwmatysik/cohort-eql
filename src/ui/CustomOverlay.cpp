@@ -1046,7 +1046,7 @@ void CustomOverlays::feedHunt(const std::string& zone) {
 }
 
 CustomOverlay* CustomOverlays::showForTest(const widgets::Overlay& spec, QSize size) {
-    add(spec, false);
+    setAll(all() << spec);  // (not add(): past the most there can be, that asks, and no one's there to answer)
     CustomOverlay* o = overlays_.back();
     o->resize(size);
     if (haveLast_) feed(last_, true, {o});

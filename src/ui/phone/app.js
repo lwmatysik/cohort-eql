@@ -15,7 +15,20 @@
   if (location.hash.length > 1) save("code", location.hash.slice(1));
   const code = load("code", "");
   addEventListener("hashchange", () => location.reload());  // scanned again with the page still open
-  const auth = { Authorization: "Bearer " + code };
+  // Every request is signed with the code, which itself is never sent (see PhoneServer.h).
+  let nonce = null, count = 0;
+  async function api(path, { method = "GET", body = "", signal } = {}) {
+    for (let again = false; ; again = true) {
+      const mine = await (nonce ??= fetch("/api/hello", { cache: "no-store" }).then(async r => { if (!r.ok) throw r.status; count = 0; return (await r.json()).nonce; })
+        .catch(e => { nonce = null; throw e; }));
+      const n = ++count;
+      const r = await fetch(path, { method, signal, cache: "no-store", body: method === "GET" ? undefined : body,
+        headers: { Authorization: `Cohort ${mine}.${n}.${hmac(code, [mine, n, method, path, sha256(body)].join("\n"))}` } });
+      if (r.status !== 401) return r;
+      if (again || (await r.json()).error !== "nonce") throw 401;
+      nonce = null;  // Cohort's restarted: a new one, once
+    }
+  }
   let device = load("device", "");
   if (!device) save("device", device = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""));
 
@@ -66,7 +79,7 @@
     if (!maps.has(key)) {
       if (maps.size > 3) maps.delete(maps.keys().next().value);
       maps.set(key, (async () => {
-        const r = await fetch("/api/map/" + encodeURIComponent(key), { headers: auth });
+        const r = await api("/api/map/" + encodeURIComponent(key));
         if (!r.ok) throw r.status;
         const text = await r.text();
         got(text.length);
@@ -302,13 +315,15 @@
     layouts(body, o => { layout = structuredClone(o.widgets).filter(typeOf); keep(true); });
   });
   function layouts(body, use) {
-    const list = (title, all) => {
+    const list = (title, all, use) => {
       if (!all.length) return;
       body.append(el("h3", "", title));
       for (const o of all) choice(body, o.name, o.widgets.map(named).join(", "), () => use(o));
     };
-    list("Your overlays", catalog.yours);
-    list("Ready-made", catalog.starters);
+    // Yours come as outlines: the words in the notes are only fetched with the one you pick.
+    const whole = async o => { try { const r = await api("/api/layout/" + o.id); if (!r.ok) throw r.status; use(await r.json()); } catch { banner("Couldn't load that layout: try again."); } };
+    list("Your overlays", catalog.yours, whole);
+    list("Ready-made", catalog.starters, use);
   }
   function options(w) {
     const t = typeOf(w);
@@ -371,7 +386,7 @@
     if (!linked) state(retry ? "Reconnecting" : "Connecting", "");  // (another page's widgets: no fuss)
     try {
       if (!catalog) {
-        const r = await fetch("/api/catalog", { headers: auth, signal: mine.signal });
+        const r = await api("/api/catalog", { signal: mine.signal });
         if (!r.ok) throw r.status;
         const text = await r.text();
         got(text.length); catalog = JSON.parse(text);
@@ -383,7 +398,7 @@
         tabs(); build();
       }
       const body = JSON.stringify({ device, widgets: layout.map(({ half, ...w }) => w) });
-      const r = await fetch("/api/stream", { method: "POST", headers: auth, body, signal: mine.signal });
+      const r = await api("/api/stream", { method: "POST", body, signal: mine.signal });
       if (!r.ok) throw r.status;
       const reader = r.body.getReader(), text = new TextDecoder();
       let buf = "";
@@ -424,7 +439,7 @@
   async function ping() {
     if (document.hidden || !linked) return;
     const t = performance.now();
-    try { await (await fetch("/api/ping", { headers: auth, cache: "no-store" })).text(); if (linked) $("ping").textContent = `${Math.max(1, Math.round(performance.now() - t))} ms`; } catch { /* the stream says so */ }
+    try { await (await api("/api/ping")).text(); if (linked) $("ping").textContent = `${Math.max(1, Math.round(performance.now() - t))} ms`; } catch { /* the stream says so */ }
   }
   setInterval(ping, 5000);
   setInterval(() => {

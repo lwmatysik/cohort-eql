@@ -87,6 +87,11 @@ std::optional<Overlay> fromJson(const QJsonObject& o);  // nullopt: not an overl
 QByteArray saveAll(const QList<Overlay>& all);
 QList<Overlay> loadAll(const QByteArray& json);
 
+// An overlay as a phone may have it: no line counters (they don't work there, and what they look for
+// is yours), and the clock showing the time played (a phone shows the time itself). `outline`: only
+// which widgets, without the words in its notes - enough to choose it by.
+QJsonObject forPhone(const Overlay& o, bool outline = false);
+
 QString shareCode(const Overlay& o);
 std::optional<Overlay> fromShareCode(const QString& code, QString* err);
 

@@ -401,13 +401,15 @@ There's nothing to install. The device has to be on the same network as the comp
   is arriving, and how much has in all. While sharing is on, Cohort's own status bar says so too.
 - **If the device can't open it**, the computer's firewall is the likeliest reason. Windows asks
   about Cohort the first time: allow it on private networks. If the computer has several addresses,
-  try another one under the code.
+  try another one under the code: Cohort listens on the one you pick and only answers devices on that
+  network. On a different network than last time, it asks you to pick again.
 
 It's off until you turn it on, and then only answers devices on your own network (up to four). It
 starts by itself with Cohort only if you tick that. The code is the key: **Unpair All Phones** makes a
-new one and shuts out every device that had the old. The connection isn't encrypted, so someone on
-your own network could see the widgets. Chat is never sent, and a phone can't change anything in
-Cohort.
+new one and shuts out every device that had the old. The code itself is never sent, so nobody can pick
+it up by listening in. The connection isn't encrypted though: someone on your own network with the
+know-how could see the widgets while you're using them, or even pose as one end of it, so be choosy
+on Wi-Fi you share with strangers. Chat is never sent, and a phone can't change anything in Cohort.
 
 ## Two computers
 

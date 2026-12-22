@@ -9,7 +9,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   Cohort's widgets - the meter, countdowns, buffs, experience, loot and the rest - are live in the
   device's browser, with nothing to install. Drag them into the order you like; each device keeps
   its own layout, and can start from one of your overlays. Off until you turn it on, only for your
-  own network, and view-only: chat is never sent, and a phone can't change anything here.
+  own network, and view-only: chat is never sent, and a phone can't change anything here. The code
+  isn't sent either, so it can't be picked up by listening in.
 - The phone page has **pages**: swipe left or right between, say, the fight, the zone and the raid
   week. And **alerts**: when Cohort alerts you on the computer, the phone flashes and says why, and
   plays the sound if you want. An alert set off by chat only shows its trigger's name.
