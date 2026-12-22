@@ -308,6 +308,8 @@
   // ---- keeping the screen on ----
   // Phones only offer pages a wake lock over HTTPS, which an address on a home network can't have;
   // but none dims while a video plays, so this plays a silent black one. It takes a tap to start.
+  // Safari only counts a video that has sound, isn't muted and doesn't loop (WebKit's
+  // HTMLMediaElement::shouldDisableSleep): so no `loop`, but a jump back before the end.
   let lock = null;
   async function awake(on) {
     const video = $("video");
@@ -320,6 +322,11 @@
     $("awake").textContent = on ? "Screen stays on" : "Keep screen on";
     return on;
   }
+  $("video").addEventListener("timeupdate", e => { const v = e.target; if (v.currentTime > v.duration - 3) v.currentTime = 0; });
+  $("video").addEventListener("ended", e => { e.target.play().catch(() => awake(false)); });
+  $("video").addEventListener("pause", e => {  // stopped by something else (a call, another app's sound): say so
+    if (!e.target.ended && !document.hidden && $("awake").getAttribute("aria-pressed") === "true") awake(false);
+  });
   $("awake").onclick = async () => { const want = $("awake").getAttribute("aria-pressed") !== "true"; save("awake", await awake(want) && want); };
   const again = () => { if (load("awake", false) && (lock ? lock.released : $("video").paused)) awake(true); };
   document.addEventListener("click", e => { if (e.target !== $("awake")) again(); });

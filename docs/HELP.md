@@ -377,7 +377,7 @@ There's nothing to install. The device has to be on the same network as the comp
 - **The clock** shows only how long you've played, since the device has the time already. The widget's
   options can add it.
 - **Keep screen on** stops the device dimming. Browsers only let encrypted pages ask for that, so
-  this plays a silent black video instead. If yours dims anyway, raise its auto-lock time.
+  this plays a silent black video instead (which can pause other apps' music). If yours dims anyway, raise its auto-lock time.
 - **The bar at the bottom** always shows the connection: live or lost, the round trip, how much data
   is arriving, and how much has in all. While sharing is on, Cohort's own status bar says so too.
 - **If the device can't open it**, the computer's firewall is the likeliest reason. Windows asks
