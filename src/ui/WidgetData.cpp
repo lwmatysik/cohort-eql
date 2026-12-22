@@ -96,7 +96,7 @@ QString metricValue(const QString& id, const WidgetData& d) {
     }
     if (id == "xpHour") {
         if (!d.level) return none;
-        if (d.level->capped) return QObject::tr("%1 AA").arg(d.level->aaPerHour);
+        if (d.level->capped) return QObject::tr("%1 AA").arg(aaRate(d.level->aaPerHour));
         return d.level->rate60 > 0 ? percent(d.level->rate60, 0) : none;
     }
     if (id == "toLevel") {
@@ -104,7 +104,7 @@ QString metricValue(const QString& id, const WidgetData& d) {
         const auto& eta = d.level->capped ? d.level->aaEtaSecs : d.level->etaSecs;
         return eta ? hoursMinutes(*eta) : none;
     }
-    if (id == "aaHour") return d.level ? QString::number(d.level->aaPerHour) : none;
+    if (id == "aaHour") return d.level ? aaRate(d.level->aaPerHour) : none;
     if (id == "level") return s.level ? QString::number(s.level) : d.level && d.level->level ? QString::number(d.level->level) : none;
     if (id == "deaths") return QString::number(s.deaths);
     if (id == "loot") return QString::number(s.lootItems);

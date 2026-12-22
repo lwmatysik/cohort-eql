@@ -165,6 +165,7 @@ empty box for the searches you ran lately.
   experience per played hour; levels per day; and each run with its classes and race.
   - Played time counts the gaps between things happening in your log up to ten minutes each, so
     being logged out, AFK or away doesn't count.
+  - **AA points an hour** is the exception: it's the whole time since you logged in, waits included.
   - A **run** is levels gained one after another. Your level dropping (a reincarnation, or switching
     to a lower class) starts a new one. Jumping up more than a level - play this log didn't see,
     on another computer, say - carries on the same run with those levels missing. Switching back to

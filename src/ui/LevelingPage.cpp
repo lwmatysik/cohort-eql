@@ -267,7 +267,7 @@ void LevelingPage::rebuild(int64_t now) {
         const auto eta = n.capped ? n.aaEtaSecs : n.etaSecs;
         tiles_[2]->set(eta ? hoursMinutes(*eta) : QStringLiteral("—"),
                        n.capped ? tr("To the next AA") : tr("To level %1").arg(n.level + 1), tr("Played time, at the last hour's pace"));
-        if (n.capped) tiles_[3]->set(QString::number(n.aaPerHour), tr("AA points an hour"));
+        if (n.capped) tiles_[3]->set(aaRate(n.aaPerHour), tr("AA points an hour"), tr("Since you logged in, waits included"));
         else tiles_[3]->set(n.killsToLevel ? QString::number(*n.killsToLevel) : QStringLiteral("—"), tr("Kills to go"),
                             tr("At the last hour's experience per kill"));
         tiles_[4]->set(hoursMinutes(n.onLevelSecs),

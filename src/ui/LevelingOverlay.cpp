@@ -83,7 +83,7 @@ void LevelingOverlay::paintEvent(QPaintEvent* e) {
     };
     if (n.capped) {
         line(n.aaEtaSecs ? tr("Next AA in %1 played").arg(hoursMinutes(*n.aaEtaSecs)) : tr("Next AA: —"), bright);
-        line(tr("%1 AA an hour").arg(n.aaPerHour), bright);
+        line(tr("%1 AA an hour").arg(aaRate(n.aaPerHour)), bright);
     } else {
         QString go = n.etaSecs ? tr("Level %1 in %2").arg(n.level + 1).arg(hoursMinutes(*n.etaSecs)) : tr("Level %1: —").arg(n.level + 1);
         if (n.killsToLevel) go += tr("  ·  %1 kills").arg(*n.killsToLevel);

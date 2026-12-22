@@ -141,3 +141,18 @@ TEST(leveling_class_switch_and_unseen_levels) {
     CHECK_EQ(g.runs.size(), size_t(1));
     if (!g.runs.empty()) CHECK(!g.runs[0].levels[1].complete());  // 21: then the log lost you
 }
+
+// AA an hour: over the whole session, waits and all. A boss every 17 minutes for three hours and one
+// point is a third of a point an hour, however few minutes of it were fighting.
+TEST(leveling_aa_pace_is_the_whole_session) {
+    LevelInput in;
+    in.dings = {{T0 - 86400, 50}};
+    in.aa = {{T0 - 7200, 5}, {T0 + 10700, 1}};  // the first: before this login
+    in.sessionStart = T0;
+    for (int64_t t = T0 + 1000; t <= T0 + 10800; t += 1050) in.exp.push_back({t, "Camp", 0, false, false});
+    const auto at = [&](int64_t t) { return levelStats(in, t).now.aaPerHour; };
+    CHECK(std::abs(at(T0 + 10800) - 1.0 / 3) < 0.001);
+    CHECK(std::abs(at(T0 + 21600) - 1.0 / 6) < 0.001);  // it falls while you wait
+    CHECK_EQ(at(T0 + 3600), 0.0);
+    CHECK(at(T0 + 200) < 0);  // too soon to say
+}

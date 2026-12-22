@@ -285,11 +285,12 @@ LevelStats levelStats(LevelInput in, int64_t now) {
     if (n.pctInto >= 0 && n.rate60 > 0) n.etaSecs = static_cast<int64_t>((100.0 - n.pctInto) / n.rate60 * 3600.0);
     if (n.pctInto >= 0 && kills60 > 0 && pct60 > 0)
         n.killsToLevel = static_cast<int>(std::ceil((100.0 - n.pctInto) / (pct60 / kills60)));
+    const int64_t since = in.sessionStart ? in.sessionStart
+                          : in.activity.empty() ? now : *std::min_element(in.activity.begin(), in.activity.end());
     int aa = 0;
     for (const auto& a : in.aa)
-        if (a.ts > now - 3600 && a.ts <= now) aa += a.gained;
-    const int64_t active60 = clock.between(now - 3600, now);
-    n.aaPerHour = active60 >= 300 ? static_cast<int>(std::lround(aa * 3600.0 / static_cast<double>(active60))) : 0;
+        if (a.ts >= since && a.ts <= now) aa += a.gained;
+    if (now - since >= 300) n.aaPerHour = aa * 3600.0 / static_cast<double>(now - since);
     n.bonus = !in.exp.empty() && in.exp.back().bonus;
     // At the cap the experience goes to AA: the percent is of the next AA point, from the last one.
     if (n.level >= kLevelCap) {

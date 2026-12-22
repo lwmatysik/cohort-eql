@@ -281,7 +281,7 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
             int y = r.top() + 10;
             const QString where = n.capped ? tr("Level %1 · AA %2").arg(n.level).arg(into >= 0 ? percent(into, 0) : QStringLiteral("—"))
                                            : tr("Level %1 · %2").arg(n.level).arg(into >= 0 ? percent(into, 1) : QStringLiteral("—"));
-            const QString pace = n.capped ? tr("%1 AA/hr").arg(n.aaPerHour) : n.rate60 > 0 ? tr("%1/hr").arg(percent(n.rate60, 0)) : QString();
+            const QString pace = n.capped ? tr("%1 AA/hr").arg(aaRate(n.aaPerHour)) : n.rate60 > 0 ? tr("%1/hr").arg(percent(n.rate60, 0)) : QString();
             pair(p, QRect(r.left(), y, r.width(), line), where, pace, kText, kText);
             y += line;
             const auto& eta = n.capped ? n.aaEtaSecs : n.etaSecs;

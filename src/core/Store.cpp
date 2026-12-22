@@ -280,6 +280,11 @@ LevelInput Store::levelInput(int64_t logId) {
         q.b(1, logId);
         while (q.step()) in.activity.push_back(q.i64(0));
     }
+    {
+        Stmt q(prep("SELECT coalesce(max(ts), 0) FROM logins WHERE log_id = ?"));
+        q.b(1, logId);
+        if (q.step()) in.sessionStart = q.i64(0);
+    }
     {  // fights, start to end (fighting what gives no experience is still playing)
         Stmt q(prep("SELECT start_ts, end_ts FROM encounters WHERE log_id = ?"));
         q.b(1, logId);

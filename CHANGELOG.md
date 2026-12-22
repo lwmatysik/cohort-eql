@@ -13,6 +13,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Maps: clicking a named mob or an exit while walking in 3D now ends looking at it. If you'd been
   looking down you'd arrive facing the floor, often with a wall in between; now the view levels out
   on the way and stops where the mob can be seen.
+- **AA an hour** is now over your whole session, waits between kills included, and to a tenth. It
+  counted only the busy minutes of the last hour, so one point at a slow camp could read 9 an hour.
 
 ## 0.11.0 - 2026-12-21
 

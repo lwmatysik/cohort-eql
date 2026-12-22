@@ -46,6 +46,8 @@ QString duration(int64_t seconds);  // 83 -> "1:23", 3723 -> "1:02:03"
 QString clockTime(int64_t ts);      // "14:33:09"
 QString dateTime(int64_t ts);       // "Jul 12 14:33"
 QString coin(int64_t copper);       // "12p 3g 4s 5c"
+// AA points an hour, to a tenth ("0.4"); a dash when it's too soon to say (below 0).
+inline QString aaRate(double perHour) { return perHour < 0 ? QStringLiteral("—") : QString::number(perHour, 'f', 1); }
 QString percent(double pct, int decimals = 1);
 
 // Stable colour per actor name; you and your pets get the highlight colour.

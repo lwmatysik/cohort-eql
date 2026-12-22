@@ -48,6 +48,7 @@ struct LevelInput {
     std::vector<Who> who;
     std::vector<AA> aa;
     std::vector<int64_t> activity;  // when anything at all happened (any order; sorted here)
+    int64_t sessionStart = 0;       // your last login (0: the log has none, so its first event)
 };
 
 struct LevelStats {
@@ -107,7 +108,9 @@ struct LevelStats {
         std::optional<int> killsToLevel; // at the last hour's experience per kill
         std::optional<int64_t> typicalSecs;  // your usual active time for this level, in earlier runs
         int64_t onLevelSecs = 0;        // active time on this level so far
-        int aaPerHour = 0;              // AA points in the last 60 active minutes (at the level cap)
+        // AA points an hour since you logged in, waits and all: points are few and camps are mostly
+        // waiting, so a rate over the active minutes alone reads many times too high. < 0: too soon.
+        double aaPerHour = -1;
         bool capped = false;            // at the level cap: the experience is going to AA
         double aaPctInto = -1;          // at the cap: into the next AA point (< 0: unknown)
         std::optional<int64_t> aaEtaSecs;   // at the cap: active time to the next AA point
