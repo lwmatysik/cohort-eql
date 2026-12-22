@@ -327,7 +327,7 @@ def parse_stats(text):
     for line in lines.splitlines():
         if m := re.search(r"Size\s*:\s*([A-Z]+)", line):
             info["size"] = m.group(1)
-        if m := re.search(r"WT\s*:\s*([\d.]+)", line):
+        if m := re.search(r"WT\s*:\s*(\d*\.?\d+)", line):
             info["weight"] = float(m.group(1))
         if m := re.match(r"Class\s*:\s*(.+)", line):
             info["classes"] = m.group(1).strip()

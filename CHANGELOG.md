@@ -5,6 +5,15 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 ## Unreleased
 
 <!-- Contributors: add a line here for each user-visible change. -->
+- **Raids**, a new tab: this week's raids by difficulty - done, still open, or ready for one more
+  piece of loot - with the Voidling's weekly tasks, your Void-Touched Potentials out of three, and
+  the time to the reset. All from your log, for the Classic and Kunark raids.
+- **Copy a waypoint** from the maps: right-click a mob, an exit or any spot (or a row in the lists
+  beside the map) for a `/waypoint` command to paste into the game.
+- **GINA triggers**: Triggers > Import takes GINA packages (`.gtp`), with their text, speech and
+  countdowns.
+- Crawl: every completed crawl shows the motes it gave, and **Motes by dungeon** compares dungeons
+  and difficulties by motes a crawl and an hour.
 - Maps: the zone list leaves out zones there's nothing to see of - the Velious ones Legends hasn't
   opened yet, the old Firiona Vie, and places without a map of their own (Kelethin). Search for one
   by name and it's still there, greyed, with the reason.

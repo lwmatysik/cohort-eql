@@ -34,6 +34,7 @@
 #include "core/Respawn.h"
 #include "core/Replay.h"
 #include "core/SpellChoice.h"
+#include "ui/GinaImport.h"
 #include "ui/Gear.h"
 #include "ui/Util.h"
 
@@ -285,14 +286,31 @@ void AlertCenter::setTriggers(std::vector<Trigger> t) {
     save();
 }
 
-bool AlertCenter::importFrom(const QString& path, QString* err) {
+bool AlertCenter::importFrom(const QString& path, QString* err, QString* note) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
         if (err) *err = f.errorString();
         return false;
     }
+    const QByteArray data = f.readAll();
+    if (gina::looksLikeGina(data)) {
+        const gina::Result got = gina::import(data, character_);
+        if (got.triggers.empty()) {
+            if (err) *err = got.error.isEmpty() ? tr("No triggers in that file.") : got.error;
+            return false;
+        }
+        if (note) {
+            QStringList n{tr("Triggers added from GINA: %1.").arg(got.triggers.size())};
+            if (got.soundFiles) n << tr("Played a sound file of their own, and play Cohort's Alert instead: %1.").arg(got.soundFiles);
+            if (got.timerExtras) n << tr("Have a timer that repeats, counts up or can end early, which Cohort's don't: %1.").arg(got.timerExtras);
+            if (got.skipped) n << tr("Left out, with a pattern Cohort can't use: %1.").arg(got.skipped);
+            *note = n.join("\n");
+        }
+        addTriggers(got.triggers);
+        return true;
+    }
     QJsonParseError pe;
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &pe);
     if (doc.isNull()) {
         if (err) *err = pe.errorString();
         return false;

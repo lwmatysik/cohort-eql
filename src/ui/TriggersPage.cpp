@@ -196,16 +196,18 @@ TriggersPage::TriggersPage(AlertCenter& alerts, QWidget* parent) : Page(parent),
         selectRow(static_cast<int>(triggers_.size() - got.size()));
         testResult_->setText(tr("Added %1 triggers.").arg(got.size()));
     }));
-    tools->addWidget(button(tr("Import..."), tr("Add triggers from a file"), [this] {
-        const QString f = QFileDialog::getOpenFileName(this, tr("Import triggers"), {}, tr("Triggers (*.json)"));
+    tools->addWidget(button(tr("Import..."), tr("Add triggers from a file: Cohort's own, or a GINA package (.gtp)"), [this] {
+        const QString f = QFileDialog::getOpenFileName(this, tr("Import triggers"), {},
+                                                       tr("Triggers (*.json *.gtp *.xml);;GINA packages (*.gtp *.xml)"));
         if (f.isEmpty()) return;
-        QString err;
-        if (!alerts_.importFrom(f, &err)) {
+        QString err, note;
+        if (!alerts_.importFrom(f, &err, &note)) {
             QMessageBox::warning(this, tr("Import triggers"), err);
             return;
         }
         triggers_ = alerts_.triggers();
         list_->setRows(static_cast<int>(triggers_.size()));
+        if (!note.isEmpty()) QMessageBox::information(this, tr("Import triggers"), note);
     }));
     tools->addWidget(button(tr("Export..."), tr("Save every trigger to a file"), [this] {
         const QString f = QFileDialog::getSaveFileName(this, tr("Export triggers"), "triggers.json", tr("Triggers (*.json)"));

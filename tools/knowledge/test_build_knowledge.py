@@ -46,6 +46,12 @@ class SpellIcons(unittest.TestCase):
 ZONE = '{{Kunark Era}}\n{| class="zoneTopTable"\n! \'\'\' Level of Monsters: \'\'\'\n| 23-38\n|-\n! \'\'\' Adjacent Zones: \'\'\'\n|[[Lake of Ill Omen]], [[Dreadlands]]\n|-\n! \'\'\' Name in /who: \'\'\'\n|%s\n|}'
 
 
+class ItemWeight(unittest.TestCase):
+    def test_a_typo_in_the_weight_is_no_crash(self):
+        for text, weight in (("WT: 2.0.0 Size: SMALL", 2.0), ("WT: 0.1", 0.1), ("WT: .5", 0.5), ("WT: 12", 12.0)):
+            self.assertEqual(bk.parse_stats(text)[1].get("weight"), weight)
+
+
 class ZoneTest(unittest.TestCase):
     def test_long_name_in_who_is_no_short_name(self):
         zs = bk.parse_zone("Tomar's Terrorfields", ZONE % "Tomar's Terrorfields", [])

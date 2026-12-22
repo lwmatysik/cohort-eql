@@ -491,6 +491,7 @@ void MapView2D::mouseReleaseEvent(QMouseEvent* e) {
     if (moved_) return;
     if (e->button() == Qt::RightButton) {
         if (const MapMarker* mk = markerAt(e->position())) emit markerMenu(*mk, e->globalPosition().toPoint());
+        else if (c_.map) emit placeMenu(view().inverted().map(e->position()), e->globalPosition().toPoint());
         return;
     }
     if (const MapMarker* mk = markerAt(e->position())) {

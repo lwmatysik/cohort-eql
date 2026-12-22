@@ -267,6 +267,16 @@ public:
     // is worked out again only when there's new loot, not on every save.
     int64_t lootMark();
 
+    // Every kill in a raid instance ("... - Solo 4 (Refined)"), and every task line, in time order.
+    struct RaidEvents {
+        struct Kill { int64_t ts; std::string zone, mob; };
+        struct Task { int64_t ts; std::string task, event; };
+        std::vector<Kill> kills;
+        std::vector<Task> tasks;
+    };
+    RaidEvents raidEvents(int64_t logId);
+    // The motes and fragments of potential you've looted (not sold): ts, zone, item, how many.
+    std::vector<std::tuple<int64_t, std::string, std::string, int64_t>> moteLoot(int64_t logId);
     // Your own Dungeon Crawl rare-list corrections (kept across re-imports): zone key -> (name, include).
     std::vector<std::tuple<std::string, std::string, bool>> crawlOverrides();
     void setCrawlOverride(const std::string& zoneKey, const std::string& nameKey, const std::string& name, bool include);

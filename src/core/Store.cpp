@@ -1123,6 +1123,31 @@ Store::CrawlEvents Store::crawlEvents(int64_t logId, int64_t since) {
     return out;
 }
 
+Store::RaidEvents Store::raidEvents(int64_t logId) {
+    RaidEvents out;
+    {
+        Stmt q(prep("SELECT ts, zone, mob FROM kills WHERE log_id = ? AND (zone LIKE '% - Solo%' OR zone LIKE '% - Group%' OR "
+                    "zone LIKE '% - Raid%') ORDER BY ts, rowid"));
+        q.b(1, logId);
+        while (q.step()) out.kills.push_back({q.i64(0), q.str(1), q.str(2)});
+    }
+    {
+        Stmt q(prep("SELECT ts, task, event FROM tasks WHERE log_id = ? AND task LIKE '% of the Void - %' ORDER BY ts, rowid"));
+        q.b(1, logId);
+        while (q.step()) out.tasks.push_back({q.i64(0), q.str(1), q.str(2)});
+    }
+    return out;
+}
+
+std::vector<std::tuple<int64_t, std::string, std::string, int64_t>> Store::moteLoot(int64_t logId) {
+    std::vector<std::tuple<int64_t, std::string, std::string, int64_t>> out;
+    Stmt q(prep("SELECT ts, zone, item, qty FROM loot WHERE log_id = ? AND (item LIKE 'Mote of %Potential' OR "
+                "item LIKE 'Fragment of %Potential') AND disposition NOT IN ('sold', 'merged') ORDER BY ts, rowid"));
+    q.b(1, logId);
+    while (q.step()) out.emplace_back(q.i64(0), q.str(1), q.str(2), q.i64(3));
+    return out;
+}
+
 std::vector<Store::DeathRow> Store::deaths(int64_t logId, int limit) {
     std::vector<DeathRow> out;
     Stmt q(prep("SELECT ts, zone, killer, recent_damage, by_source, by_skill FROM deaths WHERE log_id = ? "

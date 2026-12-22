@@ -472,6 +472,28 @@ MapsPage::MapsPage(Store& db, QWidget* parent) : Page(parent), db_(db) {
     });
     connect(map2d_, &MapView2D::exitActivated, this, &MapsPage::showZone);
     connect(map2d_, &MapView2D::markerMenu, this, &MapsPage::spotMenu);
+    connect(map2d_, &MapView2D::placeMenu, this, [this](QPointF p, const QPoint& at) {
+        QMenu menu(this);
+        addWaypoint(menu, waypoint(static_cast<float>(p.x()), static_cast<float>(p.y()), std::nullopt));
+        menu.exec(at);
+    });
+    // The same from the lists beside the map, for the 3D view too.
+    links_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(links_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        const QTreeWidgetItem* it = links_->itemAt(at);
+        if (!it || !it->data(1, Qt::UserRole).isValid()) return;
+        QMenu menu(this);
+        addWaypoint(menu, waypoint(it->data(1, Qt::UserRole).toFloat(), it->data(2, Qt::UserRole).toFloat(), it->data(3, Qt::UserRole).toFloat()));
+        menu.exec(links_->viewport()->mapToGlobal(at));
+    });
+    named_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(named_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        const QListWidgetItem* it = named_->itemAt(at);
+        if (!it || !it->data(Qt::UserRole + 1).isValid()) return;
+        QMenu menu(this);
+        addWaypoint(menu, waypoint(it->data(Qt::UserRole + 1).toFloat(), it->data(Qt::UserRole + 2).toFloat(), it->data(Qt::UserRole + 3).toFloat()));
+        menu.exec(named_->viewport()->mapToGlobal(at));
+    });
     connect(map2d_, &MapView2D::urlActivated, this, [](const QString& u) { QDesktopServices::openUrl(QUrl(u)); });
     connect(wire_, &WireView::urlActivated, this, [](const QString& u) { QDesktopServices::openUrl(QUrl(u)); });
     connect(wire_, &WireView::exitActivated, this, &MapsPage::showZone);
@@ -873,8 +895,32 @@ std::vector<MapsPage::Spot> MapsPage::spotsFor(int zone) const {
     return out;
 }
 
+// The game's /waypoint takes a spot in /loc order (Y, X, Z), which is the map file's (-Y, -X, Z).
+QString MapsPage::waypoint(float mapX, float mapY, std::optional<float> z) {
+    auto n = [](float v) {
+        QString s = QString::number(static_cast<double>(v), 'f', 1);
+        if (s.endsWith(".0")) s.chop(2);
+        return s == "-0" ? QStringLiteral("0") : s;
+    };
+    QString s = "/waypoint " + n(-mapY) + ", " + n(-mapX);
+    if (z) s += ", " + n(*z);
+    return s;
+}
+
+void MapsPage::addWaypoint(QMenu& menu, const QString& command) {
+    QAction* a = menu.addAction(tr("Copy %1").arg(command), this, [command] { QApplication::clipboard()->setText(command); });
+    a->setToolTip(tr("Paste it into the game's chat while you're in this zone: it draws a path there and marks your map"));
+    menu.setToolTipsVisible(true);
+}
+
 void MapsPage::spotMenu(const MapMarker& m, const QPoint& at) {
-    if (m.kind != MapMarker::Spawn || zone_ < 0) return;
+    if (zone_ < 0) return;
+    if (m.kind != MapMarker::Spawn) {
+        QMenu menu(this);
+        addWaypoint(menu, waypoint(m.x, m.y, m.z));
+        menu.exec(at);
+        return;
+    }
     const QString key = spotsKey(zone_);
     QSettings& cfg = settings();
     QStringList confirmed = cfg.value(key + "/Confirmed").toStringList();
@@ -906,6 +952,8 @@ void MapsPage::spotMenu(const MapMarker& m, const QPoint& at) {
         removed << QString("%1,%2,%3").arg(m.x, 0, 'f', 1).arg(m.y, 0, 'f', 1).arg(QDateTime::currentSecsSinceEpoch());
         cfg.setValue(key + "/Removed", removed);
     });
+    menu.addSeparator();
+    addWaypoint(menu, waypoint(m.x, m.y, m.z));
     if (menu.exec(at)) pushContent(false);
 }
 

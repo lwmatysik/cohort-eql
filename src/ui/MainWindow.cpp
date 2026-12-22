@@ -70,6 +70,7 @@
 #include "ui/AssistantPage.h"
 #include "ui/CrawlOverlay.h"
 #include "ui/CrawlPage.h"
+#include "ui/RaidsPage.h"
 #include "ui/AchievementsPage.h"
 #include "ui/CustomOverlay.h"
 #include "ui/ExportReminder.h"
@@ -133,6 +134,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     crawl_ = new CrawlTracker(db_, this);
     crawlPage_ = new CrawlPage(*crawl_);
     addPage(crawlPage_, tr("Crawl"));
+    addPage(new RaidsPage(db_), tr("Raids"));
     crawlOverlay_ = new CrawlOverlay(*crawl_);
     auto showOnMap = [this](const QString& zone, const QString& mob) {
         tabs_->setCurrentWidget(maps_);
@@ -968,6 +970,13 @@ void MainWindow::screenshotTour(const QString& prefix) {
                     }
                     lootPage_->showList();
                 }
+                if (tabs_->widget(tab) == crawlPage_)  // its other table
+                    for (auto* b : crawlPage_->findChildren<QPushButton*>())
+                        if (b->text() == CrawlPage::tr("Motes by dungeon")) {
+                            b->click();
+                            QApplication::processEvents();
+                            grab().save(QString("%1-%2-motes.png").arg(prefix).arg(tab));
+                        }
                 if (dynamic_cast<KitsPage*>(tabs_->widget(tab))) {  // fill the (scratch) hunt list for the next tab
                     for (auto* b : tabs_->widget(tab)->findChildren<QPushButton*>())
                         if (b->text() == tr("Hunt every missing pick") && b->isEnabled()) b->click();

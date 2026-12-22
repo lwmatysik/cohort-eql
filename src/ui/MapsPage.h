@@ -4,6 +4,7 @@
 #include <atomic>
 #include <thread>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,6 +21,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QStackedWidget;
 class QTabWidget;
@@ -73,6 +75,9 @@ private:
     std::vector<Spot> spotsFor(int zone) const;
     QString spotsKey(int zone) const;  // the settings group for a zone's spots
     void spotMenu(const MapMarker& m, const QPoint& at);
+    // "/waypoint -374, -342, 36" for a map-file point, to paste into the game (no z: it finds its own).
+    static QString waypoint(float mapX, float mapY, std::optional<float> z);
+    void addWaypoint(QMenu& menu, const QString& command);
     void copySpots();
     void pasteSpots();
     void flyTo(float mapX, float mapY, float mapZ);

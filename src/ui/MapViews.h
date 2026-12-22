@@ -80,6 +80,7 @@ signals:
     void urlActivated(const QString& url);
     void hoverText(const QString& text);  // "/loc 1197, -217 · to Upper Guk"
     void markerMenu(const eqb::ui::MapMarker& m, const QPoint& globalPos);  // right-clicked a pin
+    void placeMenu(QPointF at, const QPoint& globalPos);  // ...or the map itself: where (map-file x, y)
 
 protected:
     void paintEvent(QPaintEvent*) override;

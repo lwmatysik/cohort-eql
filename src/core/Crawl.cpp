@@ -79,6 +79,54 @@ std::vector<Run> runs(const std::vector<std::pair<int64_t, std::string>>& zoneIn
     return out;
 }
 
+std::vector<std::vector<std::pair<std::string, int64_t>>> motesByRun(const std::vector<Run>& all, const std::vector<MoteLoot>& loot) {
+    std::vector<std::vector<std::pair<std::string, int64_t>>> out(all.size());
+    for (const MoteLoot& l : loot) {
+        // The latest run there that had begun: a new crawl of the same dungeon takes over from the
+        // last one's chest.
+        for (size_t i = all.size(); i-- > 0;) {
+            const Run& r = all[i];
+            if (r.zone != l.zone || r.start > l.ts) continue;
+            if (r.completed && l.ts <= r.completedAt + kChestTime) {
+                auto it = std::find_if(out[i].begin(), out[i].end(), [&](const auto& k) { return k.first == l.item; });
+                if (it == out[i].end()) out[i].emplace_back(l.item, l.qty);
+                else it->second += l.qty;
+            }
+            break;
+        }
+    }
+    return out;
+}
+
+std::vector<MoteRow> moteRows(const std::vector<Run>& all, const std::vector<MoteLoot>& loot) {
+    const auto by = motesByRun(all, loot);
+    std::vector<MoteRow> out;
+    for (size_t i = 0; i < all.size(); ++i) {
+        const Run& r = all[i];
+        if (!r.completed) continue;
+        auto it = std::find_if(out.begin(), out.end(), [&](const MoteRow& m) { return m.zone == r.zone; });
+        if (it == out.end()) {
+            out.push_back({});
+            it = out.end() - 1;
+            it->zone = r.zone;
+        }
+        const int64_t took = std::max<int64_t>(0, r.completedAt - r.start);
+        it->best = it->runs == 0 ? took : std::min(it->best, took);
+        ++it->runs;
+        it->seconds += took;
+        it->last = std::max(it->last, r.completedAt);
+        for (const auto& [item, n] : by[i]) {
+            (item.rfind("Fragment", 0) == 0 ? it->fragments : it->motes) += n;
+            auto k = std::find_if(it->kinds.begin(), it->kinds.end(), [&](const auto& x) { return x.first == item; });
+            if (k == it->kinds.end()) it->kinds.emplace_back(item, n);
+            else k->second += n;
+        }
+    }
+    for (MoteRow& m : out)
+        std::stable_sort(m.kinds.begin(), m.kinds.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    return out;
+}
+
 std::string nameKey(std::string_view name) {
     std::string s = Knowledge::normalize(name);
     std::replace(s.begin(), s.end(), '\'', '`');

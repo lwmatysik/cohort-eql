@@ -107,6 +107,13 @@ CrawlTracker::View CrawlTracker::viewFor(const QString& zone) const {
 
 void CrawlTracker::rebuildHere() { here_ = zone_.isEmpty() ? View{} : viewFor(zone_); }
 
+std::vector<crawl::MoteLoot> CrawlTracker::moteLoot() const {
+    std::vector<crawl::MoteLoot> out;
+    if (logId_)
+        for (auto& [ts, zone, item, qty] : db_.moteLoot(logId_)) out.push_back({ts, std::move(zone), std::move(item), qty});
+    return out;
+}
+
 std::vector<QString> CrawlTracker::dungeons() const {
     // One entry per dungeon (by key), named as you last saw it.
     std::map<std::string, QString> byKey;

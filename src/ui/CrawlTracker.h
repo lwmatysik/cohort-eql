@@ -38,6 +38,8 @@ public:
     std::vector<QString> dungeons() const;
     const std::vector<crawl::Run>& runs() const { return runs_; }
     const std::vector<crawl::Kill>& kills() const { return kills_; }
+    // The motes and fragments you've looted, for what each crawl gave.
+    std::vector<crawl::MoteLoot> moteLoot() const;
     // Forget this run's kills so far (the game doesn't log a crawl starting; you may know better).
     void startOver();
     // Your correction for a dungeon's list: `rare` adds a mob the data misses, or takes one off.

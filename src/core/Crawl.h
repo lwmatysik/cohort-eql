@@ -31,6 +31,26 @@ std::vector<Run> runs(const std::vector<std::pair<int64_t, std::string>>& zoneIn
                       const std::vector<std::pair<int64_t, std::string>>& completions,
                       const std::vector<std::pair<int64_t, std::string>>& instances = {});
 
+// The motes (and fragments) of potential a completed crawl gave you: looted in it, or from its
+// Reward Chest just after.
+struct MoteLoot {
+    int64_t ts = 0;
+    std::string zone, item;
+    int64_t qty = 1;
+};
+constexpr int64_t kChestTime = 10 * 60;  // how long after finishing the chest's loot still counts
+// One dungeon at one difficulty: your completed crawls of it.
+struct MoteRow {
+    std::string zone;  // "Nektropos Castle 4 (Refined)"
+    int runs = 0;
+    int64_t seconds = 0, best = 0, last = 0;  // time in all, the quickest, when you last finished
+    int64_t motes = 0, fragments = 0;
+    std::vector<std::pair<std::string, int64_t>> kinds;  // "Mote of Major Potential", how many; most first
+};
+// What each run in `all` gave (0 for ones not completed), by its index.
+std::vector<std::vector<std::pair<std::string, int64_t>>> motesByRun(const std::vector<Run>& all, const std::vector<MoteLoot>& loot);
+std::vector<MoteRow> moteRows(const std::vector<Run>& all, const std::vector<MoteLoot>& loot);
+
 // "Rosch Val L`vlor" and "rosch val l'vlor" are the same mob.
 std::string nameKey(std::string_view name);
 // A player's pet: "the thaumaturgist pet", or a generated name like "Jebn", "Gabtik", "Xener".

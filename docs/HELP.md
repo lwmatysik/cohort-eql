@@ -127,6 +127,9 @@ empty box for the searches you ran lately.
   mob's label for its wiki page - a plain click there just moves the map.
   **Display > Breadcrumbs** (off until you turn it on) draws your /loc trail, and the 3D floor
   trusts the places you stood; bind /loc to a key you press often for a good trail.
+  - **Copy a waypoint**: right-click a mob, an exit or any spot on the 2D map - or a row in the lists
+    of connections and named mobs beside it - and pick **Copy /waypoint ...**. Paste it into the
+    game's chat in that zone: it draws a path there and marks your map.
   - **Spawn points** (Display > Spawn points): a kill right after one of your /locs happened about
     where you stood, so those kills, gathered by place, show as rings - red for a named. Hover one for
     what died there and when. Right-click to **confirm** it (pinned, a dot in the middle) or
@@ -146,7 +149,15 @@ empty box for the searches you ran lately.
     or show only your kit, your hunt, what you've never looted, what you've looted here, or the
     exaltations new to you.
 - **Crawl** - the Dungeon Crawl checklist: rares to kill in the dungeon you're in, ticked off as
-  they die. Correct the list yourself (right-click) and the app remembers.
+  they die. Correct the list yourself (right-click) and the app remembers. Below it, every crawl
+  you've completed with the motes it gave, and **Motes by dungeon**: for each dungeon and difficulty,
+  your average and quickest time, and the motes and fragments a crawl and an hour. It counts what you
+  looted during the crawl and from its Reward Chest. Times include any breaks you took.
+- **Raids** - this week's raids: which you've done at which difficulty, when each pays one more piece
+  a boss (18 hours after the last kill), the Voidling's weekly tasks with your Void-Touched Potentials
+  out of three, and how long until the reset (Tuesday, 8 in the morning Pacific). A raid with several
+  bosses shows how many are down; hover it for which are still up. It's read from your log, so a raid
+  done on another computer isn't here until you merge that log (see *Two computers*).
 - **Leveling** - how you level, from your log. The top line compares this run with an earlier one
   on the levels both finished. Then: where you are now (into the level, experience an hour, time
   and kills to the next level, this level against your usual); every run's climb by hours played,
@@ -309,6 +320,13 @@ The starter triggers cover tells, deaths, charm breaks, being summoned, invisibi
 buffs and level-ups; **Add defaults** brings back any you deleted. Share triggers with **Copy
 share code** (one line starting `COH1:`; older `EQB1:` codes still work) or **Export**, and add
 someone else's with **Paste share code** or **Import**.
+
+**Import** also takes **GINA** packages (`.gtp`, or their XML): the trigger packs guilds pass around
+for GINA, an older EverQuest alert program. Text, speech and countdowns come over, sorted by GINA's
+folders. Its sound files don't (those triggers play Cohort's Alert), nor do timers that repeat, count
+up or end early; it tells you how many of each. A trigger that names your character is set to the one
+you're playing when you import it.
+
 
 Built-in alerts, each with its own switch: kit upgrades looted, treasure hunt items looted, hunt
 items that drop in the zone you just entered, named mobs going down (with when they're back),

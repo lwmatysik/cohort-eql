@@ -40,8 +40,10 @@ private:
     QString viewZone() const;
     QString shown_;  // dungeon on display ("" = where you are)
     std::vector<crawl::Item> rows_;
-    struct Done { int64_t at, took; QString zone; int rares, kills; };
+    struct Done { int64_t at, took; QString zone; int rares, kills; QString motes; };
     std::vector<Done> done_;
+    FnModel* moteModel_ = nullptr;
+    std::vector<crawl::MoteRow> moteRows_;  // by dungeon and difficulty
 };
 
 }  // namespace eqb::ui

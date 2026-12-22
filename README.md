@@ -105,7 +105,8 @@ crash or power cut can't cost anything the log doesn't still have.
   (wiki), EQL Source's survey for the dungeons it covers, your visits and kills there, every
   connection with **where it's known from** (the game's own map exits, the wiki, or both),
   translocators, druid and wizard ports that land there (from the game's spell file, with class
-  and level), and a route from where you are.
+  and level), and a route from where you are. Right-click any spot, mob or exit to copy a
+  `/waypoint` for the game.
 - **Dungeon Crawl checklist**: the rares to kill in the dungeon you're in, ticked off live as they
   die (yours or anyone's kill), with level, who got it and when, time left on the three-hour
   instance (or time in, past that), and every crawl you've completed. A run starts with the log's
@@ -114,7 +115,10 @@ crash or power cut can't cost anything the log doesn't still have.
   rare list is the wiki's plus every named mob your own completed crawls of that dungeon killed,
   and a wiki rare you've completed without is greyed out (a crawl only completes once every rare is
   dead). Double-click a rare to see its spawn on the map. **Ctrl+L** floats the checklist over
-  the game, like the meter.
+  the game, like the meter. Each completed crawl shows the motes it gave, and **Motes by dungeon**
+  compares dungeons and difficulties by motes a crawl and an hour.
+- **Raids**: this week's raids by difficulty - done, open, or ready for one more piece of loot - the
+  Voidling's weekly tasks, Void-Touched Potentials out of three, and the time to the weekly reset.
 - **AAs**: every AA on the wiki with ranks, cost per rank, requirements and refresh, next to the
   ones your log shows you training (rank reached, points spent, when).
 - **Assistant**: knows your trio, kit, treasure hunt, faction swings, tasks and last death; ask
@@ -166,7 +170,8 @@ crash or power cut can't cost anything the log doesn't still have.
   start a countdown (with a warning before it ends). Starter triggers cover tells, deaths, charm
   breaks, summons, invisibility fading, pet buffs and level-ups; build your own from any line on
   the Unparsed tab. Six sound packs: Day shift, Night shift, Starship day watch, Starship night watch, Faire,
-  Crystal overdrive. Share triggers as a one-line code (`COH1:...`) or a file. Built in, each
+  Crystal overdrive. Share triggers as a one-line code (`COH1:...`) or a file, or
+  import GINA packages (`.gtp`). Built in, each
   switchable: kit upgrades and hunt items looted, "your hunt items drop here" when you zone in,
   named mobs going down (with their respawn), mez timers (yours and your group's, numbered per mob),
   buffs that didn't take hold ("Blocked by ..."), the buffs you keep up (a warning before they end,

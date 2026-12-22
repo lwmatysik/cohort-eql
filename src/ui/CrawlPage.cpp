@@ -8,13 +8,32 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 #include "ui/CrawlTracker.h"
 #include "ui/Util.h"
 
 namespace eqb::ui {
+namespace {
+// "Mote of Major Potential" -> "Major", "Fragment of Major Potential" -> "Major frag.", and plain
+// "Mote of Potential" -> "Potential".
+QString shortMote(const QString& item) {
+    const bool frag = item.startsWith("Fragment");
+    QString s = item;
+    s.remove(frag ? "Fragment of " : "Mote of ");
+    if (s != "Potential") s.remove(" Potential");
+    return frag ? s + " " + CrawlPage::tr("frag.") : s;
+}
+QString moteList(const std::vector<std::pair<std::string, int64_t>>& kinds) {
+    QStringList l;
+    for (const auto& [item, n] : kinds) l << QStringLiteral("%1 %2").arg(n).arg(shortMote(U(item)));
+    return l.join(", ");
+}
+}  // namespace
 
 CrawlPage::CrawlPage(CrawlTracker& tracker, QWidget* parent) : Page(parent), tracker_(tracker) {
     zone_ = new QComboBox(this);
@@ -87,7 +106,7 @@ CrawlPage::CrawlPage(CrawlTracker& tracker, QWidget* parent) : Page(parent), tra
         if (i.isValid()) emit showOnMap(viewZone(), U(rows_[static_cast<size_t>(i.row())].name));
     });
 
-    history_ = new FnModel({{tr("Completed")}, {tr("Dungeon")}, {tr("Took"), true}, {tr("Named"), true}, {tr("Kills"), true}}, this);
+    history_ = new FnModel({{tr("Completed")}, {tr("Dungeon")}, {tr("Took"), true}, {tr("Named"), true}, {tr("Kills"), true}, {tr("Motes")}}, this);
     history_->text = [this](int r, int c) -> QString {
         const Done& d = done_[static_cast<size_t>(r)];
         switch (c) {
@@ -96,10 +115,37 @@ CrawlPage::CrawlPage(CrawlTracker& tracker, QWidget* parent) : Page(parent), tra
             case 2: return duration(d.took);
             case 3: return QString::number(d.rares);
             case 4: return QString::number(d.kills);
+            case 5: return d.motes;
         }
         return {};
     };
-    auto* history = makeTable(history_, {130, 260, 70, 60, 60}, this);
+    auto* history = makeTable(history_, {130, 260, 70, 60, 60, 300}, this);
+
+    // The same crawls by dungeon and difficulty: which pay the most motes for the time.
+    moteModel_ = new FnModel({{tr("Dungeon")}, {tr("Crawls"), true}, {tr("Average time"), true}, {tr("Quickest"), true}, {tr("Motes a crawl"), true},
+                              {tr("Motes an hour"), true}, {tr("Fragments a crawl"), true}, {tr("Last")}, {tr("In all")}},
+                             this);
+    moteModel_->text = [this](int r, int c) -> QString {
+        const crawl::MoteRow& m = moteRows_[static_cast<size_t>(r)];
+        const double runs = m.runs;
+        switch (c) {
+            case 0: return U(m.zone);
+            case 1: return QString::number(m.runs);
+            case 2: return duration(m.seconds / m.runs);
+            case 3: return duration(m.best);
+            case 4: return QString::number(static_cast<double>(m.motes) / runs, 'f', 1);
+            case 5: return m.seconds > 0 ? QString::number(static_cast<double>(m.motes) * 3600.0 / static_cast<double>(m.seconds), 'f', 1) : QString("-");
+            case 6: return m.fragments ? QString::number(static_cast<double>(m.fragments) / runs, 'f', 1) : QString("-");
+            case 7: return dateTime(m.last);
+            case 8: return moteList(m.kinds);
+        }
+        return {};
+    };
+    moteModel_->tooltip = [](int, int) {
+        return tr("Motes looted during the crawl and from its Reward Chest. Times run from zoning in to the crawl's end, breaks included. "
+                  "Higher difficulties give better motes, so compare like with like.");
+    };
+    auto* motes = makeTable(moteModel_, {260, 60, 95, 80, 105, 105, 140, 120, 360}, this);
 
     others_ = new FnModel({{tr("Not on the list")}, {tr("Killed"), true}, {tr("Last"), true}}, this);
     others_->text = [this](int r, int c) -> QString {
@@ -147,10 +193,24 @@ CrawlPage::CrawlPage(CrawlTracker& tracker, QWidget* parent) : Page(parent), tra
     auto* lower = new QWidget(split);
     auto* lv = new QVBoxLayout(lower);
     lv->setContentsMargins(0, 6, 0, 0);
-    auto* hl = new QLabel(tr("COMPLETED CRAWLS"), lower);
-    hl->setEnabled(false);
-    lv->addWidget(hl);
-    lv->addWidget(history);
+    auto* stack = new QStackedWidget(lower);
+    stack->addWidget(history);
+    stack->addWidget(motes);
+    auto* bar = new QHBoxLayout;
+    for (int i = 0; i < 2; ++i) {
+        auto* b = new QPushButton(i ? tr("Motes by dungeon") : tr("Completed crawls"), lower);
+        b->setCheckable(true);
+        b->setAutoExclusive(true);
+        b->setFlat(true);
+        b->setChecked(i == 0);
+        connect(b, &QPushButton::toggled, this, [stack, i](bool on) {
+            if (on) stack->setCurrentIndex(i);
+        });
+        bar->addWidget(b);
+    }
+    bar->addStretch(1);
+    lv->addLayout(bar);
+    lv->addWidget(stack);
     split->addWidget(lower);
     split->setStretchFactor(0, 3);
     split->setStretchFactor(1, 1);
@@ -221,15 +281,21 @@ void CrawlPage::refresh() {
     // Completed crawls, newest first.
     done_.clear();
     const auto& kills = tracker_.kills();
-    for (const auto& r : tracker_.runs()) {
+    const auto loot = tracker_.moteLoot();
+    const auto motes = crawl::motesByRun(tracker_.runs(), loot);
+    for (size_t at = 0; at < tracker_.runs().size(); ++at) {
+        const auto& r = tracker_.runs()[at];
         if (!r.completed) continue;
         int rares = 0;
         for (size_t i : r.kills)
             if (crawl::hasProperName(kills[i].mob) && !crawl::looksLikePet(kills[i].mob)) ++rares;
-        done_.push_back({r.completedAt, r.completedAt - r.start, U(r.zone), rares, static_cast<int>(r.kills.size())});
+        done_.push_back({r.completedAt, r.completedAt - r.start, U(r.zone), rares, static_cast<int>(r.kills.size()), moteList(motes[at])});
     }
     std::reverse(done_.begin(), done_.end());
     history_->setRows(static_cast<int>(done_.size()));
+    moteRows_ = crawl::moteRows(tracker_.runs(), loot);
+    std::stable_sort(moteRows_.begin(), moteRows_.end(), [](const auto& a, const auto& b) { return a.last > b.last; });
+    moteModel_->setRows(static_cast<int>(moteRows_.size()));
 }
 
 void CrawlPage::updatePage(const Snapshot&, bool dbChanged) {
