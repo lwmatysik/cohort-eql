@@ -55,19 +55,13 @@ QString macFromProc(const QByteArray& arp, const QHostAddress& ip) {
     return {};
 }
 
-QHostAddress gatewayFromNetstat(const QByteArray& out, const PhoneServer::Place& at) {
-    for (const QByteArray& line : out.split('\n')) {
-        const QList<QByteArray> f = line.simplified().split(' ');
-        if (f.size() < 2 || f[0] != "default") continue;
-        const QHostAddress ip(QString::fromLatin1(f[1]));
-        if (!ip.isNull() && ip.isInSubnet(at.address, at.prefix)) return ip;
+QString routerFromScutil(const QByteArray& out, const PhoneServer::Place& at) {
+    static const QRegularExpression signature("IPv4\\.Router=([0-9.]+);IPv4\\.RouterHardwareAddress=([0-9a-fA-F:]+)");
+    for (auto it = signature.globalMatch(QString::fromLatin1(out)); it.hasNext();) {
+        const auto m = it.next();
+        if (QHostAddress(m.captured(1)).isInSubnet(at.address, at.prefix)) return tidyMac(m.captured(2));
     }
     return {};
-}
-
-QString macFromArp(const QByteArray& out) {
-    static const QRegularExpression mac("\\bat ([0-9a-fA-F]{1,2}(?::[0-9a-fA-F]{1,2}){5})\\b");
-    return tidyMac(mac.match(QString::fromLatin1(out)).captured(1));
 }
 
 namespace {
@@ -99,14 +93,16 @@ QString macOf(const QHostAddress& ip) {
     return {};
 }
 #elif defined(Q_OS_MACOS)
-QByteArray ask(const QString& program, const QStringList& args) {
+// macOS hides the neighbours' table from programs without the local network permission, but its
+// network settings know each network by its router themselves.
+QByteArray scutil(const QByteArray& commands) {
     QProcess p;
-    p.start(program, args);
+    p.start("/usr/sbin/scutil", QStringList());
+    p.write(commands);
+    p.closeWriteChannel();
     if (!p.waitForFinished(1000)) return p.kill(), p.waitForFinished(200), QByteArray();
     return p.readAllStandardOutput();
 }
-QHostAddress gateway(const PhoneServer::Place& at) { return gatewayFromNetstat(ask("/usr/sbin/netstat", {"-rn", "-f", "inet"}), at); }
-QString macOf(const QHostAddress& ip) { return macFromArp(ask("/usr/sbin/arp", {"-n", ip.toString()})); }
 #else
 QByteArray all(const QString& path) {
     QFile f(path);
@@ -117,6 +113,15 @@ QString macOf(const QHostAddress& ip) { return macFromProc(all("/proc/net/arp"),
 #endif
 }  // namespace
 
+#ifdef Q_OS_MACOS
+QString router(const PhoneServer::Place& at) {
+    static const QRegularExpression key("State:/Network/Service/\\S+/IPv4");
+    QByteArray show;
+    for (auto it = key.globalMatch(QString::fromLatin1(scutil("list State:/Network/Service/.*/IPv4\n"))); it.hasNext();)
+        show += "show " + it.next().captured().toLatin1() + '\n';
+    return show.isEmpty() ? QString() : routerFromScutil(scutil(show), at);
+}
+#else
 QString router(const PhoneServer::Place& at) {
     const QHostAddress ip = gateway(at);
     if (ip.isNull()) return {};
@@ -126,6 +131,7 @@ QString router(const PhoneServer::Place& at) {
     s.writeDatagram(QByteArray(), ip, 9);
     return mac;
 }
+#endif
 
 std::optional<Here> known(const QList<Here>& now, const QString& router, const QString& lastAddress, const QString& ok) {
     QList<PhoneServer::Place> on;

@@ -308,9 +308,11 @@ TEST(home_network_by_its_router) {
     if (Q_BYTE_ORDER == Q_LITTLE_ENDIAN) CHECK(gatewayFromProc(route, mine) == QHostAddress("10.1.1.1"));
     CHECK(gatewayFromProc(route, vpn).isNull());
     CHECK(macFromProc("IP address HW type Flags HW address Mask Device\n10.1.1.10 0x1 0x2 aa:aa:aa:aa:aa:aa * e\n10.1.1.1 0x1 0x2 aa:bb:cc:00:11:22 * e\n", QHostAddress("10.1.1.1")) == QString("aa:bb:cc:00:11:22"));
-    CHECK(gatewayFromNetstat("Destination Gateway Flags Netif\ndefault link#20 UCS utun\ndefault 10.1.1.1 UGScg en0\n", mine) == QHostAddress("10.1.1.1"));
-    CHECK(macFromArp("? (10.1.1.1) at a:bb:cc:0:11:22 on en0 ifscope [ethernet]") == QString("0a:bb:cc:00:11:22"));
-    CHECK(macFromArp("? (10.1.1.1) at (incomplete) on en0") == QString());
+    const QByteArray mac = "  NetworkSignature : IPv4.Router=10.8.0.1;IPv4.RouterHardwareAddress=de:ad:be:ef:00:01\n"
+                           "  NetworkSignature : IPv4.Router=10.1.1.1;IPv4.RouterHardwareAddress=a:bb:cc:0:11:22\n";
+    CHECK(routerFromScutil(mac, mine) == QString("0a:bb:cc:00:11:22"));
+    CHECK(routerFromScutil(mac, {QHostAddress("192.168.1.5"), 24}).isEmpty());
+    CHECK(routerFromScutil("  NetworkSignature : VPN.RemoteAddress=1.2.3.4\n", mine).isEmpty());
 
     const QString router = "aa:bb:cc:00:11:22", hotels = "de:ad:be:ef:00:01";
     CHECK(known({{mine, router}}, router, mine.text()));

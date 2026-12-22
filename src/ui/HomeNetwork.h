@@ -29,7 +29,6 @@ bool still(const QList<Here>& now, const Here& at, int& misses);
 QString tidyMac(const QString& mac);  // two digits each, lower case; empty if it isn't one (or all zeros)
 QHostAddress gatewayFromProc(const QByteArray& route, const PhoneServer::Place& at);
 QString macFromProc(const QByteArray& arp, const QHostAddress& ip);
-QHostAddress gatewayFromNetstat(const QByteArray& out, const PhoneServer::Place& at);
-QString macFromArp(const QByteArray& out);
+QString routerFromScutil(const QByteArray& out, const PhoneServer::Place& at);
 
 }  // namespace eqb::ui::home
