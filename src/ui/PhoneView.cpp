@@ -293,12 +293,23 @@ QStringList PhoneView::addresses() {
     return wired + other;
 }
 
+// Phones and tablets show the time themselves: a clock starts as the time played there, and goes
+// where the layout's numbers already have that. (Its options still offer the time.)
+static widgets::Overlay withoutTheTime(widgets::Overlay o) {
+    const bool said = std::any_of(o.widgets.begin(), o.widgets.end(),
+                                  [](const Widget& w) { return w.type == Type::Stats && w.metrics.contains(QStringLiteral("played")); });
+    if (said) o.widgets.removeIf([](const Widget& w) { return w.type == Type::Clock; });
+    for (Widget& w : o.widgets)
+        if (w.type == Type::Clock) w.mode = QStringLiteral("played");
+    return o;
+}
+
 QJsonObject PhoneView::catalog() const {
     QJsonArray types;
     for (int i = 0; i < widgets::kTypes; ++i) {
         const Type t = static_cast<Type>(i);
         if (t == Type::Counter) continue;
-        const QJsonObject start = widgets::toJson({widgets::newId(), "x", {widgets::defaultWidget(t)}});
+        const QJsonObject start = widgets::toJson(withoutTheTime({widgets::newId(), "x", {widgets::defaultWidget(t)}}));
         QJsonArray modes;
         for (const auto& [id, name] : widgets::modes(t)) modes.append(QJsonArray{id, name});
         types.append(QJsonObject{{"id", widgets::typeId(t)}, {"name", widgets::typeName(t)}, {"help", widgets::typeHelp(t)},
@@ -309,7 +320,7 @@ QJsonObject PhoneView::catalog() const {
     const auto list = [](const QList<widgets::Overlay>& all) {
         QJsonArray out;
         for (const auto& o : all)
-            if (!o.widgets.isEmpty()) out.append(widgets::toJson(o));
+            if (!o.widgets.isEmpty()) out.append(widgets::toJson(withoutTheTime(o)));
         return out;
     };
     return {{"version", EQB_VERSION}, {"types", types}, {"metrics", metrics}, {"yours", list(customs_.all())},

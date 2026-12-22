@@ -369,6 +369,8 @@ There's nothing to install. The device has to be on the same network as the comp
   move it up, make it narrow or wide, open its options, or remove it. **Add widget** has everything
   the custom overlays do except the line counter; **Load a layout** starts from one of your overlays
   or a ready-made one. Each device keeps its own layout.
+- **The clock** shows only how long you've played, since the device has the time already. The widget's
+  options can add it.
 - **Keep screen on** stops the device dimming. Browsers only let encrypted pages ask for that, so
   this plays a silent black video instead. If yours dims anyway, raise its auto-lock time.
 - **The bar at the bottom** always shows the connection: live or lost, the round trip, how much data
