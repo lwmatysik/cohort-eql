@@ -86,14 +86,8 @@ empty box for the searches you ran lately.
   and what killed you last.
 - **Combat** - one fight or the whole session ("Overall"): damage, healing and damage taken per
   person and per ability, DPS over time, procs, stances. Click a fight in the browser for its
-  details and its own log lines; share a fight to chat or Discord, or as an infographic - a
-  picture of the fight (who did what, your abilities, DPS over time) to paste anywhere.
-  **Share > Customize Infographic** changes how it looks: drag a block from the list onto the
-  picture, drag blocks to reorder them, pull a block's right edge to widen it, and click one for its
-  options (**Include everyone** or **Include all** lifts a list's limit; or use the arrow keys, Alt+arrows to move it, and Delete). Your layout is kept for every
-  fight; **Standard Layout** goes back. The **Screenshot** block takes a picture of the battle: one
-  the game took during the fight or up to a minute after (its `Screenshots` folder; you can take it with this window open), or any you paste (Ctrl+V), drop or choose. It
-  stays with that fight only. Check it for chat before you share it; zooming in leaves parts out.
+  details and its own log lines; share a fight to chat or Discord, or as a picture (see
+  [Fight infographics](#fight-infographics)).
   Right-click a name to mark it as your pet. A fight is yours once you or your pet hits, is hit or
   heals in it - another player's fight going on near you isn't counted.
 - **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
@@ -244,6 +238,35 @@ empty box for the searches you ran lately.
   (Esc clears).
 - **Unparsed** - the lines the app doesn't understand yet, grouped by shape. Double-click one to
   make a trigger from it.
+
+## Fight infographics
+
+**Combat > Share** can copy or save the fight as a picture: who did what, your abilities, and DPS
+over time, to paste anywhere. Nothing is uploaded. **Share > Customize Infographic** opens a
+builder to lay it out your way. Your layout is kept for every fight.
+
+- **Add a block**: drag it from the list onto the picture, or double-click it. There's a title,
+  single numbers (DPS, share, biggest hit and more), players, abilities, the graph, a screenshot,
+  your own text, and Cohort's line.
+- **Move, widen, remove**: drag a block to move it, pull its right edge to widen it, press Delete to
+  remove it. Or use the keyboard: arrows pick a block, Alt+arrows move it. Undo takes it back, and
+  **Standard Layout** starts over.
+- **Options** for the block you click are on the right. Lists show the top few; **Include everyone**
+  or **Include all** lifts that. For the whole picture: its background, your colour, and
+  **Hide other players' names**.
+- Then **Copy Picture** to paste it, or **Save Picture**. The numbers are the fight's as they were
+  when you opened the builder, so for a fight still going on, open it again once it's over.
+
+### A screenshot of the battle
+
+Add the **Screenshot** block, then take one in game: look for "Take a screenshot" in the game's own
+key settings. One taken during the fight, or up to a minute after, goes in by itself, even while the
+builder is open. **Choose a Screenshot** lists the game's latest ones too, or paste any picture
+(Ctrl+V), drop one in, or pick a file.
+
+**Zoom**, **Across** and **Down** choose the part to show. Check it for chat and other players' names
+before you share it; zooming in leaves them out. A screenshot belongs to that one fight: the next
+starts without, and it's never put in a picture before you've seen it in the builder.
 
 ## Overlays
 

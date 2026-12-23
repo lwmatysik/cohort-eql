@@ -35,8 +35,8 @@
     "description": "A free, open-source log parser, log analysis tool and companion utility for EverQuest Legends (EQL): a DPS meter, overlays, a leveling tracker, gear kits, a treasure hunt, quests (Plane of Sky and epics), achievements, alerts, buff timers, maps and loot - read straight from the game's log and its /outputfile exports. No telemetry.",
     "url": "https://lwmatysik.github.io/cohort-eql/",
     "image": "https://lwmatysik.github.io/cohort-eql/img/social-card.png",
-    "screenshot": ["https://lwmatysik.github.io/cohort-eql/img/maps-3d-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/kits-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/treasure-hunt-dark.webp"],
-    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter, fight browser and fight infographics", "Overlays over the game", "Phone and tablet second screen", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "2D, 3D and world maps, GPU-drawn on Vulkan, Metal or Direct3D", "Named mob respawn timers", "Loot and coin tracker", "Game settings backup and restore"],
+    "screenshot": ["https://lwmatysik.github.io/cohort-eql/img/maps-3d-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/infographic-builder-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/kits-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/treasure-hunt-dark.webp"],
+    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter and fight browser", "Fight infographic builder with your own screenshots", "Overlays over the game", "Phone and tablet second screen", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "Interactive 2D, 3D and world maps with named mobs, GPU-drawn on Vulkan, Metal or Direct3D", "Named mob respawn timers, spell, buff and mez timers", "Best in slot gear for your class trio", "Raid lockout tracker", "Loot and coin tracker", "Game settings backup and restore"],
     "keywords": "EverQuest Legends, EQ Legends, EQL, log parser, log analysis, parse, DPS meter, damage meter, overlay, triggers, utility, tool, /outputfile, achievements, Plane of Sky, epic quests, Dungeon Crawl, exaltations, respawn timers, Linux, Wine, Proton",
     "applicationCategory": "GameApplication",
     "operatingSystem": "Linux (AppImage; .deb for Debian 13 and Ubuntu 26.04), Windows, macOS",
@@ -83,6 +83,38 @@
         "acceptedAnswer": {
           "@type": "Answer",
           "text": "The Quests tab lists every quest on the wiki and can show the Plane of Sky class tests or the epics on their own, with who gives them, the way there and which of their items you already have. Put the missing ones on your treasure hunt to see who drops them."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What's the best in slot gear for my class trio in EverQuest Legends?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "The Kits tab shows it: the best in slot pick for every slot of your three classes, solved by TrioForge, with the next three options beside it. Type /outputfile inventory in game and it also shows what you're wearing, what you already own and what each swap would gain or lose. Put what's missing on your treasure hunt to see who drops it."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is there a respawn timer for named mobs?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. When you see a named mob die, Cohort counts down to its return, using the wiki's respawn time or one you set, and can tell you when it's due. Killing its placeholder starts the count too. The timers can sit over the game or on your phone."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is there an EverQuest Legends map that shows named mobs?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. The Maps tab draws every Legends zone from your game's own map files in 2D and 3D, with the named mobs, zone connections and your last /loc on it. A world map shows how the zones connect and how far away each one is."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "I used GamParse, EQLogParser or nParse in EverQuest. Is Cohort like those?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "It covers similar ground: a damage parser, triggers, timers and maps, in one app made for EverQuest Legends. It reads the Legends log and knows its class trios, item tiers, exaltations and Dungeon Crawls. You can bring your GINA triggers. Cohort isn't connected with any of those projects."
         }
       },
       {
@@ -137,8 +169,9 @@
   <div class="wrap hero">
     <img class="logo" src="cohort-eql.svg" width="112" height="112" alt="Cohort">
     <h1>Your companion for EverQuest Legends</h1>
-    <p class="lede">A log parser, log analysis tool and all-round utility for EQ Legends: meters, gear kits, a treasure
-      hunt, quests, achievements, alerts and buff timers - read straight from the log the game writes. Light on your computer, private by design, free and open source.</p>
+    <p class="lede">A companion app and all-round helper for EQ Legends: a log parser and DPS meter, overlays, maps, gear
+      kits, a treasure hunt, quests, alerts and timers - read straight from the log the game writes. Light on your
+      computer, private by design, free and open source.</p>
     <div class="downloads">
       <a class="btn" data-download="AppImage" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Linux<small>AppImage</small></a>
       <a class="btn" data-download="-debian13-amd64.deb" href="https://github.com/lwmatysik/cohort-eql/releases/latest">Debian 13<small>.deb</small></a>
@@ -159,17 +192,20 @@
         what the game writes. Type <code>/outputfile inventory</code>, <code>spellbook</code> or
         <code>achievements</code> and it reads those as well.</p>
       <div class="grid">
-        <div class="card"><div class="ic">⚔️</div><h3>Combat</h3><p>A parser for every fight: DPS and healing meters
+        <div class="card"><div class="ic">⚔️</div><h3>Combat</h3><p>A DPS parser for every fight: damage and healing meters
           per fight and per session, timelines, abilities, procs, a fight browser - and a floating DPS meter that sits
-          over the game. Share any fight as text or as an infographic.</p></div>
-        <div class="card"><div class="ic">🛡️</div><h3>Kits</h3><p>Your class trio's best gear, solved by TrioForge,
+          over the game. Share any fight as a line for chat or a table for Discord.</p></div>
+        <div class="card"><div class="ic">🖼️</div><h3>Fight infographics</h3><p>Turn a kill into a picture worth
+          sharing: drag the blocks where you want them, pick your colours, and put a screenshot of the battle in it.
+          Hide other players' names if you like. Nothing is uploaded: you copy it or save it.</p></div>
+        <div class="card"><div class="ic">🛡️</div><h3>Kits</h3><p>Best in slot (BiS) gear for your class trio, solved by TrioForge,
           with the next three options per slot - and, from <code>/outputfile inventory</code>, what you wear and the
           trade of every swap at your items' real tiers.</p></div>
-        <div class="card"><div class="ic">🗺️</div><h3>Treasure Hunt</h3><p>A shopping list of gear: who drops it,
+        <div class="card"><div class="ic">🗺️</div><h3>Treasure Hunt</h3><p>A shopping list of gear: who drops it, the drop rates you've seen,
           when they're back up, the quest parts to hand in, and which zones to go to for the most - and the
           exaltations new to you, found and hunted the same way.</p></div>
         <div class="card"><div class="ic">📜</div><h3>Quests</h3><p>Every quest on the wiki, nearest first, with the
-          way there - Plane of Sky class tests and epics on their own - and which of their items you already
+          way there - epic quests and Plane of Sky class tests on their own - and which of their items you already
           have. Each walkthrough laid out step by step, its items linked.</p></div>
         <div class="card"><div class="ic">🏆</div><h3>Achievements</h3><p>From <code>/outputfile achievements</code>:
           what's done and what's left in each category, every step and its count, race, class and deity unlocks
@@ -183,17 +219,18 @@
         <div class="card"><div class="ic">📱</div><h3>Phone or tablet</h3><p>A second screen beside the keyboard: scan a
           code and your meters, timers, buffs, map and alerts are live in its browser. Nothing to install, arranged
           your way, view-only - and off until you turn it on.</p></div>
-        <div class="card"><div class="ic">⏳</div><h3>Timers</h3><p>Named mobs you've seen die and when the wiki says
-          they're back, your weekly tasks, and your own countdowns.</p></div>
-        <div class="card"><div class="ic">🧭</div><h3>Maps and crawls</h3><p>Every Legends zone map from your game in 2D
-          and 3D, a world map with your journey and how far each zone is, spots to copy as a
-          <code>/waypoint</code>, and a live Dungeon Crawl checklist with the motes each crawl gave - drawn by your
-          graphics card if you like (Vulkan, Metal or Direct3D).</p></div>
-        <div class="card"><div class="ic">🐉</div><h3>Raid week</h3><p>Which raids you've done at which difficulty,
+        <div class="card"><div class="ic">⏳</div><h3>Timers</h3><p>Respawn timers for the named mobs you've seen die, by the wiki's times or
+          your own, with placeholders counted too. Spell, buff and mez timers, your weekly tasks, and your own
+          countdowns.</p></div>
+        <div class="card"><div class="ic">🧭</div><h3>Maps and crawls</h3><p>An interactive map of every Legends zone from your game, in 2D
+          and 3D, with its named mobs and ways out; a world map with your journey and how far each zone is, Kunark
+          included; spots to copy as a <code>/waypoint</code>; and a live Dungeon Crawl checklist with the motes each
+          crawl gave. Drawn by your graphics card if you like (Vulkan, Metal or Direct3D).</p></div>
+        <div class="card"><div class="ic">🐉</div><h3>Raid week</h3><p>A raid lockout tracker: which raids you've done at which difficulty,
           what's still open, your Void-Touched Potentials out of three, and how long until the reset.</p></div>
-        <div class="card"><div class="ic">📈</div><h3>Leveling and loot</h3><p>Experience and AA an hour, time to the
-          next level, the best zones for your level; every item and coin looted, kills, deaths and factions - log
-          analysis for the whole of your play.</p></div>
+        <div class="card"><div class="ic">📈</div><h3>Leveling and loot</h3><p>An XP and AA tracker: experience and AA an hour, time to the
+          next level, the best zones for your level. Every item and coin looted, platinum an hour, kills, deaths and
+          factions - log analysis for the whole of your play.</p></div>
         <div class="card"><div class="ic">💾</div><h3>Settings backup</h3><p>Your game settings - hot bars, window
           layout, options, UI skins - in one zip, to restore on another computer or put one character's layout on
           another.</p></div>
@@ -222,6 +259,9 @@
         <figure><a href="img/maps-3d.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/maps-3d-dark.webp">
           <img src="img/maps-3d.webp" width="1712" height="876" alt="A zone map in 3D" loading="lazy"></picture></a>
           <figcaption><b>Maps</b> - Lower Guk in 3D, with its named mobs and connections.</figcaption></figure>
+        <figure><a href="img/infographic-builder.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/infographic-builder-dark.webp">
+          <img src="img/infographic-builder.webp" width="1360" height="799" alt="The infographic builder, with a screenshot of the battle" loading="lazy"></picture></a>
+          <figcaption><b>Infographic builder</b> - drag, widen and recolour it, with your own screenshot.</figcaption></figure>
         <figure><a href="img/treasure-hunt.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="img/treasure-hunt-dark.webp">
           <img src="img/treasure-hunt.webp" width="1712" height="876" alt="The Treasure Hunt tab" loading="lazy"></picture></a>
           <figcaption><b>Treasure Hunt</b> - what you're after, where it drops, and what to hand in.</figcaption></figure>
@@ -245,6 +285,8 @@
           <figcaption><b>Buffs overlay</b> - spells on you, with the time they have left.</figcaption></figure>
         <figure class="small"><a href="img/alerts-overlay.webp"><img src="img/alerts-overlay.webp" width="340" height="220" alt="The alerts overlay" loading="lazy"></a>
           <figcaption><b>Alerts overlay</b> - spell timers, deaths and countdowns, over the game.</figcaption></figure>
+        <figure class="small"><a href="img/infographic.webp"><img src="img/infographic.webp" width="900" height="1355" alt="A finished fight infographic" loading="lazy"></a>
+          <figcaption><b>The finished infographic</b> - ready to paste anywhere.</figcaption></figure>
         <figure class="small"><a href="img/phone-fight.webp"><img src="img/phone-fight.webp" width="390" height="640" alt="Cohort on a phone: the damage meter and a DPS graph" loading="lazy"></a>
           <figcaption><b>On your phone</b> - the fight as it happens, in the browser.</figcaption></figure>
         <figure class="small"><a href="img/phone-zone.webp"><img src="img/phone-zone.webp" width="390" height="640" alt="Cohort on a phone: the zone's map and named mobs" loading="lazy"></a>
@@ -276,6 +318,24 @@
           <p>The Quests tab lists every quest on the wiki and can show the Plane of Sky class tests or the epics
           on their own, with who gives them, the way there and which of their items you already have. Put the
           missing ones on your treasure hunt to see who drops them.</p></details>
+        <details><summary>What's the best in slot gear for my class trio in EverQuest Legends?</summary>
+          <p>The Kits tab shows it: the best in slot pick for every slot of your three classes, solved by
+          TrioForge, with the next three options beside it. Type <code>/outputfile inventory</code> in game and
+          it also shows what you're wearing, what you already own and what each swap would gain or lose. Put
+          what's missing on your treasure hunt to see who drops it.</p></details>
+        <details><summary>Is there a respawn timer for named mobs?</summary>
+          <p>Yes. When you see a named mob die, Cohort counts down to its return, using the wiki's respawn time
+          or one you set, and can tell you when it's due. Killing its placeholder starts the count too. The
+          timers can sit over the game or on your phone.</p></details>
+        <details><summary>Is there an EverQuest Legends map that shows named mobs?</summary>
+          <p>Yes. The Maps tab draws every Legends zone from your game's own map files in 2D and 3D, with the
+          named mobs, zone connections and your last <code>/loc</code> on it. A world map shows how the zones
+          connect and how far away each one is.</p></details>
+        <details><summary>I used GamParse, EQLogParser or nParse in EverQuest. Is Cohort like those?</summary>
+          <p>It covers similar ground: a damage parser, triggers, timers and maps, in one app made for EverQuest
+          Legends. It reads the Legends log and knows its class trios, item tiers, exaltations and Dungeon
+          Crawls. You can bring your GINA triggers. Cohort isn't connected with any of those
+          projects.</p></details>
         <details><summary>Can I use my phone or tablet as a second screen?</summary>
           <p>Yes. Turn on View &gt; Phone or Tablet, scan the code, and Cohort's meters, timers, buffs, map and
           alerts are live in the device's browser, with nothing to install. It's off until you turn it on,
