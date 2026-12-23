@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.13.0 - 2026-12-23
+
 - **Make the fight infographic your own** (Combat > Share > Customize Infographic): drag its blocks
   into the order you like, pull their edges to widen them, and add or remove numbers, lists, the
   graph and your own words. Pick your colour and background, or hide other players' names.
