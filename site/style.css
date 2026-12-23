@@ -89,6 +89,7 @@ figcaption b { color: var(--text); }
 .faq summary { cursor: pointer; font-weight: 600; font-size: 16px; }
 .faq details[open] summary { margin-bottom: 8px; }
 .faq p { margin: 0; color: var(--dim); font-size: 15px; }
+section p.measured { margin: 18px 0 0; font-size: .9em; }
 .facts { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .fact { text-align: center; padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .fact b { display: block; font-size: 30px; color: var(--gold); }

@@ -22,20 +22,23 @@ the app and choose Open the first time). Then turn on `/log` in game.
 ## Why another one
 
 EQ Legends Companion and EQ Zera are Electron apps. This does the same core job, and a good deal
-more, in a ~9 MB native binary (sound packs and help included) that idles at well under 1% CPU in
-about 100 MB of RAM, most of it the GUI toolkit.
+more, in a ~10 MB native binary (sound packs and help included). It takes about 0.1% of one CPU core
+when idle and 1% in a fight (up to 2% with every overlay open), in about 90 MB of memory of its own
+at start and nearer 170 MB after an hour or so of play, drawing with the GPU. (System tools show more: they also count the
+toolkit and graphics driver libraries it shares with other programs.) Measured in December 2026 on
+Linux, on a Ryzen 9 9950X3D; a slower processor takes a larger share.
 
 Two design choices make that possible:
 
 - **History is parsed once.** The byte offset of the last complete line is stored in SQLite in the
   same transaction as the data parsed from it. A relaunch resumes from that offset, so only new
-  bytes are ever read. A 162 MB / 2M-line log imports in about half a second, the first time only.
+  bytes are ever read. A 240 MB / 2.9M-line log imports in under a second, the first time only.
 - **No regex in the hot path.** Each line family is recognised by cheap anchors (a prefix, a suffix,
-  a distinctive infix) and split with `string_view::find`, about 300 MB/s with the SQLite writes,
+  a distinctive infix) and split with `string_view::find`, about 280 MB/s with the SQLite writes,
   understanding ~99% of a real log.
 
 The database holds *results* (encounters with per-actor/per-skill totals, kills, loot, coin, XP),
-not raw combat lines, so it stays small (about 19 MB for a 162 MB log). Every save is one
+not raw combat lines, so it stays small (about 26 MB for a 240 MB log). Every save is one
 transaction with the log offset in it, and the database is checked and backed up daily, so a
 crash or power cut can't cost anything the log doesn't still have.
 
