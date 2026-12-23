@@ -1,0 +1,287 @@
+// The fight infographic: how its blocks are laid out, saved and dropped, and that it draws.
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QKeyEvent>
+#include <QPushButton>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+
+#include "check.h"
+#include "ui/CardBuilder.h"
+#include "ui/FightCard.h"
+#include "ui/Util.h"
+
+using namespace eqb::ui;
+using card::Block;
+using card::Type;
+
+namespace {
+void app() {
+    static int argc = 1;
+    static char name[] = "eqb_card_tests";
+    static char* argv[] = {name, nullptr};
+    QStandardPaths::setTestModeEnabled(true);  // (the builder saves: not into the player's own settings)
+    static QApplication a(argc, argv);
+}
+
+FightCard fight(int players) {
+    FightCard c;
+    c.title = "a test dummy";
+    c.zone = "Lower Guk";
+    c.character = "Brannock";
+    c.seconds = 60;
+    c.mobs = 1;
+    for (int i = 0; i < players; ++i) c.rows.push_back({i == 1 ? "Brannock" : QString("Aelwen %1").arg(i), 9000 - i * 100, i == 1});
+    c.abilities = {{"Backstab", 5000, 900, 20, 4}, {"Melee", 3900, 120, 80, 9}};
+    for (int i = 0; i < 60; ++i) {
+        c.you.push_back(100 + i);
+        c.group.push_back(300);
+        c.taken.push_back(20);
+    }
+    return c;
+}
+
+int indexOf(const card::Layout& l, Type t) {
+    for (int i = 0; i < l.blocks.size(); ++i)
+        if (l.blocks[i].type == t) return i;
+    return -1;
+}
+}  // namespace
+
+TEST(card_layout_survives_saving) {
+    card::Layout l = card::standard();
+    CHECK(card::clean(l) == l);
+    l.blocks.insert(1, card::defaultBlock(Type::Picture));
+    l.blocks[1].mode = "square";
+    l.blocks[1].span = 6;
+    Block t = card::defaultBlock(Type::Text);
+    t.text = "Our guild\nGo Pack Go";
+    l.blocks << t;
+    l.accent = QColor("#33cc66");
+    l.backdrop = "black";
+    l.hideNames = true;
+    CHECK(card::load(card::save(l)) == l);
+}
+
+TEST(card_layout_cleans_what_it_reads) {
+    const auto standard = card::standard();
+    for (const char* bad : {"", "nonsense", "{}", "[]", R"({"blocks":[]})", R"({"blocks":[{"type":"virus"}]})", R"({"blocks":5})"})
+        CHECK(card::load(bad) == standard);
+    const auto l = card::load(R"({"accent":"#000000","backdrop":"lava","blocks":[
+        {"type":"picture","span":-4,"mode":"blob"},{"type":"picture"},{"type":"title","span":1},
+        {"type":"players","rows":100000,"span":99},{"type":"text","text":"a\u202eb\u0007c"}]})");
+    CHECK_EQ(static_cast<int>(l.blocks.size()), 4);  // one screenshot
+    CHECK_EQ(l.blocks[0].span, 3);
+    CHECK(l.blocks[0].mode == "wide");
+    CHECK_EQ(l.blocks[1].span, 6);
+    CHECK_EQ(l.blocks[2].span, 12);
+    CHECK_EQ(l.blocks[2].rows, 20);
+    CHECK(l.blocks[3].text == "abc");
+    CHECK(l.backdrop == "night");
+    CHECK(qGray(l.accent.rgb()) >= 90);  // black can't be read on black
+    card::Layout many = standard;
+    for (int i = 0; i < 200; ++i) many.blocks << card::defaultBlock(Type::Number);
+    CHECK_EQ(static_cast<int>(card::clean(many).blocks.size()), card::kMaxBlocks);
+}
+
+TEST(card_blocks_flow_and_wrap) {
+    const auto c = card::flow({12, 3, 3, 6, 8, 6, 6});
+    const int rows[] = {0, 1, 1, 1, 2, 3, 3}, cols[] = {0, 0, 3, 6, 0, 0, 6};
+    for (size_t i = 0; i < c.size(); ++i) {
+        CHECK_EQ(c[i].row, rows[i]);
+        CHECK_EQ(c[i].col, cols[i]);
+    }
+}
+
+TEST(card_draws_without_overlaps) {
+    app();
+    CardPicture pic;
+    pic.image = QImage(2560, 1440, QImage::Format_RGB32);
+    pic.image.fill(Qt::darkGreen);
+    // Every kind of block at every width it can have, for a lone player, a group and a raid.
+    for (int players : {0, 1, 6, 40})
+        for (int turn = 0; turn < 6; ++turn) {
+            card::Layout l;
+            for (int t = 0; t < card::kTypes; ++t)
+                for (const auto& [mode, name] : card::modes(static_cast<Type>(t)).isEmpty() ? QList<QPair<QString, QString>>{{"", ""}} : card::modes(static_cast<Type>(t))) {
+                    Block b = card::defaultBlock(static_cast<Type>(t));
+                    const auto s = card::spans(b.type);
+                    b.span = s[(t + turn) % s.size()];
+                    b.mode = mode;
+                    l.blocks << b;
+                }
+            l = card::clean(l);
+            CardPreview pre;
+            pre.scale = 0.25;
+            const QImage img = renderFightCard(fight(players), l, turn % 2 ? pic : CardPicture{}, &pre);
+            CHECK(!img.isNull());
+            CHECK_EQ(static_cast<int>(pre.blocks.size()), static_cast<int>(l.blocks.size()));
+            const QRect page(0, 0, kCardWidth, static_cast<int>(img.height() / 0.25) + 4);
+            for (size_t i = 0; i < pre.blocks.size(); ++i) {
+                CHECK(page.contains(pre.blocks[i]));
+                for (size_t j = 0; j < i; ++j) CHECK(!pre.blocks[i].intersects(pre.blocks[j]));
+            }
+        }
+}
+
+TEST(card_leaves_out_what_has_nothing_to_show) {
+    app();
+    card::Layout l = card::standard();
+    const QImage plain = renderFightCard(fight(3), l);
+    CHECK_EQ(plain.width(), 2 * kCardWidth);
+    l.blocks.insert(1, card::defaultBlock(Type::Picture));
+    CHECK(renderFightCard(fight(3), l) == plain);  // no screenshot chosen: as if the block weren't there
+    CardPicture pic;
+    pic.image = QImage(640, 360, QImage::Format_RGB32);
+    pic.image.fill(Qt::red);
+    CHECK(renderFightCard(fight(3), l, pic).height() > plain.height());
+    // Nothing at all still makes a picture.
+    CHECK(!renderFightCard({}, card::Layout{{}, card::standard().accent, "picture"}).isNull());
+}
+
+TEST(card_hides_other_names) {
+    app();
+    card::Layout l = card::standard();
+    l.hideNames = true;
+    FightCard a = fight(4), b = fight(4);
+    for (auto& r : b.rows)
+        if (!r.you) r.name += " the Second";
+    CHECK(renderFightCard(a, l) == renderFightCard(b, l));
+    l.hideNames = false;
+    CHECK(!(renderFightCard(a, l) == renderFightCard(b, l)));
+}
+
+TEST(card_crop_stays_inside_the_screenshot) {
+    CardPicture pic;
+    pic.image = QImage(2560, 1440, QImage::Format_RGB32);
+    for (double zoom : {-1.0, 1.0, 2.5, 6.0, 99.0})
+        for (double at : {-3.0, 0.0, 0.5, 1.0, 7.0})
+            for (const QSizeF size : {QSizeF(1104, 621), QSizeF(544, 544), QSizeF(1104, 368), QSizeF(100, 900)}) {
+                pic.zoom = zoom;
+                pic.x = pic.y = at;
+                const QRectF c = cropFor(pic, size);
+                CHECK(QRectF(-0.01, -0.01, 2560.02, 1440.02).contains(c));
+                CHECK(std::abs(c.width() / c.height() - size.width() / size.height()) < 0.01);  // never stretched
+            }
+}
+
+TEST(card_drop_lands_where_it_points) {
+    app();
+    const card::Layout l = card::standard();
+    CardPreview pre;
+    renderFightCard(fight(3), l, {}, &pre);
+    const auto at = [&](QPoint p) { return card::dropAt(pre.blocks, l.blocks, p).index; };
+    const auto rect = [&](int i) { return pre.blocks[static_cast<size_t>(i)]; };
+    const int graph = indexOf(l, Type::Graph), players = indexOf(l, Type::Players);
+    CHECK_EQ(at({600, -50}), 0);                                              // above everything
+    CHECK_EQ(at({600, 9999}), static_cast<int>(l.blocks.size()));             // below everything
+    CHECK_EQ(at(rect(graph).topLeft() + QPoint(500, 20)), graph);             // the top half of a full-width block: above it
+    CHECK_EQ(at(rect(graph).bottomLeft() + QPoint(500, -20)), graph + 1);     // the bottom half: below it
+    CHECK_EQ(at(rect(2).topLeft() + QPoint(5, 50)), 2);                       // the left half of a number: before it
+    CHECK_EQ(at(rect(2).topRight() + QPoint(-5, 50)), 3);                     // the right half: after it
+    CHECK_EQ(at(rect(players).topLeft() + QPoint(5, 5)), players);
+    CHECK_EQ(card::dropAt({}, {}, {5, 5}).index, 0);
+    CHECK_EQ(card::nearestSpan(Type::Number, 0.1), 3);
+    CHECK_EQ(card::nearestSpan(Type::Graph, 2.0), 6);
+    CHECK_EQ(card::nearestSpan(Type::Picture, 7.4), 8);
+}
+
+TEST(card_finds_the_fights_own_screenshots) {
+    app();
+    QTemporaryDir game;
+    QDir dir(game.path());
+    dir.mkpath("Logs");
+    dir.mkpath("Screenshots");
+    const QString log = dir.filePath("Logs/eqlog_Brannock_test.txt");
+    const auto shot = [&](const QString& name, int64_t when) {
+        const QString path = dir.filePath("Screenshots/" + name);
+        QImage img(4000, 2000, QImage::Format_RGB32);
+        img.fill(Qt::blue);
+        if (name.endsWith(".jpg")) CHECK(img.save(path));
+        QFile f(path);
+        CHECK(f.open(QIODevice::ReadWrite));
+        CHECK(f.setFileTime(QDateTime::fromSecsSinceEpoch(when), QFileDevice::FileModificationTime));
+    };
+    const int64_t start = 1'790'000'000, end = start + 120;
+    shot("before.jpg", start - 5);
+    shot("early.jpg", start + 10);
+    shot("late.jpg", end + 30);   // a moment after the kill still counts
+    shot("after.jpg", end + 600);
+    shot("notes.txt", start + 20);
+    const auto s = Screenshots::find(log, start, end);
+    CHECK_EQ(static_cast<int>(s.during.size()), 2);
+    CHECK(s.during.value(0).endsWith("late.jpg") && s.during.value(1).endsWith("early.jpg"));
+    CHECK_EQ(static_cast<int>(s.latest.size()), 2);
+    CHECK(s.latest.value(0).endsWith("after.jpg"));
+    CHECK(Screenshots::find(log, 0, end).during.isEmpty());  // no session yet: nothing is from it
+    CHECK(Screenshots::find("", start, end).latest.isEmpty());
+    CHECK(Screenshots::find("/nowhere/Logs/x.txt", start, end).latest.isEmpty());
+    CHECK_EQ(loadPicture(s.during.value(0)).width(), 3000);  // no larger than it needs to be
+    CHECK(loadPicture(dir.filePath("Screenshots/notes.txt")).isNull());
+}
+
+TEST(card_lists_can_include_everyone) {
+    app();
+    card::Layout l = card::standard();
+    Block& b = l.blocks[indexOf(l, Type::Players)];
+    b.rows = 20;
+    const int twenty = renderFightCard(fight(40), l).height();
+    b.rows = card::kAllRows;
+    CHECK(card::load(card::save(l)) == l);
+    CHECK_EQ(renderFightCard(fight(40), l).height() - twenty, 2 * 20 * 46);  // twenty more rows
+    CHECK_EQ(renderFightCard(fight(3), l).height(), renderFightCard(fight(3), card::standard()).height());
+    CHECK(!renderFightCard(fight(5000), l).isNull());
+}
+
+TEST(card_builder_takes_a_pasted_picture) {
+    app();
+    settings().clear();
+    QImage img(800, 450, QImage::Format_RGB32);
+    img.fill(Qt::darkCyan);
+    for (const bool button : {false, true}) {
+        CardBuilder b(fight(3), {}, {}, "x.png", nullptr);
+        int told = 0;
+        QObject::connect(&b, &CardBuilder::pictureChanged, [&] { ++told; });
+        QApplication::clipboard()->setImage(img);
+        if (button) {
+            auto* paste = b.findChild<QPushButton*>("paste");  // (the first turn left the screenshot's block in the layout...)
+            if (!paste) {
+                QKeyEvent down(QEvent::KeyPress, Qt::Key_V, Qt::ControlModifier);
+                QApplication::sendEvent(&b, &down);
+                paste = b.findChild<QPushButton*>("paste");
+            }
+            CHECK(paste != nullptr);
+            if (paste) paste->click();
+        } else {
+            QKeyEvent down(QEvent::KeyPress, Qt::Key_V, Qt::ControlModifier);
+            QApplication::sendEvent(&b, &down);
+        }
+        CHECK(told > 0);
+        CHECK_EQ(b.picture().image.width(), 800);
+        CHECK(indexOf(CardBuilder::savedLayout(), Type::Picture) == 1);  // its block, under the title
+    }
+    settings().clear();
+}
+
+TEST(card_counts_a_pet_with_its_owner) {
+    app();
+    // Only the numbers: the lists still have a row for each.
+    card::Layout l = card::standard();
+    l.blocks = l.blocks.mid(1, 4);
+    using Row = FightCard::Row;
+    const auto draw = [&](std::vector<Row> rows) {
+        FightCard c = fight(0);
+        c.rows = std::move(rows);
+        return renderFightCard(c, l);
+    };
+    const Row you{"Brannock", 6000, true, "You"}, pet{"Xibn (your pet)", 3000, true, "Xibn"};
+    CHECK(draw({you, pet}) == draw({{"Brannock", 9000, true, "You"}}));
+    // Someone else's pet, too - and together they can outdo you.
+    const Row her{"Aelwen", 5000, false, "Aelwen"}, hers{"Fang", 2000, false, "Aelwen"};
+    CHECK(draw({you, her, hers}) == draw({{"Aelwen", 7000, false, "Aelwen"}, you}));
+    CHECK(!(draw({you, her, hers}) == draw({you, her, {"Fang", 2000, false, "Fang"}})));
+}

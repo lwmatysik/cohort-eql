@@ -67,7 +67,8 @@ crash or power cut can't cost anything the log doesn't still have.
   click jumps the combat log there.
 - **Sharing**: copy a fight (or the session) as one line for EQ chat, as a table for Discord, or as
   an infographic - a picture with your DPS, share and biggest hit, everyone's damage, your abilities
-  and the fight over time - or save it as a PNG. Nothing is uploaded anywhere.
+  and the fight over time - or save it as a file. Lay the infographic out your way in a drag-and-drop
+  builder, with a screenshot of the battle in it. Nothing is uploaded anywhere.
 - **Combat log**: the selected fight's own lines, read back from the game log by byte range when
   you open it - nothing raw is stored.
 - **Floating meter**: frameless, always on top, draggable, resizable, adjustable opacity

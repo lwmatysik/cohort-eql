@@ -171,6 +171,8 @@ if(EQB_BUILD_GUI)
     src/ui/ZoneLootPanel.cpp
     src/ui/GameSettingsDialog.cpp
     src/ui/FightCard.cpp
+    src/ui/CardLayout.cpp
+    src/ui/CardBuilder.cpp
     src/ui/StopwatchOverlay.cpp
     src/ui/TodoOverlay.cpp
     src/ui/TodoPage.cpp
@@ -374,6 +376,12 @@ if(EQB_BUILD_TESTS)
     target_compile_options(eqb_alert_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_alert_tests COMMAND eqb_alert_tests)
     set_tests_properties(eqb_alert_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;EQB_QUIET=1")
+    # The fight infographic: its layout, and that it draws.
+    add_executable(eqb_card_tests tests/test_main.cpp tests/test_card.cpp src/ui/CardBuilder.cpp src/ui/FightCard.cpp src/ui/CardLayout.cpp src/ui/Util.cpp src/ui/Charts.cpp src/ui/Gpu.cpp)
+    target_link_libraries(eqb_card_tests PRIVATE eqb_core Qt6::Widgets)
+    target_compile_options(eqb_card_tests PRIVATE ${EQB_WARNINGS})
+    add_test(NAME eqb_card_tests COMMAND eqb_card_tests)
+    set_tests_properties(eqb_card_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     find_program(EQB_NODE node)
     if(EQB_NODE)  # the phone page's signing, against Node's own
       add_test(NAME phone_hmac_tests COMMAND ${EQB_NODE} ${CMAKE_SOURCE_DIR}/tests/test_hmac.mjs)

@@ -10,6 +10,7 @@
 #include "core/Combat.h"
 #include "core/Engine.h"
 #include "ui/Actors.h"
+#include "ui/FightCard.h"
 
 class QButtonGroup;
 class QCheckBox;
@@ -22,6 +23,7 @@ namespace eqb::ui {
 
 class AbilityCard;
 class BarList;
+class CardBuilder;
 class Card;
 class SegmentBar;
 class StatTile;
@@ -57,7 +59,11 @@ private:
     void rebuildTimeline(const Encounter* fight);
     void showShareMenu();
     QString shareText(bool discord) const;
-    QImage shareCard() const;  // the infographic
+    FightCard fightCard() const;  // what's shown, for the infographic
+    QImage shareCard() const;     // the infographic: your layout, and this fight's screenshot if you chose one
+    void customizeCard();
+    CardBuilder* makeBuilder();
+    int64_t cardKey() const;      // which fight (or the session) a screenshot was chosen for
     void jumpLogTo(int64_t ts);
     EncounterPtr selected() const;
     void openBrowser();
@@ -105,6 +111,8 @@ private:
     TimeChart* actorChart_ = nullptr;
     AbilityCard* abilityCard_ = nullptr;
     int64_t shareSeconds_ = 1;
+    CardPicture cardPic_;       // the infographic's screenshot, for the fight cardPicFor_ only
+    int64_t cardPicFor_ = 0;
     EncounterPtr shareFight_;  // what's shown: the fight, or the session merged into one
     QCheckBox* merge_ = nullptr;
 

@@ -1,14 +1,17 @@
 #pragma once
-// A fight as a picture to share: the Combat tab's Share > Copy/Save as infographic. One fixed
-// dark design whatever the app's theme (it's read in Discord, mostly dark), drawn at twice the
-// size it's laid out at so it stays sharp when zoomed.
+// A fight as a picture to share: the Combat tab's Share > Copy/Save as infographic. Dark whatever
+// the app's theme (it's read in Discord, mostly dark), laid out by a card::Layout (the builder
+// changes it), and drawn at twice the size it's laid out at so it stays sharp when zoomed.
 
 #include <QColor>
 #include <QImage>
+#include <QRect>
 #include <QString>
 
 #include <cstdint>
 #include <vector>
+
+#include "ui/CardLayout.h"
 
 namespace eqb::ui {
 
@@ -25,7 +28,8 @@ struct FightCard {
     struct Row {
         QString name;
         int64_t total = 0;
-        bool you = false;
+        bool you = false;  // you, or your pet with a row of its own
+        QString who = {};  // whose row it is (a pet's owner); empty: the name's
     };
     std::vector<Row> rows;  // everyone on your side, biggest first
 
@@ -40,6 +44,23 @@ struct FightCard {
     std::vector<double> you, group, taken;
 };
 
-QImage renderFightCard(const FightCard& card);
+// The fight's screenshot, and which part of it shows.
+struct CardPicture {
+    QImage image;
+    double zoom = 1;        // 1: as much of it as fits the shape; up to 6
+    double x = 0.5, y = 0.5;  // which part, 0 to 1 from the left and the top
+};
+QRectF cropFor(const CardPicture& pic, const QSizeF& target);  // the part of the image that fills it
+
+// The builder's view: every block is drawn, with a note in those that have nothing to show (they're
+// left out of the finished picture), and `blocks` says where each one is.
+struct CardPreview {
+    double scale = 1;
+    std::vector<QRect> blocks;
+};
+inline constexpr int kCardWidth = 1200;
+
+QImage renderFightCard(const FightCard& card, const card::Layout& layout = card::standard(), const CardPicture& pic = {},
+                       CardPreview* preview = nullptr);
 
 }  // namespace eqb::ui

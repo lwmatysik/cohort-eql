@@ -6,6 +6,15 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- **Make the fight infographic your own** (Combat > Share > Customize Infographic): drag its blocks
+  into the order you like, pull their edges to widen them, and add or remove numbers, lists, the
+  graph and your own words. Pick your colour and background, or hide other players' names.
+- **Put a screenshot of the battle in it**: Cohort offers the ones the game took during that fight,
+  or paste, drop or choose any picture, then zoom in on the part to show. It's only for that fight,
+  and only goes into a picture once you've seen it there.
+- The infographic counted a pet with a row of its own as another player ("#1 of 2" when it was just
+  you and your pet). Pets now count with their owner.
+
 ## 0.12.0 - 2026-12-22
 
 - **Phone or tablet as a second screen** (View > Phone or Tablet): turn it on, scan the code, and
