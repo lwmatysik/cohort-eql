@@ -92,7 +92,7 @@ empty box for the searches you ran lately.
   picture, drag blocks to reorder them, pull a block's right edge to widen it, and click one for its
   options (**Include everyone** or **Include all** lifts a list's limit; or use the arrow keys, Alt+arrows to move it, and Delete). Your layout is kept for every
   fight; **Standard Layout** goes back. The **Screenshot** block takes a picture of the battle: one
-  the game took during the fight (its `Screenshots` folder), or any you paste (Ctrl+V), drop or choose. It
+  the game took during the fight or up to a minute after (its `Screenshots` folder; you can take it with this window open), or any you paste (Ctrl+V), drop or choose. It
   stays with that fight only. Check it for chat before you share it; zooming in leaves parts out.
   Right-click a name to mark it as your pet. A fight is yours once you or your pet hits, is hit or
   heals in it - another player's fight going on near you isn't counted.

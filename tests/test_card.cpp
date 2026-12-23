@@ -5,10 +5,14 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QElapsedTimer>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include "check.h"
 #include "ui/CardBuilder.h"
@@ -284,4 +288,79 @@ TEST(card_counts_a_pet_with_its_owner) {
     const Row her{"Aelwen", 5000, false, "Aelwen"}, hers{"Fang", 2000, false, "Aelwen"};
     CHECK(draw({you, her, hers}) == draw({{"Aelwen", 7000, false, "Aelwen"}, you}));
     CHECK(!(draw({you, her, hers}) == draw({you, her, {"Fang", 2000, false, "Fang"}})));
+}
+
+TEST(card_builder_sees_a_screenshot_taken_while_it_is_open) {
+    app();
+    settings().clear();
+    QTemporaryDir game;
+    QDir dir(game.path());
+    dir.mkpath("Logs");
+    dir.mkpath("Screenshots");
+    const QString log = dir.filePath("Logs/eqlog_Brannock_test.txt");
+    const int64_t now = QDateTime::currentSecsSinceEpoch();
+    const auto shot = [&](const QString& name, int width, int64_t when) {
+        QImage img(width, width / 2, QImage::Format_RGB32);
+        img.fill(Qt::darkCyan);
+        QFile f(dir.filePath("Screenshots/" + name));
+        CHECK(img.save(f.fileName()));
+        CHECK(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::fromSecsSinceEpoch(when), QFileDevice::FileModificationTime));
+    };
+    const auto wait = [](auto done) {
+        QElapsedTimer t;
+        for (t.start(); !done() && t.elapsed() < 3500;) QApplication::processEvents(QEventLoop::AllEvents, 50);
+        return done();
+    };
+    shot("old.jpg", 400, now - 90000);
+    CardBuilder b(fight(3), {}, [&] { return Screenshots::find(log, now - 100, now - 10); }, "x.png", nullptr);
+    b.show();
+    CHECK(b.picture().image.isNull());
+    shot("new.jpg", 800, now - 5);
+    QPushButton* add = nullptr;  // no block for it yet: offered
+    CHECK(wait([&] {
+        for (auto* x : b.findChildren<QPushButton*>())
+            if (x->text() == "Add This Fight's Screenshot" && x->isVisible()) add = x;
+        return add != nullptr;
+    }));
+    CHECK(b.picture().image.isNull());
+    if (!add) return;
+    add->click();
+    CHECK_EQ(b.picture().image.width(), 800);
+
+    // The layout has its block now: the next builder fills it by itself, once there's one.
+    QFile::remove(dir.filePath("Screenshots/new.jpg"));
+    CardBuilder c(fight(3), {}, [&] { return Screenshots::find(log, now - 100, now - 10); }, "x.png", nullptr);
+    c.show();
+    CHECK(c.picture().image.isNull());
+    shot("next.jpg", 600, now - 5);
+    CHECK(wait([&] { return !c.picture().image.isNull(); }));
+    CHECK_EQ(c.picture().image.width(), 600);
+
+    // And the list has both, with previews big enough to tell apart.
+    auto* canvas = c.findChild<QScrollArea*>()->widget();
+    for (int y = 10; y < canvas->height() && !c.findChild<QPushButton*>("choose"); y += 20) {
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            const QPointF at(canvas->width() / 2.0, y);
+            QMouseEvent click(type, at, canvas->mapToGlobal(at), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(canvas, &click);
+        }
+    }
+    auto* choose = c.findChild<QPushButton*>("choose");
+    CHECK(choose != nullptr);
+    if (!choose) return;
+    int listed = 0;
+    QTimer::singleShot(200, [&] {
+        QWidget* menu = QApplication::activePopupWidget();
+        if (!menu) return;
+        const auto shots = menu->findChildren<QPushButton*>("shot");
+        listed = static_cast<int>(shots.size());
+        if (qEnvironmentVariableIsSet("EQB_MENU_PICTURE")) menu->grab().save(qEnvironmentVariable("EQB_MENU_PICTURE"));
+        if (shots.isEmpty()) { menu->close(); return; }
+        CHECK_EQ(shots.back()->icon().actualSize({500, 500}).width(), 128);
+        shots.back()->click();
+    });
+    choose->click();
+    CHECK_EQ(listed, 2);
+    CHECK_EQ(c.picture().image.width(), 400);  // the old one, picked
+    settings().clear();
 }

@@ -308,7 +308,7 @@ struct Drawing {
         if (of > n) {
             p.setFont(font(14));
             p.setPen(kDim);
-            p.drawText(x, y + 32 + static_cast<int>(n) * kRowH + 4, QObject::tr("+ %1 more").arg(of - n));
+            p.drawText(x, y + 32 + static_cast<int>(n) * kRowH + 14, QObject::tr("+ %1 more").arg(of - n));
         }
     }
 

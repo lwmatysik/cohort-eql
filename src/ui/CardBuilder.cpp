@@ -30,6 +30,7 @@
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 
 #include <algorithm>
 #include <cmath>
@@ -276,8 +277,8 @@ private:
 
 card::Layout CardBuilder::savedLayout() { return card::load(settings().value(kKey).toByteArray()); }
 
-CardBuilder::CardBuilder(FightCard fight, CardPicture picture, Screenshots shots, QString fileName, QWidget* parent)
-    : QDialog(parent), fight_(std::move(fight)), pic_(std::move(picture)), shots_(std::move(shots)), fileName_(std::move(fileName)), layout_(savedLayout()) {
+CardBuilder::CardBuilder(FightCard fight, CardPicture picture, std::function<Screenshots()> shots, QString fileName, QWidget* parent)
+    : QDialog(parent), fight_(std::move(fight)), pic_(std::move(picture)), findShots_(std::move(shots)), fileName_(std::move(fileName)), layout_(savedLayout()) {
     setWindowTitle(tr("Customize Infographic"));
     setAcceptDrops(true);
     resize(1240, 820);
@@ -373,15 +374,41 @@ CardBuilder::CardBuilder(FightCard fight, CardPicture picture, Screenshots shots
     connect(close, &QPushButton::clicked, this, &QDialog::close);
     connect(palette, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) { addAtEnd(static_cast<Type>(item->data(Qt::UserRole).toInt())); });
 
-    // A screenshot from this very fight goes in by itself if the layout has a place for one - here,
-    // where it's seen before it's shared.
-    const bool wants = std::any_of(layout_.blocks.begin(), layout_.blocks.end(), [](const Block& b) { return b.type == Type::Picture; });
-    if (pic_.image.isNull() && wants && !shots_.during.isEmpty()) {
-        pic_.image = loadPicture(shots_.during.front());
-        if (!pic_.image.isNull()) QTimer::singleShot(0, this, [this] { emit pictureChanged(pic_); });
-    }
+    if (findShots_) shots_ = findShots_();
+    if (fillIn()) QTimer::singleShot(0, this, [this] { emit pictureChanged(pic_); });
     refresh();
     showOptions();
+    auto* look = new QTimer(this);
+    connect(look, &QTimer::timeout, this, &CardBuilder::lookForShots);
+    look->start(1000);
+}
+
+// A screenshot from this very fight goes in by itself if the layout has a place for one - here,
+// where it's seen before it's shared.
+bool CardBuilder::fillIn() {
+    const bool wants = std::any_of(layout_.blocks.begin(), layout_.blocks.end(), [](const Block& b) { return b.type == Type::Picture; });
+    if (!pic_.image.isNull() || !wants || shots_.during.isEmpty() || shots_.during.front() == offered_) return false;
+    // (Not one the game may still be writing.)
+    const qint64 age = QFileInfo(shots_.during.front()).lastModified().msecsTo(QDateTime::currentDateTime());
+    if (age >= 0 && age < 1000) return false;
+    offered_ = shots_.during.front();
+    pic_ = CardPicture{loadPicture(offered_)};
+    return !pic_.image.isNull();
+}
+
+void CardBuilder::lookForShots() {
+    if (!findShots_) return;
+    Screenshots now = findShots_();
+    const bool changed = !(now == shots_);
+    shots_ = std::move(now);
+    const bool filled = fillIn();
+    if (filled) {
+        emit pictureChanged(pic_);
+        refresh();
+    }
+    // (Another block's options stay as they are: you may be typing in them.)
+    const bool none = selected_ < 0 || selected_ >= layout_.blocks.size();
+    if ((changed && none) || (filled && (none || layout_.blocks[selected_].type == Type::Picture))) showOptions();
 }
 
 void CardBuilder::change(card::Layout next, int select, const QString& merge) {
@@ -506,14 +533,28 @@ bool CardBuilder::pasteFrom(const QMimeData* from) {
 }
 
 void CardBuilder::choosePicture(QWidget* from) {
+    lookForShots();
     QMenu menu(this);
+    QString picked;
     auto list = [&](const QString& title, const QStringList& files) {
         if (files.isEmpty()) return;
         menu.addSection(title);
         for (const QString& f : files) {
             QImageReader r(f);
-            if (const QSize s = r.size(); s.isValid()) r.setScaledSize(s.scaled(96, 54, Qt::KeepAspectRatio));
-            menu.addAction(QIcon(QPixmap::fromImage(r.read())), dateTime(QFileInfo(f).lastModified().toSecsSinceEpoch()), this, [this, f] { openPicture(f); });
+            if (const QSize s = r.size(); s.isValid()) r.setScaledSize(s.scaled(128, 72, Qt::KeepAspectRatio));
+            // (A button: menus draw an action's own picture at the size of an icon.)
+            auto* b = new QPushButton(QIcon(QPixmap::fromImage(r.read())), dateTime(QFileInfo(f).lastModified().toSecsSinceEpoch()));
+            b->setObjectName("shot");
+            b->setFlat(true);
+            b->setIconSize({128, 72});
+            b->setMinimumHeight(80);
+            connect(b, &QPushButton::clicked, &menu, [&menu, &picked, f] {
+                picked = f;
+                menu.close();
+            });
+            auto* a = new QWidgetAction(&menu);
+            a->setDefaultWidget(b);
+            menu.addAction(a);
         }
     };
     list(tr("Taken during this fight"), shots_.during);
@@ -526,8 +567,8 @@ void CardBuilder::choosePicture(QWidget* from) {
         const QString path = QFileDialog::getOpenFileName(this, tr("Choose a screenshot"), {}, tr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tga)"));
         if (!path.isEmpty()) openPicture(path);
     });
-    menu.setStyleSheet("QMenu { icon-size: 96px; }");
     menu.exec(from->mapToGlobal(QPoint(0, from->height())));
+    if (!picked.isEmpty()) openPicture(picked);
 }
 
 void CardBuilder::saveFile() {
@@ -618,6 +659,7 @@ void CardBuilder::showOptions() {
     if (b.type == Type::Picture) {
         auto* choose = new QPushButton(pic_.image.isNull() ? tr("Choose a Screenshot...") : tr("Choose Another..."));
         choose->setAutoDefault(false);
+        choose->setObjectName("choose");
         col->addWidget(choose);
         connect(choose, &QPushButton::clicked, this, [this, choose] { choosePicture(choose); });
         const QString keys = QKeySequence(QKeySequence::Paste).toString(QKeySequence::NativeText);
@@ -652,6 +694,7 @@ void CardBuilder::showOptions() {
             col->addWidget(drop);
             connect(drop, &QPushButton::clicked, this, [this] {
                 pic_ = {};
+            if (!shots_.during.isEmpty()) offered_ = shots_.during.front();  // (it stays removed)
                 emit pictureChanged(pic_);
                 refresh();
                 showOptions();

@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QStringList>
 
+#include <functional>
 #include <vector>
 
 #include "ui/FightCard.h"
@@ -21,6 +22,7 @@ namespace eqb::ui {
 // Screenshots the game took: `during` the fight (a little after counts), and the latest otherwise.
 struct Screenshots {
     QStringList during, latest;  // newest first
+    bool operator==(const Screenshots&) const = default;
     static Screenshots find(const QString& logPath, int64_t start, int64_t end);
 };
 // A picture from a file, turned upright and no larger than it needs to be; null if it isn't one.
@@ -31,7 +33,8 @@ class CardCanvas;
 class CardBuilder : public QDialog {
     Q_OBJECT
 public:
-    CardBuilder(FightCard fight, CardPicture picture, Screenshots shots, QString fileName, QWidget* parent);
+    // `shots` is asked again while the window is open: the game may take one meanwhile.
+    CardBuilder(FightCard fight, CardPicture picture, std::function<Screenshots()> shots, QString fileName, QWidget* parent);
     static card::Layout savedLayout();
     const CardPicture& picture() const { return pic_; }
     void captureForTour(const QString& prefix);  // screenshot tour only
@@ -60,11 +63,15 @@ private:
     bool openPicture(const QString& path);
     bool pasteFrom(const QMimeData* data);
     void choosePicture(QWidget* from);
+    void lookForShots();
+    bool fillIn();  // this fight's newest screenshot, into a layout with an empty place for it
     void saveFile();
 
     FightCard fight_;
     CardPicture pic_;
+    std::function<Screenshots()> findShots_;
     Screenshots shots_;
+    QString offered_;  // the last one put in by itself: removed, it stays out
     QString fileName_;
     card::Layout layout_;
     std::vector<card::Layout> undo_, redo_;

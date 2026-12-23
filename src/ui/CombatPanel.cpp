@@ -999,10 +999,16 @@ CardBuilder* CombatPanel::makeBuilder() {
     const int64_t key = cardKey();
     const bool overall = key < 0;
     const int64_t start = overall ? snap_.session.start : e.start;
-    const int64_t end = overall ? QDateTime::currentSecsSinceEpoch() : e.start + e.duration();
+    const int64_t end = e.start + e.duration();
+    auto shots = [this, overall, start, end] {
+        int64_t to = overall ? QDateTime::currentSecsSinceEpoch() : end;
+        for (const auto& f : items_)  // (opened mid-fight, it has gone on since)
+            if (!overall && f->start == start) to = std::max<int64_t>(to, f->start + f->duration());
+        return Screenshots::find(U(snap_.status.path), start, to);
+    };
     QString base = shareTitle_;
     base.replace(QRegularExpression("[^A-Za-z0-9 +-]"), "").replace(' ', '-');
-    auto* b = new CardBuilder(fightCard(), cardPicFor_ == key ? cardPic_ : CardPicture{}, Screenshots::find(U(snap_.status.path), start, end),
+    auto* b = new CardBuilder(fightCard(), cardPicFor_ == key ? cardPic_ : CardPicture{}, std::move(shots),
                               base.toLower() + ".png", this);
     b->setAttribute(Qt::WA_DeleteOnClose);
     connect(b, &CardBuilder::pictureChanged, this, [this, key](const CardPicture& p) {
