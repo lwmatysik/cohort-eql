@@ -63,7 +63,7 @@ private:
     QImage shareCard() const;     // the infographic: your layout, and this fight's screenshot if you chose one
     void customizeCard();
     CardBuilder* makeBuilder();
-    int64_t cardKey() const;      // which fight (or the session) a screenshot was chosen for
+    FightKey cardKey() const;     // which fight (or the session) a screenshot was chosen for
     void jumpLogTo(int64_t ts);
     EncounterPtr selected() const;
     void openBrowser();
@@ -111,8 +111,7 @@ private:
     TimeChart* actorChart_ = nullptr;
     AbilityCard* abilityCard_ = nullptr;
     int64_t shareSeconds_ = 1;
-    CardPicture cardPic_;       // the infographic's screenshot, for the fight cardPicFor_ only
-    int64_t cardPicFor_ = 0;
+    ChosenPicture cardPic_;    // the infographic's screenshot, for its own fight only
     EncounterPtr shareFight_;  // what's shown: the fight, or the session merged into one
     QCheckBox* merge_ = nullptr;
 

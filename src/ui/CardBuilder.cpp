@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Timestamp.h"
 #include "ui/Util.h"
 
 namespace eqb::ui {
@@ -78,6 +79,45 @@ int blockTypeIn(const QMimeData* m) {
 bool mayBePicture(const QMimeData* m) {
     return m && (m->hasImage() || (m->hasUrls() && m->urls().front().isLocalFile()));
 }
+
+// Whether the log has the game's "Taking a screenshot..." within a few seconds of t. Found by
+// halving: logs run to hundreds of megabytes.
+bool tookScreenshot(QFile& log, int64_t t) {
+    constexpr qint64 kBlock = 16384;
+    constexpr int64_t kNear = 3;
+    TimestampParser parser;
+    const auto stamp = [&](const QByteArray& b, qsizetype at) -> int64_t {  // "[Wed Dec 23 14:20:32 2026] ..."
+        if (b.size() < at + 26 || b[at] != '[' || b[at + 25] != ']') return 0;
+        return parser.parse(std::string_view(b.constData() + at + 1, 24));
+    };
+    // The first time in the block at `from`, or 0.
+    const auto timeAt = [&](qint64 from) -> int64_t {
+        if (!log.seek(from)) return 0;
+        const QByteArray b = log.read(kBlock);
+        for (qsizetype at = from == 0 ? 0 : b.indexOf('\n') + 1; at < b.size();) {
+            if (const int64_t ts = stamp(b, at); ts > 0) return ts;
+            const qsizetype next = b.indexOf('\n', at);
+            if (next < 0) break;
+            at = next + 1;
+        }
+        return 0;
+    };
+    qint64 lo = 0, hi = log.size();
+    while (hi - lo > kBlock) {
+        const qint64 mid = lo + (hi - lo) / 2;
+        const int64_t ts = timeAt(mid);
+        (ts > 0 && ts < t - kNear ? lo : hi) = mid;
+    }
+    if (!log.seek(lo)) return false;
+    if (lo > 0) log.readLine();
+    while (!log.atEnd()) {
+        const QByteArray line = log.readLine();
+        const int64_t ts = stamp(line, 0);
+        if (ts > t + kNear) return false;
+        if (ts >= t - kNear && line.mid(26).startsWith(" Taking a screenshot")) return true;
+    }
+    return false;
+}
 }  // namespace
 
 Screenshots Screenshots::find(const QString& logPath, int64_t start, int64_t end) {
@@ -85,10 +125,12 @@ Screenshots Screenshots::find(const QString& logPath, int64_t start, int64_t end
     if (logPath.isEmpty()) return out;
     QDir dir(QFileInfo(logPath).absoluteDir().filePath("../Screenshots"));
     const auto files = dir.entryInfoList({"*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tga"}, QDir::Files | QDir::Readable, QDir::Time);
+    QFile log(logPath);
+    const bool readable = log.open(QIODevice::ReadOnly);
     for (const QFileInfo& f : files) {
         const int64_t t = f.lastModified().toSecsSinceEpoch();
-        if (start > 0 && t >= start && t <= end + 60) {
-            if (out.during.size() < 12) out.during << f.absoluteFilePath();
+        if (start > 0 && t >= start && t <= end + 60 && out.during.size() < 12 && readable && tookScreenshot(log, t)) {
+            out.during << f.absoluteFilePath();
         } else if (out.latest.size() < 8) {
             out.latest << f.absoluteFilePath();
         }
@@ -121,6 +163,14 @@ public:
         img_ = renderFightCard(b_.fight_, b_.layout_, b_.pic_, &pre);
         img_.setDevicePixelRatio(devicePixelRatioF());
         rects_ = std::move(pre.blocks);
+        CardPicture now = b_.pic_;
+        now.seen = true;
+        now.block = pre.pictureBlock;
+        now.page = pre.picturePage;
+        if (!now.image.isNull() && !(now.seen == b_.pic_.seen && now.block == b_.pic_.block && now.page == b_.pic_.page)) {
+            b_.pic_ = std::move(now);
+            emit b_.pictureChanged(b_.pic_);
+        }
         setFixedHeight(static_cast<int>(std::lround(img_.height() / devicePixelRatioF())));
         update();
     }
@@ -364,7 +414,11 @@ CardBuilder::CardBuilder(FightCard fight, CardPicture picture, std::function<Scr
     outer->addLayout(bottom);
     connect(undoBtn_, &QPushButton::clicked, this, [this] { step(true); });
     connect(redoBtn_, &QPushButton::clicked, this, [this] { step(false); });
-    connect(reset, &QPushButton::clicked, this, [this] { change(card::standard(), -1); });
+    connect(reset, &QPushButton::clicked, this, [this] {
+        card::Layout l = card::standard();
+        l.hideNames = layout_.hideNames;  // (names you hid stay hidden)
+        change(l, -1);
+    });
     connect(copyBtn_, &QPushButton::clicked, this, [this] {
         QApplication::clipboard()->setImage(renderFightCard(fight_, layout_, pic_));
         copyBtn_->setText(tr("Copied"));
@@ -375,7 +429,8 @@ CardBuilder::CardBuilder(FightCard fight, CardPicture picture, std::function<Scr
     connect(palette, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) { addAtEnd(static_cast<Type>(item->data(Qt::UserRole).toInt())); });
 
     if (findShots_) shots_ = findShots_();
-    if (fillIn()) QTimer::singleShot(0, this, [this] { emit pictureChanged(pic_); });
+    fillIn();
+    if (!pic_.image.isNull()) QTimer::singleShot(0, this, [this] { emit pictureChanged(pic_); });  // (once someone's listening)
     refresh();
     showOptions();
     auto* look = new QTimer(this);
@@ -572,15 +627,19 @@ void CardBuilder::choosePicture(QWidget* from) {
 }
 
 void CardBuilder::saveFile() {
+    // As it is now: the builder goes on looking for screenshots while you choose where to save it.
+    const FightCard fight = fight_;
+    const card::Layout layout = layout_;
+    const CardPicture pic = pic_;
     // With a screenshot in it a PNG runs to several megabytes; a JPEG is a tenth of that.
-    const bool photo = !pic_.image.isNull();
+    const bool photo = !pic.image.isNull();
     const QString png = tr("PNG pictures (*.png)"), jpg = tr("JPEG pictures (*.jpg)");
     QString filter = photo ? jpg : png;
     QString path = QFileDialog::getSaveFileName(this, tr("Save infographic"), QFileInfo(fileName_).completeBaseName() + (photo ? ".jpg" : ".png"),
                                                 photo ? jpg + ";;" + png : png + ";;" + jpg, &filter);
     if (path.isEmpty()) return;
     if (QFileInfo(path).suffix().isEmpty()) path += filter == jpg ? ".jpg" : ".png";
-    if (!renderFightCard(fight_, layout_, pic_).save(path, nullptr, QFileInfo(path).suffix().toLower().startsWith("jp") ? 92 : -1))
+    if (!renderFightCard(fight, layout, pic).save(path, nullptr, QFileInfo(path).suffix().toLower().startsWith("jp") ? 92 : -1))
         QMessageBox::warning(this, tr("Save infographic"), tr("Couldn't save %1.").arg(path));
 }
 

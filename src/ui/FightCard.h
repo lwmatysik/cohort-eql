@@ -49,14 +49,39 @@ struct CardPicture {
     QImage image;
     double zoom = 1;        // 1: as much of it as fits the shape; up to 6
     double x = 0.5, y = 0.5;  // which part, 0 to 1 from the left and the top
+    // What the builder last showed of it, in its block and behind the page (empty: not there). The
+    // finished picture leaves out empty blocks, so its shapes can differ: it never shows more than this.
+    bool seen = false;
+    QRectF block = {}, page = {};
 };
 QRectF cropFor(const CardPicture& pic, const QSizeF& target);  // the part of the image that fills it
+QRectF cropWithin(const QRectF& seen, const QSizeF& target);   // the same, from a part of it
+
+// Which fight a screenshot was chosen for. Fights of two characters can start in the same second.
+struct FightKey {
+    int64_t log = 0, start = 0;
+    uint64_t at = 0;  // where it begins in the log
+    bool session = false;
+    bool operator==(const FightKey&) const = default;
+};
+// The one screenshot that's remembered, given back for its own fight only.
+class ChosenPicture {
+public:
+    void keep(const FightKey& key, const CardPicture& pic) { key_ = key, pic_ = pic; }
+    CardPicture of(const FightKey& key) const { return key == key_ ? pic_ : CardPicture{}; }
+    void clear() { *this = {}; }
+
+private:
+    FightKey key_;
+    CardPicture pic_;
+};
 
 // The builder's view: every block is drawn, with a note in those that have nothing to show (they're
 // left out of the finished picture), and `blocks` says where each one is.
 struct CardPreview {
     double scale = 1;
     std::vector<QRect> blocks;
+    QRectF pictureBlock, picturePage;  // the parts of the screenshot it shows (see CardPicture)
 };
 inline constexpr int kCardWidth = 1200;
 

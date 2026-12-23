@@ -497,6 +497,13 @@ std::vector<EncounterPtr> CombatPanel::sessionFights() const {
 }
 
 void CombatPanel::updateFrom(const Snapshot& s) {
+    if (s.status.logId != snap_.status.logId) {  // another character: nothing of the last one's is shared
+        cardPic_.clear();
+        shareFight_.reset();
+        shareTitle_.clear();
+        pinned_.reset();
+        selectedStart_ = 0;
+    }
     snap_ = s;
     items_.clear();
     activeFirst_ = static_cast<bool>(s.active);
@@ -537,6 +544,7 @@ void CombatPanel::rebuild() {
         seconds = std::max<int64_t>(1, o.activeSeconds);
     }
     if (!e || (overall && o.fights == 0)) {
+        shareFight_.reset();
         summary_->setText(tr("No fights yet"));
         actorsCard_->setTitle(tr("Fight"));
         actors_->setRows({});
@@ -984,36 +992,36 @@ QString CombatPanel::shareText(bool discord) const {
     return out + "```";
 }
 
-int64_t CombatPanel::cardKey() const {
-    if (!shareFight_) return 0;
-    return scopeGroup_->checkedId() == 1 ? -snap_.session.start - 1 : shareFight_->start;
+FightKey CombatPanel::cardKey() const {
+    if (!shareFight_) return {};
+    if (scopeGroup_->checkedId() == 1) return {snap_.status.logId, snap_.session.start, 0, true};
+    return {snap_.status.logId, shareFight_->start, shareFight_->logStart, false};
 }
 
 QImage CombatPanel::shareCard() const {
     if (!shareFight_) return {};
-    return renderFightCard(fightCard(), CardBuilder::savedLayout(), cardPicFor_ == cardKey() ? cardPic_ : CardPicture{});
+    return renderFightCard(fightCard(), CardBuilder::savedLayout(), cardPic_.of(cardKey()));
 }
 
 CardBuilder* CombatPanel::makeBuilder() {
     const Encounter& e = *shareFight_;
-    const int64_t key = cardKey();
-    const bool overall = key < 0;
+    const FightKey key = cardKey();
+    const bool overall = key.session;
     const int64_t start = overall ? snap_.session.start : e.start;
     const int64_t end = e.start + e.duration();
-    auto shots = [this, overall, start, end] {
+    auto shots = [this, key, overall, start, end, path = U(snap_.status.path)] {
         int64_t to = overall ? QDateTime::currentSecsSinceEpoch() : end;
         for (const auto& f : items_)  // (opened mid-fight, it has gone on since)
-            if (!overall && f->start == start) to = std::max<int64_t>(to, f->start + f->duration());
-        return Screenshots::find(U(snap_.status.path), start, to);
+            if (!overall && snap_.status.logId == key.log && f->start == start && f->logStart == key.at) to = std::max<int64_t>(to, f->start + f->duration());
+        return Screenshots::find(path, start, to);
     };
     QString base = shareTitle_;
     base.replace(QRegularExpression("[^A-Za-z0-9 +-]"), "").replace(' ', '-');
-    auto* b = new CardBuilder(fightCard(), cardPicFor_ == key ? cardPic_ : CardPicture{}, std::move(shots),
+    auto* b = new CardBuilder(fightCard(), cardPic_.of(key), std::move(shots),
                               base.toLower() + ".png", this);
     b->setAttribute(Qt::WA_DeleteOnClose);
     connect(b, &CardBuilder::pictureChanged, this, [this, key](const CardPicture& p) {
-        cardPic_ = p;
-        cardPicFor_ = key;
+        if (snap_.status.logId == key.log) cardPic_.keep(key, p);
     });
     return b;
 }
@@ -1071,8 +1079,9 @@ void CombatPanel::showShareMenu() {
     QAction* card = menu.addAction(tr("Copy as infographic"), this, [this] { QApplication::clipboard()->setImage(shareCard()); });
     card->setEnabled(shareFight_ != nullptr);
     QAction* saveCard = menu.addAction(tr("Save as infographic..."), this, [this, fileName] {
+        const QImage picture = shareCard();  // as it is now: a fight goes on while you choose where to save it
         const QString path = QFileDialog::getSaveFileName(this, tr("Save infographic"), fileName(), tr("PNG images (*.png)"));
-        if (!path.isEmpty()) shareCard().save(path, "PNG");
+        if (!path.isEmpty()) picture.save(path, "PNG");
     });
     saveCard->setEnabled(shareFight_ != nullptr);
     QAction* custom = menu.addAction(tr("Customize Infographic..."), this, &CombatPanel::customizeCard);
@@ -1080,8 +1089,9 @@ void CombatPanel::showShareMenu() {
     menu.addSeparator();
     menu.addAction(tr("Copy screenshot of this view"), this, [this] { QApplication::clipboard()->setImage(stack_->currentWidget()->grab().toImage()); });
     menu.addAction(tr("Save screenshot of this view..."), this, [this, fileName] {
+        const QPixmap picture = stack_->currentWidget()->grab();
         const QString path = QFileDialog::getSaveFileName(this, tr("Save image"), fileName(), tr("PNG images (*.png)"));
-        if (!path.isEmpty()) stack_->currentWidget()->grab().save(path, "PNG");
+        if (!path.isEmpty()) picture.save(path, "PNG");
     });
     menu.exec(QCursor::pos());
 }

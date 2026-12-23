@@ -171,7 +171,6 @@ QByteArray save(const Layout& l) {
 
 Layout load(const QByteArray& json) {
     const QJsonObject o = QJsonDocument::fromJson(json).object();
-    if (!o["blocks"].isArray()) return standard();
     Layout l;
     for (const auto& v : o["blocks"].toArray()) {
         const QJsonObject b = v.toObject();
@@ -188,7 +187,9 @@ Layout load(const QByteArray& json) {
     l.backdrop = o["backdrop"].toString();
     l.hideNames = o["hideNames"].toBool();
     l = clean(l);
-    return l.blocks.isEmpty() ? standard() : l;
+    // Without blocks it starts over, but keeps the rest: names you hid stay hidden.
+    if (l.blocks.isEmpty()) l.blocks = standard().blocks;
+    return l;
 }
 
 std::vector<Cell> flow(const std::vector<int>& spans) {

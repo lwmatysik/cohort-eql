@@ -5,6 +5,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
+#include <QLineEdit>
+#include <QLocale>
 #include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -47,6 +50,18 @@ FightCard fight(int players) {
         c.taken.push_back(20);
     }
     return c;
+}
+
+// A log with a line a second, and the game's own line for each screenshot taken.
+void writeLog(const QString& path, int64_t from, int64_t to, const std::vector<int64_t>& shots, const QByteArray& extra = {}) {
+    QFile f(path);
+    CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    for (int64_t t = from; t <= to; ++t) {
+        const QByteArray at = "[" + QLocale::c().toString(QDateTime::fromSecsSinceEpoch(t), "ddd MMM dd HH:mm:ss yyyy").toLatin1() + "] ";
+        f.write(at + "You slash a test dummy for 12 points of damage.\r\n");
+        if (!extra.isEmpty()) f.write(at + extra + "\r\n");
+        if (std::find(shots.begin(), shots.end(), t) != shots.end()) f.write(at + "Taking a screenshot...\r\n");
+    }
 }
 
 int indexOf(const card::Layout& l, Type t) {
@@ -216,6 +231,7 @@ TEST(card_finds_the_fights_own_screenshots) {
     shot("late.jpg", end + 30);   // a moment after the kill still counts
     shot("after.jpg", end + 600);
     shot("notes.txt", start + 20);
+    writeLog(log, start - 3000, end + 3000, {start - 5, start + 10, end + 30, end + 600});
     const auto s = Screenshots::find(log, start, end);
     CHECK_EQ(static_cast<int>(s.during.size()), 2);
     CHECK(s.during.value(0).endsWith("late.jpg") && s.during.value(1).endsWith("early.jpg"));
@@ -226,6 +242,142 @@ TEST(card_finds_the_fights_own_screenshots) {
     CHECK(Screenshots::find("/nowhere/Logs/x.txt", start, end).latest.isEmpty());
     CHECK_EQ(loadPicture(s.during.value(0)).width(), 3000);  // no larger than it needs to be
     CHECK(loadPicture(dir.filePath("Screenshots/notes.txt")).isNull());
+
+    // Another character fighting at the same time shares the folder, not the screenshots - whatever
+    // someone says in chat.
+    const QString other = dir.filePath("Logs/eqlog_Aelwen_test.txt");
+    writeLog(other, start - 3000, end + 3000, {start + 60}, "Torvald says, 'Taking a screenshot...'");
+    const auto o = Screenshots::find(other, start, end);
+    CHECK(o.during.isEmpty());
+    CHECK_EQ(static_cast<int>(o.latest.size()), 4);  // still there to choose
+}
+
+TEST(card_never_shows_more_of_a_screenshot_than_was_seen) {
+    app();
+    const auto marked = [](const QImage& img) {
+        int n = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+                if (const QRgb c = img.pixel(x, y); qRed(c) > qGreen(c) + 25 && qBlue(c) > qGreen(c) + 25) ++n;
+        return n;
+    };
+    FightCard f = fight(3);
+    f.you.clear();  // no graph: its block is in the builder's view only
+    f.abilities.clear();
+    for (const char* mode : {"strip", "wide", "square"})
+        for (const char* backdrop : {"black", "picture"})
+            for (const double zoom : {1.0, 1.7}) {
+                Block pic = card::defaultBlock(Type::Picture), graph = card::defaultBlock(Type::Graph), list = card::defaultBlock(Type::Abilities);
+                pic.span = graph.span = 6;
+                pic.mode = mode;
+                const card::Layout l = card::clean({{pic, graph, list}, QColor("#808080"), backdrop});
+                CardPicture shot;
+                shot.image = QImage(1600, 900, QImage::Format_RGB32);
+                shot.image.fill(Qt::black);
+                shot.zoom = zoom;
+                shot.x = 0.4;
+                shot.y = 0.7;
+                CardPreview pre;
+                renderFightCard(f, l, shot, &pre);
+                CHECK(!pre.pictureBlock.isEmpty());
+                CHECK_EQ(pre.picturePage.isEmpty(), l.backdrop != "picture");
+                // All that's cropped out, marked. (Two pixels spare: edges are blended.)
+                const QRectF kept = pre.pictureBlock | pre.picturePage;
+                for (int y = 0; y < 900; ++y)
+                    for (int x = 0; x < 1600; ++x)
+                        if (!kept.adjusted(-2, -2, 2, 2).contains(QPointF(x, y))) shot.image.setPixel(x, y, qRgb(255, 0, 255));
+                CHECK_EQ(marked(renderFightCard(f, l, shot, &pre)), 0);
+                shot.seen = true;
+                shot.block = pre.pictureBlock;
+                shot.page = pre.picturePage;
+                CHECK_EQ(marked(renderFightCard(f, l, shot)), 0);
+                // Nor once the fight has gone on (its graph has a colour like the marks).
+                CardPicture dark = shot;
+                dark.image.fill(Qt::black);
+                CHECK_EQ(marked(renderFightCard(fight(9), l, shot)), marked(renderFightCard(fight(9), l, dark)));
+            }
+    // A place it was never seen in stays without it.
+    card::Layout l = card::standard();
+    const QImage plain = renderFightCard(fight(3), l);
+    CardPicture shot{QImage(640, 360, QImage::Format_RGB32)};
+    shot.image.fill(Qt::magenta);
+    shot.seen = true;
+    l.blocks.insert(1, card::defaultBlock(Type::Picture));
+    CHECK(renderFightCard(fight(3), l, shot) == plain);
+    l.backdrop = "picture";
+    CHECK_EQ(marked(renderFightCard(fight(3), l, shot)), marked(plain));
+}
+
+TEST(card_names_stay_hidden) {
+    app();
+    card::Layout l{{}, QColor("#33cc66"), "black", true};
+    const card::Layout back = card::load(card::save(l));
+    CHECK(back.blocks == card::standard().blocks);
+    CHECK(back.hideNames);
+    CHECK(back.accent == l.accent && back.backdrop == l.backdrop);
+    CHECK(card::load(R"({"blocks": 7, "hideNames": true})").hideNames);
+    CHECK(card::load({}) == card::standard());
+    // Standard Layout is about the blocks.
+    settings().clear();
+    CardBuilder b(fight(3), {}, {}, "x.png", nullptr);
+    b.findChild<QCheckBox*>("hideNames")->click();
+    CHECK(CardBuilder::savedLayout().hideNames);
+    for (auto* x : b.findChildren<QPushButton*>())
+        if (x->text() == "Standard Layout") x->click();
+    CHECK(CardBuilder::savedLayout().hideNames);
+    settings().clear();
+}
+
+TEST(card_screenshot_belongs_to_one_fight_of_one_character) {
+    ChosenPicture kept;
+    const FightKey mine{1, 1'790'000'000, 500, false};
+    kept.keep(mine, CardPicture{QImage(8, 8, QImage::Format_RGB32)});
+    CHECK(!kept.of(mine).image.isNull());
+    for (const FightKey& other : {FightKey{2, mine.start, mine.at, false}, FightKey{1, mine.start, 900, false}, FightKey{1, mine.start, mine.at, true}, FightKey{}})
+        CHECK(kept.of(other).image.isNull());
+    kept.clear();
+    CHECK(kept.of(mine).image.isNull());
+}
+
+TEST(card_saves_what_was_there_when_save_was_clicked) {
+    app();
+    settings().clear();
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    card::Layout l = card::standard();
+    l.blocks.insert(1, card::defaultBlock(Type::Picture));
+    settings().setValue("Combat/Infographic", card::save(l));
+    QTemporaryDir dir;
+    const QString shot = dir.filePath("EQ000001.jpg"), out = dir.filePath("out.png");
+    QImage img(800, 450, QImage::Format_RGB32);
+    img.fill(Qt::magenta);
+    CHECK(img.save(shot));
+    QFile f(shot);
+    CHECK(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime::currentDateTime().addSecs(-20), QFileDevice::FileModificationTime));
+    bool taken = false;
+    CardBuilder b(fight(3), {}, [&] { return taken ? Screenshots{{shot}, {}} : Screenshots{}; }, "x.png", nullptr);
+    b.show();
+    bool filled = false;
+    QTimer watch;
+    QElapsedTimer since;
+    QObject::connect(&watch, &QTimer::timeout, [&] {
+        auto* d = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        if (!d) return;
+        taken = true;  // one turns up while the save window is open
+        filled = !b.picture().image.isNull();
+        if (!filled && since.elapsed() < 4000) return;
+        watch.stop();
+        d->findChild<QLineEdit*>("fileNameEdit")->setText(out);
+        QMetaObject::invokeMethod(d, "accept");
+    });
+    since.start();
+    watch.start(50);
+    for (auto* x : b.findChildren<QPushButton*>())
+        if (x->text() == "Save Picture...") x->click();
+    CHECK(filled);
+    const QImage saved(out);
+    CHECK(!saved.isNull());
+    CHECK_EQ(saved.height(), renderFightCard(fight(3), l).height());  // without it
+    settings().clear();
 }
 
 TEST(card_lists_can_include_everyone) {
@@ -311,6 +463,7 @@ TEST(card_builder_sees_a_screenshot_taken_while_it_is_open) {
         for (t.start(); !done() && t.elapsed() < 3500;) QApplication::processEvents(QEventLoop::AllEvents, 50);
         return done();
     };
+    writeLog(log, now - 200, now, {now - 5});
     shot("old.jpg", 400, now - 90000);
     CardBuilder b(fight(3), {}, [&] { return Screenshots::find(log, now - 100, now - 10); }, "x.png", nullptr);
     b.show();

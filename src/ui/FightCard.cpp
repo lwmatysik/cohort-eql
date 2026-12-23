@@ -45,11 +45,11 @@ QFont font(int px, int weight = QFont::Normal, double spacing = 0) {
 
 // The part of the screenshot that fills r. Shrunk by averaging: the painter's own scaling skips
 // pixels past half size, which leaves a game's small text and icons jagged.
-void drawPicture(QPainter& p, const QRect& r, const CardPicture& pic) {
-    const QRect part = cropFor(pic, r.size()).toAlignedRect() & pic.image.rect();
+void drawPicture(QPainter& p, const QRect& r, const CardPicture& pic, const QRectF& crop) {
+    const QRect part = crop.toAlignedRect() & pic.image.rect();
     const QSize device = (QSizeF(r.size()) * p.device()->devicePixelRatioF()).toSize();
     if (part.width() <= device.width()) {
-        p.drawImage(QRectF(r), pic.image, cropFor(pic, r.size()));
+        p.drawImage(QRectF(r), pic.image, crop);
         return;
     }
     p.drawImage(QRectF(r), pic.image.copy(part).scaled(device, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
@@ -108,7 +108,7 @@ struct Drawing {
         switch (b.type) {
             case card::Type::Abilities: return !c.abilities.empty();
             case card::Type::Graph: return !c.you.empty();
-            case card::Type::Picture: return !pic.image.isNull();
+            case card::Type::Picture: return !pic.image.isNull() && (preview || !pic.seen || !pic.block.isEmpty());
             case card::Type::Text: return !b.text.trimmed().isEmpty();
             default: return true;
         }
@@ -129,6 +129,8 @@ struct Drawing {
             case card::Type::Abilities: return listH(c.abilities.size(), b.rows);
             case card::Type::Graph: return kGraphH;
             case card::Type::Picture:
+                if (!preview && pic.seen && !pic.block.isEmpty())  // the shape it was seen in
+                    return static_cast<int>(std::lround(w * pic.block.height() / pic.block.width()));
                 return b.mode == "strip" ? w / 3 : b.mode == "photo" ? w * 3 / 4 : b.mode == "square" ? w : w * 9 / 16;
             case card::Type::Text:
                 return std::max(30, QFontMetrics(textFont(b)).boundingRect(QRect(0, 0, w, 4000), kTextWrap, b.text).height() + 4);
@@ -350,7 +352,7 @@ struct Drawing {
         path.addRoundedRect(r, 14, 14);
         p.save();
         p.setClipPath(path);
-        drawPicture(p, r, pic);
+        drawPicture(p, r, pic, preview || !pic.seen ? cropFor(pic, r.size()) : cropWithin(pic.block, r.size()));
         p.restore();
     }
 
@@ -475,6 +477,13 @@ QRectF cropFor(const CardPicture& pic, const QSizeF& target) {
     return {QPointF((full.width() - part.width()) * std::clamp(pic.x, 0.0, 1.0), (full.height() - part.height()) * std::clamp(pic.y, 0.0, 1.0)), part};
 }
 
+QRectF cropWithin(const QRectF& seen, const QSizeF& target) {
+    if (seen.isEmpty() || target.isEmpty()) return {};
+    QRectF part({}, target.scaled(seen.size(), Qt::KeepAspectRatio));
+    part.moveCenter(seen.center());
+    return part & seen;
+}
+
 QImage renderFightCard(const FightCard& c, const card::Layout& layout, const CardPicture& pic, CardPreview* preview) {
     // Measured first (text needs a font, not a painter), then drawn on a picture of that height.
     QImage none(1, 1, QImage::Format_ARGB32_Premultiplied);
@@ -525,8 +534,9 @@ QImage renderFightCard(const FightCard& c, const card::Layout& layout, const Car
     p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
 
     const QRect page(0, 0, kWidth, height);
-    if (layout.backdrop == "picture" && !pic.image.isNull()) {
-        drawPicture(p, page, pic);
+    const bool behind = layout.backdrop == "picture" && !pic.image.isNull();
+    if (behind && (preview || !pic.seen || !pic.page.isEmpty())) {
+        drawPicture(p, page, pic, preview || !pic.seen ? cropFor(pic, page.size()) : cropWithin(pic.page, page.size()));
         p.fillRect(page, QColor(11, 12, 31, 205));
     } else if (layout.backdrop == "black") {
         p.fillRect(page, QColor("#08080a"));
@@ -545,7 +555,13 @@ QImage renderFightCard(const FightCard& c, const card::Layout& layout, const Car
     Drawing drawing(p, c, layout, pic, preview != nullptr);
     for (size_t i = 0; i < blocks.size(); ++i) drawing.draw(*blocks[i], at[i]);
     p.end();
-    if (preview) preview->blocks = std::move(at);
+    if (preview) {
+        preview->picturePage = behind ? cropFor(pic, page.size()) : QRectF();
+        preview->pictureBlock = {};
+        for (size_t i = 0; i < blocks.size(); ++i)
+            if (blocks[i]->type == card::Type::Picture) preview->pictureBlock = cropFor(pic, at[i].size());
+        preview->blocks = std::move(at);
+    }
     return img;
 }
 

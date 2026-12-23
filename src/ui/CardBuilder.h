@@ -23,6 +23,8 @@ namespace eqb::ui {
 struct Screenshots {
     QStringList during, latest;  // newest first
     bool operator==(const Screenshots&) const = default;
+    // Every character's screenshots are in one folder: those `during` are the ones this log says were
+    // taken by its character.
     static Screenshots find(const QString& logPath, int64_t start, int64_t end);
 };
 // A picture from a file, turned upright and no larger than it needs to be; null if it isn't one.

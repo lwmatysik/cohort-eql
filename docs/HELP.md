@@ -250,7 +250,7 @@ builder to lay it out your way. Your layout is kept for every fight.
   your own text, and Cohort's line.
 - **Move, widen, remove**: drag a block to move it, pull its right edge to widen it, press Delete to
   remove it. Or use the keyboard: arrows pick a block, Alt+arrows move it. Undo takes it back, and
-  **Standard Layout** starts over.
+  **Standard Layout** starts over (names you've hidden stay hidden).
 - **Options** for the block you click are on the right. Lists show the top few; **Include everyone**
   or **Include all** lifts that. For the whole picture: its background, your colour, and
   **Hide other players' names**.
@@ -260,13 +260,14 @@ builder to lay it out your way. Your layout is kept for every fight.
 ### A screenshot of the battle
 
 Add the **Screenshot** block, then take one in game: look for "Take a screenshot" in the game's own
-key settings. One taken during the fight, or up to a minute after, goes in by itself, even while the
-builder is open. **Choose a Screenshot** lists the game's latest ones too, or paste any picture
+key settings. One this character took during the fight, or up to a minute after, goes in by itself, even while
+the builder is open. **Choose a Screenshot** lists the game's latest ones too, or paste any picture
 (Ctrl+V), drop one in, or pick a file.
 
 **Zoom**, **Across** and **Down** choose the part to show. Check it for chat and other players' names
 before you share it; zooming in leaves them out. A screenshot belongs to that one fight: the next
-starts without, and it's never put in a picture before you've seen it in the builder.
+starts without, and it's never put in a picture before you've seen it in the builder, nor more of it
+than you saw there.
 
 ## Overlays
 
