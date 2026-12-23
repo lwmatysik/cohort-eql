@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -112,7 +113,7 @@ private:
     void run();
     void switchLog(const std::string& path, bool reset);
     void onLine(std::string_view line, uint64_t endOffset);
-    void commitPending();
+    void commitPending(bool force = false);
     void maybeAutoFollow();
 
     Options opt_;
@@ -157,6 +158,16 @@ private:
         std::optional<uint64_t> fightStart;
     };
     std::deque<Unsaved> unsaved_;
+    // What the database already has. With nothing new to store it's left alone; a place in the log
+    // that merely moved on (chat, or blows in a fight still open) is saved every few seconds - a
+    // crash before then only means reading those lines again.
+    struct Saved {
+        int64_t logId = 0;
+        uint64_t offset = 0;
+        std::string headSig;
+        std::optional<uint64_t> fightStart;
+        std::chrono::steady_clock::time_point at;
+    } saved_;
     int64_t lastFollowCheck_ = 0;
     uint64_t lineStart_ = 0;  // file offset where the next line begins
     int64_t lastLineTs_ = 0;  // the previous line's time (a login says how long since)

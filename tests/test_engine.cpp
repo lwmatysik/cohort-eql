@@ -242,3 +242,51 @@ TEST(engine_rotation_preserves_history_without_reimporting_the_replacement) {
     }
     fs::remove_all(dir);
 }
+
+TEST(engine_leaves_the_database_alone_when_nothing_is_new) {
+    const auto dir = fs::temp_directory_path() / "eqb_test_quiet_log";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto log = dir / "eqlog_First_test.txt";
+    const auto add = [&](const char* line) { std::ofstream(log, std::ios::app | std::ios::binary) << line << "\n"; };
+    for (int i = 0; i < 100; ++i) add("[Sun Jul 12 14:33:09 2026] Aelwen says, 'hail'");  // (a log's first lines are its signature)
+    add("[Sun Jul 12 14:33:10 2026] --You have looted a Large Bag from a werebat's corpse.--");
+    Engine::Options opt;
+    opt.autoFollow = false;
+    opt.dbPath = (dir / "live.sqlite").string();
+    sqlite3* db = nullptr;
+    const auto number = [&](const char* sql) {
+        sqlite3_stmt* st = nullptr;
+        int64_t n = -1;
+        if (sqlite3_prepare_v2(db, sql, -1, &st, nullptr) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int64(st, 0);
+        sqlite3_finalize(st);
+        return n;
+    };
+    {
+        Engine live(opt);
+        CHECK(live.start());
+        live.openLog(log.string());
+        CHECK(waitFor(live, [](const Snapshot& s) { return s.status.commits > 0; }));
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        CHECK_EQ(sqlite3_open(opt.dbPath.c_str(), &db), SQLITE_OK);
+        const auto before = number("PRAGMA data_version");  // (changes when anyone else writes)
+        std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        CHECK_EQ(number("PRAGMA data_version"), before);
+        // Chat only moves the place in the log on: that can wait a little...
+        add("[Sun Jul 12 14:33:11 2026] Aelwen says, 'hail'");
+        std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        CHECK_EQ(number("PRAGMA data_version"), before);
+        // ...but loot can't,
+        const auto commits = live.snapshot().status.commits;
+        add("[Sun Jul 12 14:33:12 2026] --You have looted a Large Bag from a werebat's corpse.--");
+        CHECK(waitFor(live, [&](const Snapshot& s) { return s.status.commits > commits; }));
+        CHECK_EQ(number("SELECT count(*) FROM loot"), 2);
+        add("[Sun Jul 12 14:33:13 2026] Aelwen says, 'hail'");
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        live.stop();
+    }
+    // and closing saves the place whatever moved it.
+    CHECK_EQ(number("SELECT offset FROM logs"), static_cast<int64_t>(fs::file_size(log)));
+    sqlite3_close(db);
+    fs::remove_all(dir);
+}

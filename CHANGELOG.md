@@ -14,6 +14,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   and only goes into a picture once you've seen it there.
 - The infographic counted a pet with a row of its own as another player ("#1 of 2" when it was just
   you and your pet). Pets now count with their owner.
+- Less writing to disk: Cohort saved its place in the log up to four times a second, even with nothing
+  new in it. Now it writes nothing while the log is quiet, and about a fifth as much in a fight.
 
 ## 0.12.0 - 2026-12-22
 

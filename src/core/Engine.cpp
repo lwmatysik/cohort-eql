@@ -13,6 +13,7 @@ namespace eqb {
 namespace {
 constexpr size_t kRingSize = 4000;
 constexpr size_t kUnknownCap = 20000;
+constexpr std::chrono::seconds kPlaceEvery{5};  // how often a place in the log that only moved on is saved
 constexpr uint64_t kBatchBytes = 4u << 20;     // bytes parsed per database commit
 constexpr uint64_t kSliceBytes = 128u << 10;   // bytes parsed per lock hold (~0.6 ms), so the UI never waits long
 constexpr uint64_t kCatchUpSlack = 256u << 10; // "live" once within this of EOF
@@ -230,7 +231,7 @@ void Engine::onLine(std::string_view line, uint64_t endOffset) {
     }
 }
 
-void Engine::commitPending() {
+void Engine::commitPending(bool force) {
     if (recovery_) return;  // keep the original checkpoint until replay is complete
     Pending batch;
     uint64_t offset;
@@ -244,6 +245,10 @@ void Engine::commitPending() {
         if (const auto* fight = tracker_.active()) fightStart = fight->logStart;
     }
     if (logId == 0) return;
+    if (batch.empty() && unsaved_.empty() && saved_.logId == logId && saved_.fightStart == fightStart && saved_.headSig == tailer_.signature()) {
+        if (saved_.offset == offset) return;
+        if (!force && offset > saved_.offset && std::chrono::steady_clock::now() - saved_.at < kPlaceEvery) return;
+    }
     unsaved_.push_back({std::move(batch), offset, logId, tailer_.signature(), fightStart});
     bool saved = false, failedBefore = unsaved_.size() > 1;
     while (!unsaved_.empty()) {
@@ -259,6 +264,7 @@ void Engine::commitPending() {
             return;
         }
         saved = saved || !u.batch.empty();
+        saved_ = {u.logId, u.offset, u.headSig, u.fightStart, std::chrono::steady_clock::now()};
         unsaved_.pop_front();
     }
     if (saved || failedBefore) {
@@ -275,10 +281,11 @@ void Engine::switchLog(const std::string& path, bool reset) {
         std::lock_guard lk(m_);
         tracker_.flush();
     }
-    commitPending();
+    commitPending(true);
     // What still wouldn't save belongs to the log left behind: its offset never moved past it, so
     // coming back to that log reads it again.
     unsaved_.clear();
+    saved_ = {};
 
     LogInfo info = describeLog(path);
     Store::LogRow row = store_.logFor(path, info.character, info.server);
@@ -442,7 +449,7 @@ void Engine::run() {
         std::lock_guard lk(m_);
         tracker_.flush();
     }
-    commitPending();
+    commitPending(true);
 }
 
 }  // namespace eqb
