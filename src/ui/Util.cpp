@@ -5,6 +5,8 @@
 #include "core/Knowledge.h"
 
 #include <QApplication>
+#include <QStyleOption>
+#include <QProxyStyle>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QMouseEvent>
@@ -131,6 +133,58 @@ QPalette darkPalette() {
     return p;
 }
 
+// Light, for a dark desktop: Fusion's own palette follows the desktop there, so it can be dark too.
+QPalette lightPalette() {
+    QPalette p = QApplication::style()->standardPalette();
+    if (!paletteDark(p)) return p;
+    const QColor window(0xef, 0xef, 0xef), text(0x1c, 0x1c, 0x1c);
+    p = QPalette(window);
+    p.setColor(QPalette::Window, window);
+    p.setColor(QPalette::WindowText, text);
+    p.setColor(QPalette::Base, Qt::white);
+    p.setColor(QPalette::AlternateBase, QColor(0xf5, 0xf5, 0xf5));
+    p.setColor(QPalette::Text, text);
+    p.setColor(QPalette::PlaceholderText, QColor(0x70, 0x70, 0x70));
+    p.setColor(QPalette::Button, window);
+    p.setColor(QPalette::ButtonText, text);
+    p.setColor(QPalette::BrightText, Qt::white);
+    p.setColor(QPalette::ToolTipBase, QColor(0xff, 0xff, 0xe8));
+    p.setColor(QPalette::ToolTipText, text);
+    p.setColor(QPalette::Light, Qt::white);
+    p.setColor(QPalette::Midlight, QColor(0xca, 0xca, 0xca));
+    p.setColor(QPalette::Mid, QColor(0xb8, 0xb8, 0xb8));
+    p.setColor(QPalette::Dark, QColor(0x9f, 0x9f, 0x9f));
+    p.setColor(QPalette::Shadow, QColor(0x76, 0x76, 0x76));
+    p.setColor(QPalette::Highlight, QColor(0x30, 0x8c, 0xc6));
+    p.setColor(QPalette::HighlightedText, Qt::white);
+    p.setColor(QPalette::Link, QColor(0x1a, 0x5f, 0xb4));
+    p.setColor(QPalette::LinkVisited, QColor(0x7a, 0x3e, 0xb1));
+    const QColor off(0x9a, 0x9a, 0x9a);
+    for (auto r : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) p.setColor(QPalette::Disabled, r, off);
+    p.setColor(QPalette::Disabled, QPalette::Highlight, QColor(0x91, 0x91, 0x91));
+    p.setColor(QPalette::Disabled, QPalette::Base, window);
+    return p;
+}
+
+// Fusion, with an outline round its tick boxes: on a dark desktop it draws one for dark colours,
+// and that can't be seen on light ones.
+class LightFusion : public QProxyStyle {
+public:
+    LightFusion() : QProxyStyle(QStringLiteral("Fusion")) {}
+    void drawPrimitive(PrimitiveElement e, const QStyleOption* o, QPainter* p, const QWidget* w) const override {
+        QProxyStyle::drawPrimitive(e, o, p, w);
+        if (e != PE_IndicatorCheckBox && e != PE_IndicatorRadioButton) return;
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        p->setPen(o->palette.color(QPalette::Shadow));
+        p->setBrush(Qt::NoBrush);
+        const QRectF r = QRectF(o->rect).adjusted(0.5, 0.5, -0.5, -0.5);
+        if (e == PE_IndicatorCheckBox) p->drawRoundedRect(r, 2, 2);
+        else p->drawEllipse(r);
+        p->restore();
+    }
+};
+
 // Whether you (or, following the system, the system) want dark; the system's own wish where it
 // says one, else whatever its theme draws.
 bool wantDark(Appearance mode, const QPalette& native) {
@@ -159,8 +213,11 @@ void applyAppearance() {
     QPalette p = QGuiApplication::palette();
     bool forced = false;
     if (paletteDark(p) != wantDark(mode, p)) {  // the native style can't: Fusion can draw either
+        const bool dark = wantDark(mode, p);
         QApplication::setStyle(QStringLiteral("Fusion"));
-        p = wantDark(mode, p) ? darkPalette() : QApplication::style()->standardPalette();
+        const bool ownLight = !dark && paletteDark(QApplication::style()->standardPalette());
+        p = dark ? darkPalette() : lightPalette();
+        if (ownLight) QApplication::setStyle(new LightFusion);
         forced = true;
     }
     // Some setups - an AppImage's Qt on a dark KDE theme - take the dark colours but keep the light

@@ -1,6 +1,7 @@
 #include "ui/DocDialog.h"
 
 #include <QAbstractTextDocumentLayout>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFontDatabase>
@@ -9,6 +10,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
@@ -34,7 +36,11 @@ class DocView : public QWidget {
 public:
     DocView(const DocDialog::Page& p, QWidget* parent) : QWidget(parent) {
         view_ = new QTextBrowser(this);
-        view_->setOpenExternalLinks(true);
+        view_->setOpenLinks(false);
+        connect(view_, &QTextBrowser::anchorClicked, this, [this](const QUrl& u) {
+            if (u.isRelative() && u.hasFragment()) jumpToHeading(u.fragment());
+            else QDesktopServices::openUrl(u);
+        });
         QFile f(p.resource);
         const QString text = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : tr("(missing: %1)").arg(p.resource);
         if (p.markdown) {
@@ -172,6 +178,13 @@ private:
         searching ? toc_->expandAll() : toc_->collapseAll();
     }
 
+    // "#your-data": the heading "Your data", as on the site and GitHub. (Qt gives headings no anchors.)
+    void jumpToHeading(const QString& anchor) {
+        static const QRegularExpression other("[^\\w\\- ]", QRegularExpression::UseUnicodePropertiesOption);
+        for (size_t i = 0; i < sections_.size(); ++i)
+            if (sections_[i].title.toLower().remove(other).replace(' ', '-') == anchor) return jumpToSection(static_cast<int>(i));
+    }
+
     void jumpToSection(int i) {
         if (i < 0 || i >= static_cast<int>(sections_.size())) return;
         const int at = sections_[static_cast<size_t>(i)].start;
@@ -182,9 +195,13 @@ private:
                 mark();
                 return;
             }
-        const QTextBlock b = view_->document()->findBlock(at);
-        const QRectF r = view_->document()->documentLayout()->blockBoundingRect(b);
-        view_->verticalScrollBar()->setValue(static_cast<int>(r.top()));
+        // A long page is laid out bit by bit, and the scroll bar only reaches as far as that has got:
+        // asking where the last line is lays out the rest.
+        auto* layout = view_->document()->documentLayout();
+        QScrollBar* sb = view_->verticalScrollBar();
+        const double bottom = layout->blockBoundingRect(view_->document()->lastBlock()).bottom() + view_->document()->documentMargin();
+        sb->setMaximum(std::max(sb->maximum(), static_cast<int>(bottom) - view_->viewport()->height()));
+        sb->setValue(static_cast<int>(layout->blockBoundingRect(view_->document()->findBlock(at)).top()));
     }
 
     // Every match of what's typed: the phrase as typed, or, if that's nowhere, each of its words.
