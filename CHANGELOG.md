@@ -10,6 +10,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   items and AAs, as those on you already did. Spirit of the Puma ran out at 1:00 instead of 3:00.
 - Your own buff wearing off no longer ends the countdown of the same buff on your pet or a friend.
 - Short buffs' learned lengths were up to six seconds short.
+- Right-click the log's name in the status bar to show the file in your file manager (Explorer,
+  Finder, Dolphin...) or copy its path.
 
 ## 0.13.0 - 2026-12-23
 

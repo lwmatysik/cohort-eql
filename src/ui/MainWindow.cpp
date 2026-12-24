@@ -255,6 +255,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     statusChar_ = new QLabel(this);
     statusZone_ = new QLabel(this);
     statusBar()->addWidget(statusMain_, 1);
+    platform::addFileMenu(statusMain_, [this] { return U(engine_.snapshot().status.path); });
     stats_ = new StatusStats(engine_, db_.path(), this);
     stats_->traffic = [this]() -> std::optional<std::pair<qint64, qint64>> {
         if (!phone_->on()) return std::nullopt;
@@ -898,7 +899,7 @@ void MainWindow::onTimer() {
         statusMain_->setText(tr("Importing history... %1%")
                                  .arg(st.size ? 100.0 * static_cast<double>(st.offset) / static_cast<double>(st.size) : 0.0, 0, 'f', 0));
     else statusMain_->setText(tr("Live: %1").arg(U(fromPath(toPath(st.path).filename()))));  // the folder's in the tooltip
-    statusMain_->setToolTip(U(st.path));
+    statusMain_->setToolTip(st.path.empty() ? QString() : U(st.path) + "\n" + tr("Right-click to show it in its folder or copy its path"));
     statusChar_->setText(st.character.empty() ? QString() : U(st.character) + " @ " + U(st.server));
     statusZone_->setText(U(s.session.zone));
 

@@ -1,8 +1,21 @@
 #include "ui/Platform.h"
 
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QMenu>
+#include <QProcess>
+#include <QUrl>
 #include <QWidget>
 #include <QWindow>
+
+#ifdef EQB_HAVE_DBUS
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#endif
 
 #include <cstring>
 
@@ -102,6 +115,52 @@ void setLayerMargin([[maybe_unused]] QWidget* w, [[maybe_unused]] const QPoint& 
     if (auto* lw = LayerShellQt::Window::get(w->windowHandle()))
         lw->setMargins(QMargins(std::max(0, margin.x()), std::max(0, margin.y()), 0, 0));
 #endif
+}
+
+void showInFolder(const QString& path) {
+    const QFileInfo file(path);
+    const auto openFolder = [dir = file.absolutePath()] { QDesktopServices::openUrl(QUrl::fromLocalFile(dir)); };
+    if (!file.exists()) return openFolder();
+#if defined(Q_OS_WIN)
+    // Explorer reads its own command line: the quotes go round the path alone, not the whole argument.
+    QProcess p;
+    p.setProgram(QStringLiteral("explorer.exe"));
+    p.setNativeArguments(QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(file.absoluteFilePath())));
+    if (!p.startDetached()) openFolder();
+#elif defined(Q_OS_MACOS)
+    if (!QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), file.absoluteFilePath()})) openFolder();
+#elif defined(EQB_HAVE_DBUS)
+    auto call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("/org/freedesktop/FileManager1"),
+                                               QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("ShowItems"));
+    call << QStringList{QString::fromLatin1(QUrl::fromLocalFile(file.absoluteFilePath()).toEncoded())} << QString();
+    auto* reply = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), qApp);
+    QObject::connect(reply, &QDBusPendingCallWatcher::finished, qApp, [openFolder](QDBusPendingCallWatcher* w) {
+        if (w->isError()) openFolder();
+        w->deleteLater();
+    });
+#else
+    openFolder();
+#endif
+}
+
+void addFileMenu(QWidget* w, std::function<QString()> path) {
+    w->setContextMenuPolicy(Qt::CustomContextMenu);
+    QObject::connect(w, &QWidget::customContextMenuRequested, w, [w, path = std::move(path)](const QPoint& at) {
+        const QString file = path();
+        if (file.isEmpty()) return;
+        auto* menu = new QMenu(w);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+#if defined(Q_OS_WIN)
+        const QString show = QObject::tr("Show in Explorer");
+#elif defined(Q_OS_MACOS)
+        const QString show = QObject::tr("Show in Finder");
+#else
+        const QString show = QObject::tr("Show in File Manager");
+#endif
+        menu->addAction(show, w, [file] { showInFolder(file); });
+        menu->addAction(QObject::tr("Copy Path"), w, [file] { QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(file)); });
+        menu->popup(w->mapToGlobal(at));
+    });
 }
 
 }  // namespace eqb::ui::platform

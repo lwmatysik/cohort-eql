@@ -4,6 +4,8 @@
 #include <QPoint>
 #include <QString>
 
+#include <functional>
+
 class QWidget;
 
 namespace eqb::ui::platform {
@@ -24,5 +26,12 @@ OverlayMode overlayMode();
 // top-left corner, offset by `margin`. Only valid when overlayMode() == Layer.
 bool makeOverlayLayer(QWidget* w, const QPoint& margin);
 void setLayerMargin(QWidget* w, const QPoint& margin);
+
+// Opens the system's file manager at a file, with it selected where that's possible: Explorer,
+// Finder, or on Linux whichever one answers on D-Bus (else just the folder, as xdg-open would).
+void showInFolder(const QString& path);
+// Right-clicking `w` offers to show that file in its folder, or copy its path. No menu while `path`
+// gives an empty string.
+void addFileMenu(QWidget* w, std::function<QString()> path);
 
 }  // namespace eqb::ui::platform
