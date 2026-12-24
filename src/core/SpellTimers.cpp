@@ -9,6 +9,8 @@
 namespace eqb {
 
 namespace {
+// Not known to be on anyone else.
+bool maybeYours(const eqb::SpellTimers::Timer& t) { return t.target.empty() || t.target == "You"; }
 constexpr int64_t kResistWindow = 3000;   // a resist this soon after the cast went off takes it back
 constexpr int64_t kSelfBuffWindow = 5000;  // a landing on you this soon after: the buff tile has it
 constexpr int64_t kLandWindow = 6000;      // a landing on someone this soon after: it's this cast's
@@ -63,6 +65,8 @@ int64_t SpellTimers::durationMs(const std::string& spell) {
     if (f.detrimental && book > 0 && (!learned || *learned <= book))
         if (const auto s = stretch()) return std::max<int64_t>(learned.value_or(0), std::llround(static_cast<double>(book) * *s)) * kTick;
     if (learned) return *learned * kTick;
+    if (!f.detrimental && f.secs > 0 && buffLength_)
+        if (const int64_t ms = buffLength_(spell, f.name); ms > 0) return ms;
     return f.secs * 1000;
 }
 
@@ -147,8 +151,10 @@ void SpellTimers::resisted(const std::string& spell, int64_t now) {
 }
 
 void SpellTimers::landedOnYou(const std::string& spell, int64_t now) {
-    if (casting_ == spell) casting_.clear();
-    drop([&](const Timer& t) { return !t.ability && t.spell == spell && now - t.start < kSelfBuffWindow; });
+    // (The landing line may name it without the rank you cast.)
+    const auto same = [&](const std::string& s) { return s == spell || baseName(s) == spell; };
+    if (same(casting_)) casting_.clear();
+    drop([&](const Timer& t) { return !t.ability && maybeYours(t) && same(t.spell) && now - t.start < kSelfBuffWindow; });
 }
 
 bool SpellTimers::isMine(const std::string& cast, const std::string& spell, std::string_view line) {
@@ -187,7 +193,7 @@ void SpellTimers::landedOn(const std::string& target, const std::string& spell, 
 }
 
 void SpellTimers::fadedFromYou(const std::string& spell) {
-    drop([&](const Timer& t) { return !t.ability && t.spell == spell; });
+    drop([&](const Timer& t) { return !t.ability && maybeYours(t) && t.spell == spell; });
 }
 
 void SpellTimers::wornOffOf(const std::string& spell, const std::string& target) {
@@ -207,7 +213,7 @@ void SpellTimers::overwrittenOn(const std::string& spell, const std::string& tar
 void SpellTimers::line(std::string_view text) {
     if (timers_.empty()) return;
     drop([&](const Timer& t) {
-        if (t.ability) return false;
+        if (t.ability || !maybeYours(t)) return false;
         const Facts& f = facts(t.spell);
         return !f.fades.empty() && ieq(f.fades, trim(text));
     });

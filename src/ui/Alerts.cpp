@@ -46,7 +46,7 @@ constexpr size_t kRecentCap = 200;
 constexpr qint64 kLootRepeatMs = 10 * 60 * 1000;  // the same item again this soon: no second fanfare
 
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
-constexpr qint64 kFadeLag = 6500;  // ms: how long after a buff ends its fade line shows, typically
+constexpr qint64 kFadeLag = 4500;  // ms: how long after a buff ends its fade line shows, typically
 
 // "3 days", "8 hours", "22 minutes", "6:40" - how a respawn reads in a sentence.
 QString roughDuration(int64_t s) {
@@ -214,6 +214,11 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
           }
           return f;
       }) {
+    // Your buffs on others last as long as on you, not as long as the wiki says.
+    timers_.setBuffLength([this](const std::string& cast, const std::string& name) -> int64_t {
+        if (spellInfo(U(cast)).bad) return 0;
+        return buffDurationMs(U(buffRuns_.count(cast) || name.empty() ? cast : name), true);
+    });
     QSettings& cfg = settings();
     builtins_.upgrade = cfg.value("Alerts/LootUpgrade", true).toBool();
     builtins_.huntFound = cfg.value("Alerts/HuntFound", true).toBool();
@@ -399,15 +404,21 @@ void AlertCenter::poll(const Snapshot& s) {
         known_.clear();
         for (const QString& n : settings().value("KnownSpells/" + who).toStringList()) known_.insert(S(n));
         durationSamples_.clear();
-        for (const QVariant& v : settings().value("BuffDurations3/" + who).toList()) durationSamples_.push_back(v.toDouble());
-        // (The "3" keys: buff lengths without the fade's lag or zoning time; earlier ones ran long,
-        // so they're learned again, from the log's last week.)
-        samplesUpTo_ = settings().value("BuffDurationsUpTo3/" + who, 0).toLongLong();
+        for (const QVariant& v : settings().value("BuffDurations4/" + who).toList()) durationSamples_.push_back(v.toDouble());
+        // (The "4" keys: buff lengths without the fade's lag or zoning time. Those before took off a
+        // little too much, so they're learned again from the log's last week - but for the long ones,
+        // where a tick is nothing and a week may not show them.)
+        const bool fromBefore = !settings().contains("BuffDurationsUpTo4/" + who);
+        if (fromBefore)
+            for (const QVariant& v : settings().value("BuffDurations3/" + who).toList()) durationSamples_.push_back(v.toDouble());
+        samplesUpTo_ = settings().value("BuffDurationsUpTo4/" + who, 0).toLongLong();
         buffRuns_.clear();
-        settings().beginGroup("BuffTicks3/" + who);
-        for (const QString& spell : settings().childKeys())
+        settings().beginGroup((fromBefore ? "BuffTicks3/" : "BuffTicks4/") + who);
+        for (const QString& spell : settings().childKeys()) {
+            if (fromBefore && spellInfo(spell).secs < 600) continue;
             for (const QString& part : settings().value(spell).toString().split(',', Qt::SkipEmptyParts))
                 if (const QStringList tn = part.split(':'); tn.size() == 2) buffRuns_[S(spell)][tn[0].toInt()] = tn[1].toInt();
+        }
         settings().endGroup();
         buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
         rebuildPending_ = true;  // what's running now, from the log's recent past - once your trio's known
@@ -953,7 +964,7 @@ bool AlertCenter::buffOver(const Buff& b, qint64 now, qint64 grace) {
 void AlertCenter::saveRuns(const std::string& spell) {
     QStringList parts;
     for (const auto& [ticks, n] : buffRuns_[spell]) parts << QString("%1:%2").arg(ticks).arg(n);
-    settings().setValue("BuffTicks3/" + character_ + "/" + U(spell), parts.join(','));
+    settings().setValue("BuffTicks4/" + character_ + "/" + U(spell), parts.join(','));
 }
 
 // Spell Casting Reinforcement bought (a rank up): your beneficial spells last longer by its share
@@ -973,7 +984,7 @@ void AlertCenter::onReinforcement(int rank) {
     buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
     QVariantList all;
     for (double r : durationSamples_) all << r;
-    settings().setValue("BuffDurations3/" + character_, all);
+    settings().setValue("BuffDurations4/" + character_, all);
 }
 
 void AlertCenter::sampleDuration(const Buff& b, qint64 now) {
@@ -981,11 +992,11 @@ void AlertCenter::sampleDuration(const Buff& b, qint64 now) {
     if (info.secs < 60 || character_.isEmpty()) return;  // short ones say too little
     if (now <= samplesUpTo_) return;  // already counted (the replay goes over the same week each start)
     samplesUpTo_ = now;
-    settings().setValue("BuffDurationsUpTo3/" + character_, samplesUpTo_);
+    settings().setValue("BuffDurationsUpTo4/" + character_, samplesUpTo_);
     // This spell's own length, in ticks.
     auto& runs = buffRuns_[S(b.spell)];
-    // In ticks: the fade line comes 4-9 s after a buff ends (Endure Magic's 40:30 faded at 40:34
-    // to 40:39), so take that off and round.
+    // In ticks: the fade line comes up to 9 s after a buff ends (Endure Magic's 40:30 faded at 40:34
+    // to 40:39, Spirit of the Puma's 3:00 at 3:00 to 3:06), so take that off and round.
     ++runs[static_cast<int>(std::max<qint64>(0, now - b.start - kFadeLag + 3000) / 6000)];
     saveRuns(S(b.spell));
     durationSamples_.push_back(static_cast<double>(now - b.start) / (info.secs * 1000.0));
@@ -993,7 +1004,7 @@ void AlertCenter::sampleDuration(const Buff& b, qint64 now) {
     buffFactor_ = durationFactor(durationSamples_).value_or(1.0);
     QVariantList all;
     for (double r : durationSamples_) all << r;
-    settings().setValue("BuffDurations3/" + character_, all);
+    settings().setValue("BuffDurations4/" + character_, all);
 }
 
 void AlertCenter::loadReuse() {

@@ -17,6 +17,8 @@ SpellTimers::Facts spellBook(const std::string& spell) {
         f = {54, 2.5, "Vampiric Curse", "Someone pales.", "", true};
     } else if (spell == "Quickness") {
         f = {660, 3.1, "Quickness", "Someone feels much faster.", "Your speed returns to normal."};
+    } else if (spell == "Spirit of the Puma X" || spell == "Spirit of the Puma") {
+        f = {60, 1.0, "Spirit of the Puma", "Target growls with the spirit of the puma.", "The spirit of the puma departs."};
     } else if (spell == "Chilling Embrace") {
         f = {36, 2.5, "Chilling Embrace", "Someone is wracked by an icy chill.", "", true};
     } else if (spell == "Lifetap") {
@@ -380,4 +382,33 @@ TEST(ability_reuse_override) {
     CHECK(!t.reuse("Harm Touch"));
     t.setLearnedReuse("Harm Touch", 1200);  // from an earlier run
     CHECK(t.reuse("Harm Touch") == std::optional<int64_t>(1200));
+}
+
+// As in a real fight: Puma on yourself, then on your pet, both three minutes and not the book's one.
+TEST(spell_timers_a_buff_on_your_pet_lasts_as_long_as_yours) {
+    SpellTimers t(spellBook);
+    t.setBuffLength([](const std::string& cast, const std::string& name) -> int64_t {
+        return cast == "Spirit of the Puma X" && name == "Spirit of the Puma" ? 180 * S : 0;
+    });
+    int64_t at = cast(t, "Spirit of the Puma X", 0);
+    t.landedOnYou("Spirit of the Puma", at + 100);  // (named without its rank)
+    CHECK(t.timers().empty());                      // the buff tile has it
+    at = cast(t, "Spirit of the Puma X", 3 * S);
+    t.landedOn("Kabann", "Spirit of the Puma", "Kabann growls with the spirit of the puma.", at);
+    const auto* pet = find(t, "Spirit of the Puma X", "Kabann");
+    CHECK(pet != nullptr);
+    if (!pet) return;
+    CHECK_EQ(pet->end - pet->start, 180 * S);
+    // Yours again a moment later, and yours running out: the pet's goes on.
+    cast(t, "Spirit of the Puma X", 6 * S);
+    t.landedOnYou("Spirit of the Puma", 7 * S + 100);
+    CHECK_EQ(t.timers().size(), size_t(1));
+    t.line("The spirit of the puma departs.");
+    t.fadedFromYou("Spirit of the Puma X");
+    CHECK(find(t, "Spirit of the Puma X", "Kabann") != nullptr);
+    t.wornOffOf("Spirit of the Puma", "Kabann");
+    CHECK(t.timers().empty());
+    // Nothing learned of a buff: the book's time.
+    at = cast(t, "Quickness", 300 * S);
+    CHECK_EQ(t.timers()[0].end - t.timers()[0].start, 660 * S);
 }

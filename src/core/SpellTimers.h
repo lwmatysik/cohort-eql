@@ -40,6 +40,10 @@ public:
     };
 
     explicit SpellTimers(Lookup lookup);
+    // How long a buff of yours really lasts, in ms (what yours have lasted, your focus and AAs): asked
+    // with the spell as cast and as the knowledge names it. 0: go by the book.
+    using BuffLength = std::function<int64_t(const std::string& cast, const std::string& name)>;
+    void setBuffLength(BuffLength f) { buffLength_ = std::move(f); }
 
     // --- your spells
     void castBegin(const std::string& spell, int64_t now);
@@ -55,7 +59,9 @@ public:
     // "Your X spell on Y has been overwritten.": it's gone too, but its run says nothing about how
     // long it lasts.
     void overwrittenOn(const std::string& spell, const std::string& target);
-    void line(std::string_view text);  // any line: a spell's wear-off message ends its timer
+    // Any line: a spell's wear-off message ends its timer - yours: it's said to whom the spell was on,
+    // so your pet's or a friend's goes on.
+    void line(std::string_view text);
     void died(const std::string& who);  // their spells went with them
     void zoned();                       // and every mob's, leaving
     bool tick(int64_t now);  // a cast went off, timers long run out dropped; true if anything changed
@@ -117,6 +123,7 @@ private:
     void know(const std::string& ability);
 
     Lookup lookup_;
+    BuffLength buffLength_;
     mutable std::map<std::string, Facts> facts_;
     std::vector<Timer> timers_;
     uint64_t nextId_ = 1, changes_ = 0;

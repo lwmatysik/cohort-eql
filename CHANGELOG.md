@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- Buffs you cast on your pet or a friend count down the time they really last, with your focus
+  items and AAs, as those on you already did. Spirit of the Puma ran out at 1:00 instead of 3:00.
+- Your own buff wearing off no longer ends the countdown of the same buff on your pet or a friend.
+- Short buffs' learned lengths were up to six seconds short.
+
 ## 0.13.0 - 2026-12-23
 
 - **Make the fight infographic your own** (Combat > Share > Customize Infographic): drag its blocks
