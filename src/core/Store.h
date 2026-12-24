@@ -72,6 +72,9 @@ public:
     bool planArchive(int64_t logId, const std::vector<ArchivePart>& parts, const std::string& newSignature);
     bool finishArchive(int64_t logId);
     void settleArchive(int64_t logId, const std::string& path);
+    // What the zips themselves say, when this database doesn't know (it was lost, or is an older
+    // copy). `signature`: the log's start now, if the file begins elsewhere than was thought.
+    bool adoptArchives(int64_t logId, const std::vector<ArchivePart>& parts, const std::optional<std::string>& signature);
 
     // Persist one batch of records and the new checkpoint atomically.
     bool commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p,

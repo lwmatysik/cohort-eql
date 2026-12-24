@@ -88,6 +88,9 @@ public:
         int encounterTimeout = 15;
         bool autoFollow = true;  // switch to whichever character log was written to most recently
         std::shared_ptr<const Parser::SpellMessages> spellMessages;  // from the item knowledge, if there is any
+        // The archived parts that come before this log file, going by the zips themselves; nothing if
+        // none of them fits it.
+        std::function<std::optional<std::vector<ArchivePart>>(const std::string& log)> findArchives;
         std::function<bool(const ArchivePart&, std::string&)> unpack;  // reads an archived part of a log back
     };
 

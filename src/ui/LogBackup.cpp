@@ -7,12 +7,15 @@
 #include <QFileInfo>
 #include <QObject>
 #include <QSaveFile>
+#include <QStandardPaths>
 
 #include <algorithm>
+#include <optional>
 #include <string_view>
 
 #include "core/GameSettings.h"
 #include "core/Replay.h"
+#include "core/Tailer.h"
 #include "core/Timestamp.h"
 
 namespace eqb::ui {
@@ -33,7 +36,8 @@ uint32_t get16(const QByteArray& s, qsizetype at) {
 uint32_t get32(const QByteArray& s, qsizetype at) { return get16(s, at) | get16(s, at + 2) << 16; }
 
 // One file in a zip. Empty when it worked, else why not; `packed` is the zip's size.
-QString writeZip(std::string_view text, const QString& fileName, const QDateTime& when, const QString& zip, qint64& packedSize) {
+QString writeZip(std::string_view text, const QString& fileName, const QDateTime& when, const QString& zip, qint64& packedSize,
+                 const QByteArray& place = {}) {
     const uint32_t crc = gamesettings::crc32(text);
     // Qt's: four bytes of length and zlib's two of header, the deflated data, zlib's four of checksum.
     const QByteArray packed = qCompress(reinterpret_cast<const uchar*>(text.data()), static_cast<qsizetype>(text.size()), 6);
@@ -52,14 +56,15 @@ QString writeZip(std::string_view text, const QString& fileName, const QDateTime
         put32(s, static_cast<uint32_t>(data));
         put32(s, static_cast<uint32_t>(text.size()));
         put16(s, static_cast<uint32_t>(name.size()));
-        put16(s, 8);       // the extra field
+        put16(s, static_cast<uint32_t>(8 + place.size()));  // the extra field
     };
     QByteArray head, tail;
     // In it, zlib's checksum under an id of Cohort's own (others skip it): with that, Qt can unpack it.
     QByteArray extra;
     put16(extra, kZlibChecksum);
-    put16(extra, 4);
+    put16(extra, static_cast<uint32_t>(4 + place.size()));
     extra += packed.last(kAfter);
+    extra += place;  // an archived part: where in the log it belongs (Place)
     put32(head, 0x04034b50);
     common(head);
     head += name + extra;
@@ -88,6 +93,34 @@ QString writeZip(std::string_view text, const QString& fileName, const QDateTime
         return QObject::tr("couldn't write %1: %2").arg(QFileInfo(zip).fileName(), out.errorString());
     packedSize = head.size() + data + tail.size();
     return {};
+}
+
+// Where an archived part belongs, kept in its zip: its positions, how it starts, and how the log goes
+// on after it (as Tailer::signatureOf puts them).
+struct Place {
+    ArchivePart part;
+    std::string starts, next;
+};
+QByteArray placeText(const ArchivePart& p, std::string_view text, std::string_view after) {
+    return QByteArray::number(static_cast<qulonglong>(p.start)) + ';' + QByteArray::number(static_cast<qulonglong>(p.end)) + ';' +
+           QByteArray::fromStdString(Tailer::signatureOf(text)) + ';' + QByteArray::fromStdString(Tailer::signatureOf(after));
+}
+std::optional<Place> placeOf(const QString& zip) {
+    QFile f(zip);
+    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QByteArray z = f.read(4096);
+    if (z.size() < 30 || get32(z, 0) != 0x04034b50) return std::nullopt;
+    const qsizetype extra = 30 + static_cast<qsizetype>(get16(z, 26)), size = static_cast<qsizetype>(get16(z, 28));
+    if (size < 8 || extra + size > z.size() || get16(z, extra) != kZlibChecksum) return std::nullopt;
+    const QList<QByteArray> says = z.mid(extra + 8, size - 8).split(';');
+    if (says.size() != 4) return std::nullopt;
+    Place p;
+    bool a = false, b = false;
+    p.part = {says[0].toULongLong(&a), says[1].toULongLong(&b), zip.toStdString(), get32(z, 14)};
+    p.starts = says[2].toStdString();
+    p.next = says[3].toStdString();
+    if (!a || !b || p.part.end <= p.part.start || p.starts.empty()) return std::nullopt;
+    return p;
 }
 
 int64_t stampOf(std::string_view line, TimestampParser& ts) {
@@ -132,7 +165,7 @@ bool unpackLogPart(const ArchivePart& part, std::string& text) {
     const auto packed = static_cast<qsizetype>(get32(z, 18));
     const uint32_t size = get32(z, 22);
     const qsizetype extra = 30 + static_cast<qsizetype>(get16(z, 26)), data = extra + static_cast<qsizetype>(get16(z, 28));
-    if (size != part.end - part.start || data - extra != 8 || data > z.size() || packed > z.size() - data) return false;
+    if (size != part.end - part.start || data - extra < 8 || data > z.size() || packed > z.size() - data) return false;
     if (get16(z, extra) != kZlibChecksum) return false;  // zipped again by something else
     QByteArray in;
     in.reserve(packed + 10);
@@ -146,6 +179,50 @@ bool unpackLogPart(const ArchivePart& part, std::string& text) {
     if (gamesettings::crc32(text) == part.crc) return true;
     text.clear();
     return false;
+}
+
+QString archiveDir() { return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/log-archives"; }
+
+std::optional<std::vector<ArchivePart>> findArchives(const QString& dir, const QString& log) {
+    std::vector<Place> all;
+    const QString mine = QFileInfo(log).completeBaseName() + " ";
+    for (const QFileInfo& f : QDir(dir).entryInfoList({"*.zip"}, QDir::Files, QDir::Name))
+        if (f.fileName().startsWith(mine))
+            if (auto p = placeOf(f.absoluteFilePath())) all.push_back(std::move(*p));
+    // Where the file begins: right after a part, or (put back as it was) at the start of one.
+    const std::string file = log.toStdString();
+    std::optional<uint64_t> at;
+    std::string starts;
+    for (const Place& p : all) {
+        const bool after = !p.next.empty() && Tailer::startsAs(file, p.next);
+        if (!after && !Tailer::startsAs(file, p.starts)) continue;
+        const uint64_t here = after ? p.part.end : p.part.start;
+        if (at && *at != here) return std::nullopt;  // two answers: neither
+        at = here;
+        starts = after ? p.next : p.starts;
+    }
+    if (!at) return std::nullopt;
+    // Back from there, part by part: the one that goes on as the next one starts. (A log the player
+    // started afresh doesn't follow on that way; then the only one in the right place.)
+    std::vector<ArchivePart> parts;
+    for (uint64_t end = *at; end > 0;) {
+        const Place *best = nullptr, *other = nullptr;
+        bool several = false;
+        for (const Place& p : all) {
+            if (p.part.end != end) continue;
+            if (p.next == starts) best = &p;
+            else if (other && other->part.crc != p.part.crc) several = true;
+            else other = &p;
+        }
+        if (!best && !several) best = other;
+        if (!best) break;  // that one's gone
+        parts.push_back(best->part);
+        end = best->part.start;
+        starts = best->starts;
+    }
+    if (parts.empty() && *at > 0) return std::nullopt;
+    std::reverse(parts.begin(), parts.end());
+    return parts;
 }
 
 int64_t logStart(const QString& log) {
@@ -218,10 +295,10 @@ LogArchiving archiveParts(const QString& log, uint64_t base, int64_t before, int
         QString zip = QDir(dir).filePath(stem + ".zip");
         for (int n = 2; QFileInfo::exists(zip); ++n) zip = QDir(dir).filePath(stem + QStringLiteral(" (%1).zip").arg(n));
         qint64 packed = 0;
-        const QString why = writeZip(text, stem + ".txt", QDateTime::fromSecsSinceEpoch(p.to), zip, packed);
+        const ArchivePart part{base + p.start, base + p.end, zip.toStdString(), gamesettings::crc32(text)};
+        const QString why = writeZip(text, stem + ".txt", QDateTime::fromSecsSinceEpoch(p.to), zip, packed, placeText(part, text, all.substr(p.end)));
         if (!why.isEmpty()) return fail(why);
         written << zip;
-        const ArchivePart part{base + p.start, base + p.end, zip.toStdString(), gamesettings::crc32(text)};
         // Read back from the disk and compared, byte for byte, before a line leaves the log.
         if (!unpackLogPart(part, back) || back != text) return fail(QObject::tr("%1 didn't read back as it was written").arg(QFileInfo(zip).fileName()));
         r.parts.push_back(part);

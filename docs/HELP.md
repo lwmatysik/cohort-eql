@@ -490,6 +490,8 @@ last 30 days, 90 days, 6 months or a year. The window says how much that takes o
   re-importing loses that part of your history, and those fights lose their Combat Log lines. Cohort
   warns you before a re-import if one is missing. Don't rename, move or re-zip them; copying them
   somewhere else as well is fine.
+- **If Cohort's database is ever lost**, it finds the zips in that folder by itself and reads your
+  whole history from them and the log again.
 - Other programs that read your log only see what's left in it. To give them the older lines, unzip
   the archives: they're plain text.
 - A log that goes back further than yours can't be merged into it once yours is archived.

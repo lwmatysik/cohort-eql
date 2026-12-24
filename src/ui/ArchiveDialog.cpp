@@ -11,7 +11,6 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QStandardPaths>
 #include <QThread>
 #include <QVBoxLayout>
 
@@ -116,7 +115,7 @@ void archiveOldLines(QWidget* parent, Engine& engine) {
         bar->show();
         // Cut only where the log was quiet longer than a fight can pause.
         const int gap = std::max(60, settings().value("EncounterTimeout", 15).toInt() + 5);
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/log-archives";
+        const QString dir = archiveDir();
         auto* work = QThread::create([&made, &engine, log, base, cut = before(), gap, dir] {
             made = archiveParts(log, base, cut, gap, dir);
             if (!made.error.isEmpty()) return;

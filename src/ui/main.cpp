@@ -140,6 +140,7 @@ int main(int argc, char** argv) {
     if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages(), ui::knowledge().petSpells());
     opt.dbPath = dbPath;
     opt.unpack = ui::unpackLogPart;
+    opt.findArchives = [](const std::string& log) { return ui::findArchives(ui::archiveDir(), ui::U(log)); };
     opt.encounterTimeout = cfg.value("EncounterTimeout", 15).toInt();
     opt.autoFollow = cfg.value("AutoFollow", true).toBool();
     startupMark("knowledge opened");

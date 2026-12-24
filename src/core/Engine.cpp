@@ -139,8 +139,11 @@ std::string Engine::shorten(const std::vector<ArchivePart>& parts) {
 void Engine::loadPart() {
     while (archivePos_ < base() && !(archivePos_ >= partStart_ && archivePos_ < partEnd_)) {
         const ArchivePart* part = nullptr;
-        for (const auto& p : archives_->parts)
+        uint64_t next = base();  // where the parts go on, if one's missing here
+        for (const auto& p : archives_->parts) {
             if (archivePos_ >= p.start && archivePos_ < p.end) part = &p;
+            if (p.start > archivePos_) next = std::min(next, p.start);
+        }
         if (part && archives_->unpack && archives_->unpack(*part, partText_) && partText_.size() == part->end - part->start) {
             partStart_ = part->start;
             partEnd_ = part->end;
@@ -148,7 +151,7 @@ void Engine::loadPart() {
         }
         // Gone or damaged: its lines can't be had, but the rest of the log can.
         std::lock_guard lk(m_);
-        archivePos_ = part ? part->end : base();
+        archivePos_ = part ? part->end : next;
         lineStart_ = archivePos_;
         ++status_.lostParts;
         version_++;
@@ -394,9 +397,24 @@ void Engine::switchLog(const std::string& path, bool reset) {
     LogInfo info = describeLog(path);
     Store::LogRow row = store_.logFor(path, info.character, info.server);
     store_.settleArchive(row.id, path);  // an archiving a crash interrupted: done, or never happened
-    row = store_.logFor(path, info.character, info.server);
     auto archives = std::make_shared<LogArchives>();
     archives->parts = store_.archives(row.id);
+    // The zips say where they belong. If the database was lost or put back from an older copy, or the
+    // data folder moved, they know better. Positions don't change, so what was read stays read.
+    if (opt_.findArchives) {
+        if (auto found = opt_.findArchives(path)) {
+            LogArchives there;
+            there.parts = std::move(*found);
+            const bool moved = there.base() != archives->base();
+            const bool lost = std::any_of(archives->parts.begin(), archives->parts.end(), [](const ArchivePart& p) {
+                std::error_code ec;
+                return !std::filesystem::exists(toPath(p.path), ec);
+            });
+            if ((moved || lost) && store_.adoptArchives(row.id, there.parts, moved ? std::optional(Tailer::signatureOf(path)) : std::nullopt))
+                archives->parts = store_.archives(row.id);
+        }
+    }
+    row = store_.logFor(path, info.character, info.server);
     archives->unpack = opt_.unpack;
     if (reset) {
         store_.resetLog(row.id);

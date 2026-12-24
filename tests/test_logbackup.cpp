@@ -7,10 +7,13 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "check.h"
+#include "core/Engine.h"
 #include "core/GameSettings.h"
 #include "ui/LogBackup.h"
 
@@ -113,4 +116,76 @@ TEST(log_archive_cuts_between_fights_and_reads_back) {
     CHECK(!unpackLogPart(r.parts[0], one));
     QFile::remove(zip);
     CHECK(!unpackLogPart(r.parts[0], one));
+}
+
+namespace {
+QByteArray fights(const QDateTime& first, int from, int to) {
+    QByteArray text;
+    for (int i = from; i < to; ++i)
+        text += "[" + QLocale::c().toString(first.addSecs(i * 600), "ddd MMM dd HH:mm:ss yyyy").toLatin1() +
+                "] --You have looted a Rat Ear from a rat's corpse.--\r\n";
+    return text;
+}
+int lootAfterOpening(const QString& db, const QString& log, const QString& zips, uint64_t size) {
+    eqb::Engine::Options opt;
+    opt.dbPath = db.toStdString();
+    opt.autoFollow = false;
+    opt.unpack = unpackLogPart;
+    opt.findArchives = [zips](const std::string& l) { return findArchives(zips, QString::fromStdString(l)); };
+    eqb::Engine e(opt);
+    CHECK(e.start());
+    e.openLog(log.toStdString());
+    for (int i = 0; i < 300 && e.snapshot().status.offset != size; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK_EQ(e.snapshot().status.offset, size);
+    CHECK_EQ(e.snapshot().status.lostParts, uint64_t(0));
+    return static_cast<int>(e.snapshot().session.lootItems);
+}
+}  // namespace
+
+TEST(log_archives_are_found_when_the_database_does_not_know_them) {
+    QTemporaryDir dir;
+    const QString log = dir.filePath("eqlog_Tester_freeport.txt"), zips = dir.filePath("zips"), db = dir.filePath("a.sqlite"), old = dir.filePath("old.sqlite");
+    const QDateTime first(QDate(2026, 7, 12), QTime(14, 0));
+    const QByteArray whole = fights(first, 0, 200);
+    const auto all = static_cast<uint64_t>(whole.size());
+    put(log, whole);
+    CHECK(!findArchives(zips, log));  // no zips at all
+    CHECK_EQ(lootAfterOpening(db, log, zips, all), 200);
+    CHECK(QFile::copy(db, old));  // a backup from before the archiving
+    const auto archive = [&](int before) {
+        eqb::Engine::Options opt;
+        opt.dbPath = db.toStdString();
+        opt.autoFollow = false;
+        eqb::Engine e(opt);
+        CHECK(e.start());
+        e.openLog(log.toStdString());
+        for (int i = 0; i < 300 && (e.snapshot().status.offset != all || e.snapshot().status.catchingUp); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const uint64_t base = e.snapshot().status.archives->base();
+        const auto r = archiveParts(log, base, first.addSecs(before * 600).toSecsSinceEpoch(), 60, zips, 3000);
+        CHECK(r.error.isEmpty());
+        CHECK_EQ(e.archiveLog(r.parts), "");
+    };
+    archive(90);
+    archive(150);  // and more of it, another time
+    CHECK_EQ(get(log).size(), fights(first, 150, 200).size());
+    const auto found = findArchives(zips, log);
+    CHECK(found && found->size() > 3 && found->front().start == 0 && found->back().end == all - static_cast<uint64_t>(get(log).size()));
+
+    CHECK_EQ(lootAfterOpening(dir.filePath("new.sqlite"), log, zips, all), 200);  // the database lost: all of it again
+    CHECK_EQ(lootAfterOpening(old, log, zips, all), 200);                         // an older copy put back: nothing twice
+    CHECK_EQ(lootAfterOpening(old, log, zips, all), 200);
+    // The data folder moved.
+    const QString moved = dir.filePath("moved");
+    CHECK(QDir().rename(zips, moved));
+    CHECK_EQ(lootAfterOpening(db, log, moved, all), 200);
+    // Another character's log, or one started afresh, has nothing to do with them.
+    const QString fresh = dir.filePath("fresh/eqlog_Tester_freeport.txt");
+    CHECK(QDir().mkpath(dir.filePath("fresh")));
+    put(fresh, fights(first.addDays(30), 0, 5));
+    CHECK(!findArchives(moved, fresh));
+    // The whole log put back as it was: it's read as that, and nothing counts twice.
+    put(log, whole);
+    const auto none = findArchives(moved, log);
+    CHECK(none && none->empty());
+    CHECK_EQ(lootAfterOpening(db, log, moved, all), 200);
 }

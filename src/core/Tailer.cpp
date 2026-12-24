@@ -53,8 +53,11 @@ std::string headOf(const std::string& path) {
 }  // namespace
 
 std::string Tailer::signatureOf(const std::string& path) {
-    const std::string head = headOf(path);
-    return head.empty() ? std::string() : fingerprint(head.data(), head.size());
+    return signatureOf(std::string_view(headOf(path)));
+}
+
+std::string Tailer::signatureOf(std::string_view text) {
+    return text.empty() ? std::string() : fingerprint(text.data(), std::min<size_t>(text.size(), 256));
 }
 
 bool Tailer::startsAs(const std::string& path, const std::string& signature) {

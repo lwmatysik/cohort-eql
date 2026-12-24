@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,12 @@ struct LogArchiving {
 // `gapSeconds`, so a little less may go than was asked. A zip holds about `partSize` of text: one is
 // unpacked whole to show an old fight.
 LogArchiving archiveParts(const QString& log, uint64_t base, int64_t before, int gapSeconds, const QString& dir, qint64 partSize = 48 << 20);
+
+QString archiveDir();  // where they go: log-archives in Cohort's data folder
+// The parts in `dir` that come before this log file, oldest first, by what the zips say and how the
+// file starts: for when the database doesn't know. Empty if the file is the whole log again; nothing
+// if none of the zips fits it.
+std::optional<std::vector<ArchivePart>> findArchives(const QString& dir, const QString& log);
 
 int64_t logStart(const QString& log);  // the time of its first line (0: none)
 

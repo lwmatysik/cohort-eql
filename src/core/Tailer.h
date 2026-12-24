@@ -27,6 +27,7 @@ public:
     const std::string& path() const { return path_; }
     // What a file starts with, as signature() puts it; empty if it can't be read.
     static std::string signatureOf(const std::string& path);
+    static std::string signatureOf(std::string_view text);  // the same, of a file that starts so
     // Whether the file still starts with what that signature was taken from (it may have grown since).
     static bool startsAs(const std::string& path, const std::string& signature);
 

@@ -371,6 +371,20 @@ void Store::settleArchive(int64_t logId, const std::string& path) {
         Stmt(prep("DELETE FROM log_archives WHERE log_id = ? AND pending IS NOT NULL")).b(1, logId).run();
 }
 
+bool Store::adoptArchives(int64_t logId, const std::vector<ArchivePart>& parts, const std::optional<std::string>& signature) {
+    tFailedWrites = 0;
+    if (!exec("BEGIN")) return false;
+    Stmt(prep("DELETE FROM log_archives WHERE log_id = ?")).b(1, logId).run();
+    for (const auto& p : parts)
+        Stmt(prep("INSERT INTO log_archives(log_id, start, end, path, crc) VALUES(?,?,?,?,?)"))
+            .b(1, logId).b(2, static_cast<int64_t>(p.start)).b(3, static_cast<int64_t>(p.end)).b(4, p.path)
+            .b(5, static_cast<int64_t>(p.crc)).run();
+    if (signature) Stmt(prep("UPDATE logs SET head_sig = ? WHERE id = ?")).b(1, *signature).b(2, logId).run();
+    if (tFailedWrites == 0 && exec("COMMIT")) return true;
+    exec("ROLLBACK");
+    return false;
+}
+
 void Store::resetLog(int64_t logId) {
     exec("BEGIN");
     static const char* perLog[] = {"DELETE FROM kills WHERE log_id = ?",  "DELETE FROM loot WHERE log_id = ?",
