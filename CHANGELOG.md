@@ -12,6 +12,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - Short buffs' learned lengths were up to six seconds short.
 - Right-click the log's name in the status bar to show the file in your file manager (Explorer,
   Finder, Dolphin...) or copy its path.
+- **File > Back Up Log** saves a copy of your log in a zip, a fraction of its size. It's safe to do
+  while you play.
 
 ## 0.13.0 - 2026-12-23
 

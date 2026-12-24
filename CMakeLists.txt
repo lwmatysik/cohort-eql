@@ -132,6 +132,7 @@ if(EQB_BUILD_GUI)
     src/ui/AbilityCard.cpp
     src/ui/BarList.cpp
     src/ui/Platform.cpp
+    src/ui/LogBackup.cpp
     src/ui/StatusStats.cpp
     src/ui/AssistantPage.cpp
     src/ui/LlmClient.cpp
@@ -366,7 +367,7 @@ if(EQB_BUILD_TESTS)
     qt_add_resources(eqb_wire_tests "phone_test" PREFIX "/phone" BASE src/ui/phone FILES ${EQB_PHONE_FILES})
     target_compile_options(eqb_wire_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_wire_tests COMMAND eqb_wire_tests)
-    add_executable(eqb_gear_tests tests/test_main.cpp tests/test_gear.cpp src/ui/Gear.cpp src/ui/Exports.cpp)
+    add_executable(eqb_gear_tests tests/test_main.cpp tests/test_gear.cpp tests/test_logbackup.cpp src/ui/Gear.cpp src/ui/Exports.cpp src/ui/LogBackup.cpp)
     target_link_libraries(eqb_gear_tests PRIVATE eqb_core Qt6::Widgets)
     target_compile_options(eqb_gear_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_gear_tests COMMAND eqb_gear_tests)

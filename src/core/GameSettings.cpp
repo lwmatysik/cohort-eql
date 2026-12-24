@@ -247,7 +247,7 @@ std::string keepLocalDisplay(const std::string& incoming, const std::string& cur
 
 // --- zip --------------------------------------------------------------------------------------
 
-uint32_t crc32(const std::string& data) {
+uint32_t crc32(std::string_view data) {
     static const std::array<uint32_t, 256> table = [] {
         std::array<uint32_t, 256> t{};
         for (uint32_t i = 0; i < 256; ++i) {

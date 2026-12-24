@@ -10,6 +10,7 @@
 
 class QAction;
 class QLabel;
+class QThread;
 class QLineEdit;
 class QTabWidget;
 
@@ -59,6 +60,7 @@ private:
     void onChooseCharacter();
     void onReimport();
     void onMergeLogs();
+    void onBackUpLog();
     void onTimeout();
     void setOverlayVisible(bool show);
     void setCrawlOverlayVisible(bool show);
@@ -89,6 +91,7 @@ private:
     QLabel* statusMain_ = nullptr;
     QLabel* statusChar_ = nullptr;
     QLabel* statusZone_ = nullptr;
+    QThread* logBackup_ = nullptr;  // while a log is being backed up
     StatusStats* stats_ = nullptr;
     Gear* gear_ = nullptr;
     AlertCenter* alerts_ = nullptr;

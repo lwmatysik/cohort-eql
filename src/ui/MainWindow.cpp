@@ -18,6 +18,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QLabel>
+#include <QLocale>
 #include <QTimer>
 #include <QAbstractItemView>
 #include <QElapsedTimer>
@@ -80,6 +81,7 @@
 #include "ui/PhoneView.h"
 #include "ui/CrawlTracker.h"
 #include "ui/MapsPage.h"
+#include "ui/LogBackup.h"
 #include "ui/Platform.h"
 #include "ui/StatusStats.h"
 #include "ui/Util.h"
@@ -317,6 +319,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
 }
 
 MainWindow::~MainWindow() {
+    if (logBackup_) logBackup_->wait();  // finish it: seconds at most
     delete alertOverlay_;
     delete buffsOverlay_;
     delete levelingOverlay_;
@@ -353,6 +356,7 @@ void MainWindow::buildMenus() {
     file->addAction(tr("&Open Log File..."), QKeySequence::Open, this, &MainWindow::onOpenLog);
     file->addSeparator();
     file->addAction(tr("&Re-import This Log"), this, &MainWindow::onReimport);
+    file->addAction(tr("Back Up &Log..."), this, &MainWindow::onBackUpLog);
     file->addAction(tr("&Merge Logs..."), this, &MainWindow::onMergeLogs);
     file->addSeparator();
     file->addAction(tr("&Back Up Game Settings..."), this, [this] { backUpGameSettings(this, engine_.snapshot().status.path); });
@@ -673,6 +677,54 @@ void MainWindow::onMergeLogs() {
     }
     report(m, tr("your log was kept as %1").arg(QFileInfo(backup).fileName()));
     engine_.reimport();
+}
+
+void MainWindow::onBackUpLog() {
+    const QString title = tr("Back Up Log"), log = U(engine_.snapshot().status.path);
+    if (logBackup_) {
+        QMessageBox::information(this, title, tr("A backup is still being made."));
+        return;
+    }
+    if (log.isEmpty()) {
+        QMessageBox::information(this, title, tr("Open your log first (File > Open Log File)."));
+        return;
+    }
+    QString start = settings().value("LogBackup/LastDir").toString();
+    if (start.isEmpty() || !QDir(start).exists()) start = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString suggested = QDir(start).filePath(QFileInfo(log).completeBaseName() + " " + QDate::currentDate().toString(Qt::ISODate) + ".zip");
+    QString zip = QFileDialog::getSaveFileName(this, title, suggested, tr("Zip files (*.zip)"));
+    if (zip.isEmpty()) return;
+    if (!zip.endsWith(".zip", Qt::CaseInsensitive)) {
+        zip += ".zip";  // a name the dialog didn't ask about
+        if (QFileInfo::exists(zip) &&
+            QMessageBox::question(this, title, tr("%1 is already there. Replace it?").arg(QFileInfo(zip).fileName())) != QMessageBox::Yes)
+            return;
+    }
+    settings().setValue("LogBackup/LastDir", QFileInfo(zip).absolutePath());
+
+    const auto result = std::make_shared<LogBackup>();
+    logBackup_ = QThread::create([result, log, zip] { *result = backUpLog(log, zip); });
+    logBackup_->setParent(this);
+    connect(logBackup_, &QThread::finished, this, [this, result, zip, title] {
+        logBackup_->deleteLater();
+        logBackup_ = nullptr;
+        statusBar()->clearMessage();
+        const bool ok = result->error.isEmpty();
+        auto* box = new QMessageBox(ok ? QMessageBox::Information : QMessageBox::Warning, title,
+                                    ok ? tr("Your log (%1) is backed up in %2 (%3).")
+                                             .arg(QLocale().formattedDataSize(result->size), QDir::toNativeSeparators(zip),
+                                                  QLocale().formattedDataSize(result->packed))
+                                       : tr("The log wasn't backed up: %1.").arg(result->error),
+                                    QMessageBox::Ok, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setDefaultButton(QMessageBox::Ok);
+        box->setEscapeButton(QMessageBox::Ok);  // with two buttons, Esc and the X do nothing unless told
+        if (ok)
+            connect(box->addButton(tr("Show in Folder"), QMessageBox::ActionRole), &QPushButton::clicked, this, [zip] { platform::showInFolder(zip); });
+        box->open();
+    });
+    statusBar()->showMessage(tr("Backing up the log..."));
+    logBackup_->start(QThread::LowPriority);
 }
 
 void MainWindow::onTimeout() {

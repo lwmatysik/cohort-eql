@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace eqb::gamesettings {
@@ -55,6 +56,6 @@ bool writeZip(const std::string& path, const std::vector<ZipFile>& files, int64_
 // Reads stored entries; one compressed by another program is an error naming it.
 bool readZip(const std::string& path, std::vector<ZipFile>& files, std::string& err);
 
-uint32_t crc32(const std::string& data);
+uint32_t crc32(std::string_view data);
 
 }  // namespace eqb::gamesettings

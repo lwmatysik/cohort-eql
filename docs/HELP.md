@@ -464,6 +464,13 @@ as a copy of the other - is kept once. Your log is kept as it was beside it
 **Close the game completely first**: it keeps the log open while it runs, and would go on writing to
 the old one. Or choose **Save a merged copy** to leave your log alone.
 
+### Backing up your log
+
+**File > Back Up Log** saves a copy of the log you're reading into a zip, a fraction of its size.
+You can do it while you play: the log itself is only read, and what the game writes afterwards goes
+in your next backup. To use one, unzip it and open it with **File > Open Log File**, or bring it into
+your current log with **File > Merge Logs**.
+
 ### Your game settings
 
 **File > Back Up Game Settings** saves the game's own settings into one zip: its options
