@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/Event.h"
+#include "core/LogArchive.h"
 #include "core/Tracker.h"
 
 namespace eqb {
@@ -24,9 +25,11 @@ struct LogLine {
 // Parse the lines in [start, end) of `path`, plus any that follow within `graceSeconds` of the
 // last one inside the range (the loot and XP lines after a kill). At most `maxLines` are returned;
 // `clipped` says whether the range had more. Returns empty if the file no longer holds that range.
+// Positions count what's archived first (LogArchive.h): give `archives` to read those lines too.
 // With `leadSeconds`, lines from up to that long before the range are returned too, marked `lead`.
 std::vector<LogLine> readLogRange(const std::string& path, const std::string& character, uint64_t start, uint64_t end,
-                                  size_t maxLines, bool* clipped = nullptr, int graceSeconds = 3, int leadSeconds = 0);
+                                  size_t maxLines, bool* clipped = nullptr, int graceSeconds = 3, int leadSeconds = 0,
+                                  const LogArchives* archives = nullptr);
 
 // Several fights added together: the "Overall" view of a session.
 struct Overall {

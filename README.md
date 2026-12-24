@@ -8,8 +8,9 @@ with the game under Wine. No telemetry.
 
 Called EQ Legends Buddy up to 0.1.1.
 
-It only reads your log. Nothing is injected into the game, no game files are touched, nothing is
-automated.
+It works from your log. Nothing is injected into the game and nothing is automated. The only game
+files it ever changes are ones you ask it to: your log when you merge or archive it, and your settings
+when you restore a backup of them.
 
 ## Download
 
@@ -229,6 +230,11 @@ crash or power cut can't cost anything the log doesn't still have.
   "kill a greater kobold" and it knows; the rest you tick with a click.
 - **Stopwatch** (Ctrl+Shift+T): an overlay with start, pause, laps and reset; it keeps counting
   while Cohort is closed.
+- **Log backup** (File > Back Up Log): a copy of the log in a zip, about a twelfth of its size. The log
+  is only read, so it's safe while you play.
+- **Log archive** (File > Archive Old Log Lines): a log that's grown too big gets its older lines moved
+  into zips, each read back and compared before anything leaves the log. Your history stays whole: old
+  fights still show their combat log, and a re-import reads the zips too.
 - **Game settings backup** (File > Back Up / Restore Game Settings): the game's own options, each
   character's hot buttons and window layout, the login screen, address book and your UI skins in
   one zip - restored on another computer keeping that one's screen settings, or onto another
@@ -455,6 +461,9 @@ are greyed and routes go around them.
   `quick_check`; a healthy database is backed up daily with `VACUUM INTO` (`.backup-1`, `-2`), a
   damaged one is moved aside and the newest good backup restored, the hunt list salvaged from
   the damaged file, and the log re-read from the backup's offset. Triggers save via `QSaveFile`.
+- Archived log lines: zips in `log-archives` beside the database. Positions in a log count from its first
+  line ever, archived or not, so archiving changes nothing already stored. The shortened log replaces
+  the old one in a single rename, noted in the database beforehand, so a crash leaves one or the other.
 - Windows: `%APPDATA%\cohort-eql\`
 - macOS: `~/Library/Application Support/cohort-eql/`
 

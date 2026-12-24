@@ -25,6 +25,10 @@ public:
     uint64_t position() const { return offset_; }
     const std::string& signature() const { return signature_; }
     const std::string& path() const { return path_; }
+    // What a file starts with, as signature() puts it; empty if it can't be read.
+    static std::string signatureOf(const std::string& path);
+    // Whether the file still starts with what that signature was taken from (it may have grown since).
+    static bool startsAs(const std::string& path, const std::string& signature);
 
     // Byte offset just past the last complete line handed out. Safe to persist and resume from.
     uint64_t checkpoint() const { return offset_ - carry_.size(); }

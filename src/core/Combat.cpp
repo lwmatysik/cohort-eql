@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 
 #include "core/Parser.h"
 #include "core/Paths.h"
@@ -10,18 +11,35 @@
 namespace eqb {
 
 std::vector<LogLine> readLogRange(const std::string& path, const std::string& character, uint64_t start, uint64_t end,
-                                  size_t maxLines, bool* clipped, int graceSeconds, int leadSeconds) {
+                                  size_t maxLines, bool* clipped, int graceSeconds, int leadSeconds, const LogArchives* archives) {
     std::vector<LogLine> out;
     if (clipped) *clipped = false;
     if (end <= start) return out;
-    std::ifstream in(toPath(path), std::ios::binary);
-    if (!in) return out;
+    // Where it is: in an archived part, or the file. (A log is never cut in the middle of a fight, so
+    // a fight's lines are all in one of them; positions in `in` count from `base`.)
+    std::ifstream file;
+    std::istringstream part;
+    uint64_t base = 0;
+    if (archives && start < archives->base()) {
+        std::string text;
+        for (const auto& p : archives->parts)
+            if (start >= p.start && start < p.end) {
+                if (!archives->unpack || !archives->unpack(p, text)) return out;
+                base = p.start;
+            }
+        part.str(std::move(text));
+    } else {
+        if (archives) base = archives->base();
+        file.open(toPath(path), std::ios::binary);
+        if (!file) return out;
+    }
+    std::istream& in = file.is_open() ? static_cast<std::istream&>(file) : part;
     in.seekg(0, std::ios::end);
     const auto size = static_cast<uint64_t>(in.tellg());
-    if (start >= size) return out;
+    if (start - base >= size) return out;
     // Back up a little for the lead-in; the first (partial) line there is skipped.
-    const uint64_t from = leadSeconds > 0 ? start - std::min<uint64_t>(start, 48u << 10) : start;
-    in.seekg(static_cast<std::streamoff>(from));
+    const uint64_t from = leadSeconds > 0 ? start - std::min<uint64_t>(start - base, 48u << 10) : start;
+    in.seekg(static_cast<std::streamoff>(from - base));
 
     Parser parser(character);
     Event ev;
@@ -29,7 +47,7 @@ std::vector<LogLine> readLogRange(const std::string& path, const std::string& ch
     uint64_t pos = from;
     int64_t lastTsInRange = 0;
     size_t shown = 0;
-    bool skipPartial = from > 0 && from < start;
+    bool skipPartial = from > base && from < start;
     std::vector<LogLine> lead;
     uint64_t lineStart = from;
     auto make = [&](bool isLead) {

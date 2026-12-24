@@ -14,6 +14,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   Finder, Dolphin...) or copy its path.
 - **File > Back Up Log** saves a copy of your log in a zip, a fraction of its size. It's safe to do
   while you play.
+- **File > Archive Old Log Lines** is for a log that's grown too big: it moves the older lines into zips,
+  about a twelfth of the size, and leaves the log shorter. Your history stays whole, old fights still
+  show their combat log, and re-importing reads the zips too.
 
 ## 0.13.0 - 2026-12-23
 

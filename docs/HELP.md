@@ -471,6 +471,31 @@ You can do it while you play: the log itself is only read, and what the game wri
 in your next backup. To use one, unzip it and open it with **File > Open Log File**, or bring it into
 your current log with **File > Merge Logs**.
 
+If you've archived older lines (below), they're not in this copy: they're already in zips of their own.
+
+### When your log gets too big
+
+The game never trims its log, so it only grows. **File > Archive Old Log Lines** moves the older part
+into zips, about a twelfth of the size, and leaves the log shorter. Choose how much stays in it: the
+last 30 days, 90 days, 6 months or a year. The window says how much that takes out before you do it.
+
+- **Close the game completely first.** Cohort won't start while it's running.
+- **You keep your whole history.** Fights, loot, kills and the rest stay as they are, old fights
+  still show their Combat Log lines, and **Re-import This Log** reads the zips as well as the log.
+- **Nothing leaves the log until its zip has been read back and compared.** If anything goes wrong, the
+  log stays as it was.
+- **It cuts only where the log was quiet**, never in the middle of a fight, so it may take a little less
+  than you asked for.
+- **Keep the zips.** They're in `log-archives` in Cohort's data folder (see *Your data*). Without them,
+  re-importing loses that part of your history, and those fights lose their Combat Log lines. Cohort
+  warns you before a re-import if one is missing. Don't rename, move or re-zip them; copying them
+  somewhere else as well is fine.
+- Other programs that read your log only see what's left in it. To give them the older lines, unzip
+  the archives: they're plain text.
+- A log that goes back further than yours can't be merged into it once yours is archived.
+- When picking a screenshot for an infographic, Cohort finds the game's own for you only for fights
+  still in the log.
+
 ### Your game settings
 
 **File > Back Up Game Settings** saves the game's own settings into one zip: its options
@@ -525,6 +550,8 @@ puts the last good copy back, copies your treasure hunt list over from the damag
 still reads, and reads your log from there to catch up - and tells you it did. Your triggers
 and settings are saved the same way: a new file written in full, then put in place of the old.
 
+Log lines you've archived are in `log-archives` in the same folder.
+
 Nothing leaves your computer unless you ask:
 
 - **The assistant**, with a hosted model: the question, the game notes it found and (if allowed)
@@ -550,7 +577,8 @@ settings aren't in the AppImage, so they carry over.
   right log. **File > Choose Character** switches between characters.
 - **Numbers look wrong after an update** - **File > Re-import This Log** replaces the history for
   that log, including `/who` entries, with what the file contains now. If you've rotated the log,
-  keep in mind that older entries may only be in the previous file.
+  keep in mind that older entries may only be in the previous file. (Lines archived with **File >
+  Archive Old Log Lines** are read again too.)
 - **No icon on Cohort's windows, or no menu entry (the Linux AppImage)** - an AppImage installs
   nothing, and on Wayland a window's icon comes from its desktop entry. Cohort offers to add one the
   first time it runs from an AppImage; **Settings > Applications Menu Entry** adds or removes it

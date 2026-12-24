@@ -1,5 +1,7 @@
 #pragma once
 #include <atomic>
+#include <memory>
+#include <functional>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -11,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/LogArchive.h"
 #include "core/Event.h"
 #include "core/Parser.h"
 #include "core/Store.h"
@@ -53,8 +56,10 @@ void fillFeedItem(const Event& ev, FeedItem& f);
 struct EngineStatus {
     std::string path, character, server;
     int64_t logId = 0;
-    uint64_t offset = 0;
+    uint64_t offset = 0;         // from the log's first line ever, archived ones included; so is `size`
     uint64_t size = 0;
+    std::shared_ptr<const LogArchives> archives;  // never null once a log is open
+    uint64_t lostParts = 0;      // archived parts that couldn't be read while importing: skipped
     uint64_t lines = 0;          // lines parsed since this log was opened (this run)
     uint64_t unknown = 0;        // ...of which the parser didn't recognise
     bool catchingUp = false;     // still importing history
@@ -83,6 +88,7 @@ public:
         int encounterTimeout = 15;
         bool autoFollow = true;  // switch to whichever character log was written to most recently
         std::shared_ptr<const Parser::SpellMessages> spellMessages;  // from the item knowledge, if there is any
+        std::function<bool(const ArchivePart&, std::string&)> unpack;  // reads an archived part of a log back
     };
 
     explicit Engine(Options opt);
@@ -93,6 +99,9 @@ public:
 
     void openLog(const std::string& path);
     void reimport();  // wipe this log's rows and parse it again from byte 0
+    // Shortens the log being read: `parts` (already written and checked, following on from what's
+    // archived) leave the file. Waits for it; empty when it worked, else why not, with nothing changed.
+    std::string archiveLog(const std::vector<ArchivePart>& parts);
     void setEncounterTimeout(int seconds);
     void setAutoFollow(bool on) { autoFollow_ = on; }
     void setPet(const std::string& pet, const std::string& owner);
@@ -113,6 +122,13 @@ private:
     void run();
     void switchLog(const std::string& path, bool reset);
     void onLine(std::string_view line, uint64_t endOffset);
+    std::string shorten(const std::vector<ArchivePart>& parts);
+    // The log from its first line ever: what's archived, then the file. All positions are in that.
+    void loadPart();  // the archived part to read next, unpacked (not under m_: it takes a moment)
+    Tailer::PollResult pollLog(uint64_t budget);
+    uint64_t base() const { return archives_->base(); }
+    uint64_t position() const { return archivePos_ < base() ? archivePos_ : base() + tailer_.position(); }
+    uint64_t checkpoint() const { return archivePos_ < base() ? archivePos_ : base() + tailer_.checkpoint(); }
     void commitPending(bool force = false);
     void maybeAutoFollow();
 
@@ -137,6 +153,8 @@ private:
     std::condition_variable cv_;
     std::optional<std::string> requestOpen_;
     bool requestReset_ = false;
+    std::optional<std::vector<ArchivePart>> requestArchive_;
+    std::optional<std::string> archiveAnswer_;
     std::optional<int> requestTimeout_;
     std::vector<std::pair<std::string, std::string>> requestPets_;
 
@@ -144,6 +162,10 @@ private:
     Parser parser_;
     Tracker tracker_;
     Tailer tailer_;
+    std::shared_ptr<const LogArchives> archives_ = std::make_shared<LogArchives>();
+    uint64_t archivePos_ = 0;   // while below base(): reading what's archived
+    std::string partText_;      // the part being read
+    uint64_t partStart_ = 0, partEnd_ = 0;
     Event ev_;
     EngineStatus status_;
     uint64_t recoveryEnd_ = 0;  // replay an interrupted fight up to the last committed offset

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/LogArchive.h"
 #include "core/LevelStats.h"
 #include <cstdint>
 #include <optional>
@@ -61,6 +62,16 @@ public:
     LogRow logFor(const std::string& path, const std::string& character, const std::string& server);
     // Wipe everything parsed from one log so it can be re-imported from byte 0.
     void resetLog(int64_t logId);
+
+    // The parts of this log that were moved into zips, oldest first. Positions (offsets, a fight's
+    // log_start and log_end) count from the first line ever, so moving lines changes none of them.
+    std::vector<ArchivePart> archives(int64_t logId);
+    // Moving lines out changes a file and this database, which can't happen in one step. The parts
+    // are noted first, with how the shortened log will start; then the file is changed; then they
+    // count. Settling (when a log is opened) finishes or forgets one that was interrupted.
+    bool planArchive(int64_t logId, const std::vector<ArchivePart>& parts, const std::string& newSignature);
+    bool finishArchive(int64_t logId);
+    void settleArchive(int64_t logId, const std::string& path);
 
     // Persist one batch of records and the new checkpoint atomically.
     bool commit(int64_t logId, uint64_t offset, const std::string& headSig, const Pending& p,

@@ -814,13 +814,14 @@ void CombatPanel::reloadLog(const Encounter* fight, bool force) {
                       logAll_.end());
         const auto shown = static_cast<size_t>(std::count_if(logAll_.begin(), logAll_.end(), [](const LogLine& l) { return !l.lead; }));
         if (shown < kMaxLogLines) {
-            auto more = readLogRange(snap_.status.path, snap_.status.character, was, fight->logEnd, kMaxLogLines - shown, &clipped, 3, 0);
+            auto more = readLogRange(snap_.status.path, snap_.status.character, was, fight->logEnd, kMaxLogLines - shown, &clipped, 3, 0,
+                                     snap_.status.archives.get());
             logAll_.insert(logAll_.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
         }
     } else {
         clipped = false;
         logAll_ = readLogRange(snap_.status.path, snap_.status.character, fight->logStart, fight->logEnd, kMaxLogLines, &clipped,
-                               3, Tracker::kCastWindow);  // the lead-in tells pulled nukes from procs on the timeline
+                               3, Tracker::kCastWindow, snap_.status.archives.get());  // the lead-in tells pulled nukes from procs on the timeline
     }
     logClipped_ = clipped;
     if (logAll_.empty())

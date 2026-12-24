@@ -1,5 +1,7 @@
 #include "core/Store.h"
 
+#include "core/Tailer.h"
+
 #include "core/Knowledge.h"
 #include "core/Paths.h"
 
@@ -30,6 +32,9 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS logs(
   id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, character TEXT, server TEXT,
   offset INTEGER NOT NULL DEFAULT 0, head_sig TEXT, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS log_archives(
+  log_id INTEGER NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL, path TEXT NOT NULL, crc INTEGER NOT NULL,
+  pending TEXT, PRIMARY KEY(log_id, start));
 CREATE TABLE IF NOT EXISTS open_fights(log_id INTEGER PRIMARY KEY, log_start INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS encounters(
   id INTEGER PRIMARY KEY, log_id INTEGER NOT NULL, start_ts INTEGER, end_ts INTEGER, zone TEXT, title TEXT,
@@ -317,6 +322,53 @@ Store::LogRow Store::logFor(const std::string& path, const std::string& characte
     r.character = character;
     r.server = server;
     return r;
+}
+
+std::vector<ArchivePart> Store::archives(int64_t logId) {
+    std::vector<ArchivePart> out;
+    Stmt q(prep("SELECT start, end, path, crc FROM log_archives WHERE log_id = ? AND pending IS NULL ORDER BY start"));
+    q.b(1, logId);
+    while (q.step())
+        out.push_back({static_cast<uint64_t>(q.i64(0)), static_cast<uint64_t>(q.i64(1)), q.str(2), static_cast<uint32_t>(q.i64(3))});
+    return out;
+}
+
+bool Store::planArchive(int64_t logId, const std::vector<ArchivePart>& parts, const std::string& newSignature) {
+    tFailedWrites = 0;
+    if (!exec("BEGIN")) return false;
+    Stmt(prep("DELETE FROM log_archives WHERE log_id = ? AND pending IS NOT NULL")).b(1, logId).run();
+    for (const auto& p : parts)
+        Stmt(prep("INSERT INTO log_archives(log_id, start, end, path, crc, pending) VALUES(?,?,?,?,?,?)"))
+            .b(1, logId).b(2, static_cast<int64_t>(p.start)).b(3, static_cast<int64_t>(p.end)).b(4, p.path)
+            .b(5, static_cast<int64_t>(p.crc)).b(6, newSignature).run();
+    if (tFailedWrites == 0 && exec("COMMIT")) return true;
+    exec("ROLLBACK");
+    return false;
+}
+
+bool Store::finishArchive(int64_t logId) {
+    tFailedWrites = 0;
+    if (!exec("BEGIN")) return false;
+    Stmt(prep("UPDATE logs SET head_sig = (SELECT max(pending) FROM log_archives WHERE log_id = ?1 AND pending IS NOT NULL) "
+              "WHERE id = ?1 AND EXISTS(SELECT 1 FROM log_archives WHERE log_id = ?1 AND pending IS NOT NULL)")).b(1, logId).run();
+    Stmt(prep("UPDATE log_archives SET pending = NULL WHERE log_id = ?")).b(1, logId).run();
+    exec("DELETE FROM meta WHERE key = 'backup_at'");  // the safety copy doesn't know the shorter log: a new one next start
+    if (tFailedWrites == 0 && exec("COMMIT")) return true;
+    exec("ROLLBACK");
+    return false;
+}
+
+void Store::settleArchive(int64_t logId, const std::string& path) {
+    std::string signature;
+    {
+        Stmt q(prep("SELECT pending FROM log_archives WHERE log_id = ? AND pending IS NOT NULL LIMIT 1"));
+        q.b(1, logId);
+        if (!q.step()) return;
+        signature = q.str(0);
+    }
+    if (Tailer::startsAs(path, signature)) finishArchive(logId);
+    else if (!Tailer::signatureOf(path).empty())  // still the whole log (one that can't be read now: next time)
+        Stmt(prep("DELETE FROM log_archives WHERE log_id = ? AND pending IS NOT NULL")).b(1, logId).run();
 }
 
 void Store::resetLog(int64_t logId) {

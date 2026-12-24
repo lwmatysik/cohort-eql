@@ -61,6 +61,7 @@ add_library(eqb_core STATIC
   src/core/Timestamp.cpp
   src/core/Parser.cpp
   src/core/Tailer.cpp
+  src/core/LogArchive.cpp
   src/core/Tracker.cpp
   src/core/Store.cpp
   src/core/LogDiscovery.cpp
@@ -133,6 +134,7 @@ if(EQB_BUILD_GUI)
     src/ui/BarList.cpp
     src/ui/Platform.cpp
     src/ui/LogBackup.cpp
+    src/ui/ArchiveDialog.cpp
     src/ui/StatusStats.cpp
     src/ui/AssistantPage.cpp
     src/ui/LlmClient.cpp

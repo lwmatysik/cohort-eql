@@ -82,6 +82,110 @@ void Engine::reimport() {
     cv_.notify_all();
 }
 
+std::string Engine::archiveLog(const std::vector<ArchivePart>& parts) {
+    if (!thread_.joinable()) return "no log is open";
+    auto lk = uiLock();
+    if (requestArchive_ || archiveAnswer_) return "it's already being done";
+    requestArchive_ = parts;
+    cv_.notify_all();
+    cv_.wait(lk, [this] { return archiveAnswer_ || stop_; });
+    const std::string answer = archiveAnswer_.value_or("Cohort is closing");
+    archiveAnswer_.reset();
+    requestArchive_.reset();
+    return answer;
+}
+
+// On the worker, between polls. Everything read so far is saved first, so the only thing left to go
+// wrong is the change itself (see Store::planArchive).
+std::string Engine::shorten(const std::vector<ArchivePart>& parts) {
+    std::string path;
+    {
+        std::lock_guard lk(m_);
+        path = status_.path;
+        if (path.empty() || parts.empty()) return "no log is open";
+        uint64_t at = base();
+        for (const auto& p : parts) {
+            if (p.start != at || p.end <= p.start) return "the log isn't what was archived";
+            at = p.end;
+        }
+        if (recovery_ || checkpoint() < at) return "the log is still being read";
+        if (tracker_.active()) return "a fight is going on";
+    }
+    commitPending(true);
+    if (!unsaved_.empty()) return "the database can't be written to";
+    const uint64_t oldBase = base(), newBase = parts.back().end, at = checkpoint();
+    const int64_t id = status_.logId;
+    std::string err;
+    if (!Tailer::startsAs(path, tailer_.signature())) return "the log isn't what was archived";
+    if (!cutLog(path, newBase - oldBase, [&](const std::string& sig) { return store_.planArchive(id, parts, sig); }, err)) {
+        store_.settleArchive(id, path);  // (the file's still the old one: forgotten)
+        return err;
+    }
+    // The file is changed: from here it's a matter of noting it. If the database won't take that now,
+    // opening the log again does it.
+    store_.finishArchive(id);
+    auto a = std::make_shared<LogArchives>(*archives_);
+    a->parts.insert(a->parts.end(), parts.begin(), parts.end());
+    std::lock_guard lk(m_);
+    archives_ = std::move(a);
+    archivePos_ = base();
+    tailer_.open(path, at - newBase, Tailer::signatureOf(path));
+    status_.archives = archives_;
+    saved_ = {};
+    version_++;
+    return {};
+}
+
+void Engine::loadPart() {
+    while (archivePos_ < base() && !(archivePos_ >= partStart_ && archivePos_ < partEnd_)) {
+        const ArchivePart* part = nullptr;
+        for (const auto& p : archives_->parts)
+            if (archivePos_ >= p.start && archivePos_ < p.end) part = &p;
+        if (part && archives_->unpack && archives_->unpack(*part, partText_) && partText_.size() == part->end - part->start) {
+            partStart_ = part->start;
+            partEnd_ = part->end;
+            return;
+        }
+        // Gone or damaged: its lines can't be had, but the rest of the log can.
+        std::lock_guard lk(m_);
+        archivePos_ = part ? part->end : base();
+        lineStart_ = archivePos_;
+        ++status_.lostParts;
+        version_++;
+    }
+    if (archivePos_ >= base() && partEnd_) {
+        std::string().swap(partText_);
+        partStart_ = partEnd_ = 0;
+    }
+}
+
+Tailer::PollResult Engine::pollLog(uint64_t budget) {
+    if (archivePos_ >= base()) {
+        const uint64_t least = recoveryEnd_ > base() ? recoveryEnd_ - base() : 0;
+        auto r = tailer_.poll(budget, [this](std::string_view line, uint64_t end) { onLine(line, base() + end); }, least);
+        r.fileSize += base();
+        return r;
+    }
+    Tailer::PollResult r;
+    r.fileSize = status_.size;
+    const std::string_view text = partText_;
+    size_t at = static_cast<size_t>(archivePos_ - partStart_);
+    while (at < text.size() && r.bytesRead < budget) {
+        const size_t nl = text.find('\n', at);
+        const size_t next = nl == std::string_view::npos ? text.size() : nl + 1;
+        std::string_view line = text.substr(at, (nl == std::string_view::npos ? next : nl) - at);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (!line.empty()) {
+            onLine(line, partStart_ + next);
+            ++r.lines;
+        }
+        r.bytesRead += next - at;
+        at = next;
+    }
+    archivePos_ = partStart_ + at;
+    return r;
+}
+
 void Engine::setEncounterTimeout(int seconds) {
     const auto lk = uiLock();
     requestTimeout_ = seconds;
@@ -240,7 +344,7 @@ void Engine::commitPending(bool force) {
     {
         std::lock_guard lk(m_);
         std::swap(batch, tracker_.pending());
-        offset = tailer_.checkpoint();
+        offset = checkpoint();
         logId = status_.logId;
         if (const auto* fight = tracker_.active()) fightStart = fight->logStart;
     }
@@ -289,6 +393,11 @@ void Engine::switchLog(const std::string& path, bool reset) {
 
     LogInfo info = describeLog(path);
     Store::LogRow row = store_.logFor(path, info.character, info.server);
+    store_.settleArchive(row.id, path);  // an archiving a crash interrupted: done, or never happened
+    row = store_.logFor(path, info.character, info.server);
+    auto archives = std::make_shared<LogArchives>();
+    archives->parts = store_.archives(row.id);
+    archives->unpack = opt_.unpack;
     if (reset) {
         store_.resetLog(row.id);
         row.offset = 0;
@@ -309,7 +418,10 @@ void Engine::switchLog(const std::string& path, bool reset) {
     parser_ = Parser(info.character);
     parser_.setSpellMessages(opt_.spellMessages);
     lineStart_ = recoveryEnd_ ? *row.fightStart : row.offset;
-    tailer_.open(path, lineStart_, row.headSig);
+    archives_ = std::move(archives);
+    archivePos_ = std::min(lineStart_, base());
+    partStart_ = partEnd_ = 0;
+    tailer_.open(path, lineStart_ > base() ? lineStart_ - base() : 0, row.headSig);
     lastLineTs_ = 0;
     status_ = EngineStatus{};
     status_.path = path;
@@ -317,8 +429,9 @@ void Engine::switchLog(const std::string& path, bool reset) {
     status_.server = info.server;
     status_.logId = row.id;
     status_.offset = lineStart_;
-    status_.size = info.size;
-    status_.catchingUp = recoveryEnd_ || info.size > lineStart_ + kCatchUpSlack;
+    status_.size = base() + info.size;
+    status_.archives = archives_;
+    status_.catchingUp = recoveryEnd_ || status_.size > lineStart_ + kCatchUpSlack;
     unknown_.clear();
     version_++;
 }
@@ -367,6 +480,12 @@ void Engine::run() {
             if (!requestPets_.empty()) version_++;
             requestPets_.clear();
         }
+        if (requestArchive_ && !archiveAnswer_) {  // (only this thread answers it)
+            std::string answer = shorten(*requestArchive_);
+            std::lock_guard lk(m_);
+            archiveAnswer_ = std::move(answer);
+            cv_.notify_all();
+        }
         if (open) {
             switchLog(*open, reset);
             importStart = clock::now();
@@ -380,7 +499,7 @@ void Engine::run() {
         }
         if (!haveLog) {
             std::unique_lock lk(m_);
-            cv_.wait_for(lk, std::chrono::milliseconds(300), [this] { return stop_ || requestOpen_; });
+            cv_.wait_for(lk, std::chrono::milliseconds(300), [this] { return stop_ || requestOpen_ || (requestArchive_ && !archiveAnswer_); });
             continue;
         }
 
@@ -389,27 +508,28 @@ void Engine::run() {
         uint64_t bytesRead = 0;
         bool idle = false;
         while (!stop_) {
+            loadPart();
             while (uiWaiting_.load(std::memory_order_acquire) > 0) std::this_thread::yield();  // the UI goes first
             std::lock_guard lk(m_);
-            const uint64_t budget = recovery_ ? std::min(kSliceBytes, recoveryEnd_ - tailer_.position()) : kSliceBytes;
-            const auto r = tailer_.poll(budget, [this](std::string_view line, uint64_t end) { onLine(line, end); },
-                                        recoveryEnd_);
+            const uint64_t budget = recovery_ ? std::min(kSliceBytes, recoveryEnd_ - position()) : kSliceBytes;
+            const bool archived = archivePos_ < base();
+            const auto r = pollLog(budget);
             bytesRead += r.bytesRead;
             if (r.missing != status_.missing) version_++;
             status_.missing = r.missing;
             if (!r.missing) status_.size = r.fileSize;
-            status_.offset = tailer_.checkpoint();
+            status_.offset = checkpoint();
             if (r.truncated) {
                 // Finish the old file's fight before taking any lines from its replacement.
                 tracker_.flush();
                 recovery_.reset();
                 recoveryEnd_ = 0;
-                lineStart_ = 0;
+                lineStart_ = base();
                 lastLineTs_ = 0;
                 version_++;
                 continue;
             }
-            if (recovery_ && tailer_.position() == recoveryEnd_) {
+            if (recovery_ && position() == recoveryEnd_) {
                 recovery_->finishRecovery(tracker_.session());
                 for (const auto& p : tracker_.pending().pets) recovery_->setPet(p.pet, p.owner, p.ts);
                 tracker_ = std::move(*recovery_);
@@ -430,8 +550,8 @@ void Engine::run() {
                 tracker_.tick(static_cast<int64_t>(std::time(nullptr)));
                 if (had && !tracker_.active()) version_++;
             }
-            if (r.bytesRead < budget || bytesRead >= kBatchBytes || requestOpen_) {
-                idle = r.bytesRead < budget;
+            if ((!archived && r.bytesRead < budget) || bytesRead >= kBatchBytes || requestOpen_) {
+                idle = !archived && r.bytesRead < budget;
                 break;
             }
         }
@@ -441,7 +561,7 @@ void Engine::run() {
             maybeAutoFollow();
             std::unique_lock lk(m_);
             cv_.wait_for(lk, std::chrono::milliseconds(250),
-                         [this] { return stop_ || requestOpen_ || !requestPets_.empty(); });
+                         [this] { return stop_ || requestOpen_ || !requestPets_.empty() || (requestArchive_ && !archiveAnswer_); });
         }
     }
 

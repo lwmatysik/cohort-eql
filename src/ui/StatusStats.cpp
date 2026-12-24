@@ -180,7 +180,7 @@ void StatusStats::refresh() {
     const Snapshot snap = engine_.snapshot();
     const EngineStatus& st = snap.status;
     const bool haveLog = !st.path.empty() && !st.missing;
-    if (shown(LogSize)) set(LogSize, haveLog ? tr("Log %1").arg(bytes(st.size)) : tr("Log -"));
+    if (shown(LogSize)) set(LogSize, haveLog ? tr("Log %1").arg(bytes(st.size - (st.archives ? st.archives->base() : 0))) : tr("Log -"));
 
     // Lines a minute, from the engine's running count (reset when it opens another log).
     if (st.path != lineLog_) lineHistory_.clear(), lineLog_ = st.path;

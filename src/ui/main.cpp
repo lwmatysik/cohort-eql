@@ -17,6 +17,7 @@
 #include "core/Engine.h"
 #include "core/Knowledge.h"
 #include "core/Store.h"
+#include "ui/LogBackup.h"
 #include "ui/Gpu.h"
 #include "ui/DesktopEntry.h"
 #include "ui/MainWindow.h"
@@ -138,6 +139,7 @@ int main(int argc, char** argv) {
     // Spells' landing messages, so the parser can tell which spell just hit whom.
     if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages(), ui::knowledge().petSpells());
     opt.dbPath = dbPath;
+    opt.unpack = ui::unpackLogPart;
     opt.encounterTimeout = cfg.value("EncounterTimeout", 15).toInt();
     opt.autoFollow = cfg.value("AutoFollow", true).toBool();
     startupMark("knowledge opened");

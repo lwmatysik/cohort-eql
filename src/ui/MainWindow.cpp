@@ -51,6 +51,7 @@
 #include "ui/Pages.h"
 #include "ui/AAPage.h"
 #include "ui/AlertOverlay.h"
+#include "ui/ArchiveDialog.h"
 #include "ui/BuffsOverlay.h"
 #include "ui/LevelingOverlay.h"
 #include "ui/LevelingPage.h"
@@ -357,6 +358,10 @@ void MainWindow::buildMenus() {
     file->addSeparator();
     file->addAction(tr("&Re-import This Log"), this, &MainWindow::onReimport);
     file->addAction(tr("Back Up &Log..."), this, &MainWindow::onBackUpLog);
+    file->addAction(tr("&Archive Old Log Lines..."), this, [this] {
+        if (logBackup_) QMessageBox::information(this, tr("Archive Old Log Lines"), tr("A backup is still being made."));
+        else archiveOldLines(this, engine_);
+    });
     file->addAction(tr("&Merge Logs..."), this, &MainWindow::onMergeLogs);
     file->addSeparator();
     file->addAction(tr("&Back Up Game Settings..."), this, [this] { backUpGameSettings(this, engine_.snapshot().status.path); });
@@ -590,6 +595,22 @@ void MainWindow::onChooseCharacter() {
 }
 
 void MainWindow::onReimport() {
+    // Archived lines are read again too, so their zips have to be there.
+    QStringList gone;
+    if (const auto archives = engine_.snapshot().status.archives)
+        for (const auto& p : archives->parts)
+            if (!QFileInfo(U(p.path)).isReadable()) gone << QDir::toNativeSeparators(U(p.path));
+    if (!gone.isEmpty()) {
+        QMessageBox box(QMessageBox::Warning, tr("Re-import"),
+                        tr("Part of this log was archived, and these zips are missing:\n\n%1\n\nRe-importing now would lose the history "
+                           "in them. Put them back first, if you can.").arg(gone.join('\n')), QMessageBox::Cancel, this);
+        QPushButton* anyway = box.addButton(tr("Re-import Without Them"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.setEscapeButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == anyway) engine_.reimport();
+        return;
+    }
     if (QMessageBox::question(this, tr("Re-import"),
                               tr("Forget everything parsed from this log and read it again from the beginning?\n\n"
                                  "Useful after an update that improves the parser. It only takes a few seconds.")) ==
@@ -611,6 +632,14 @@ void MainWindow::onMergeLogs() {
     if (other.isEmpty()) return;
     if (QFileInfo(other).canonicalFilePath() == QFileInfo(mine).canonicalFilePath()) {
         QMessageBox::warning(this, tr("Merge Logs"), tr("That's this log itself."));
+        return;
+    }
+    // Merged lines go into the file, after everything archived: from before that, they'd be out of order.
+    const bool archived = st.archives && !st.archives->parts.empty();
+    if (archived && logStart(other) < logStart(mine)) {
+        QMessageBox::warning(this, tr("Merge Logs"),
+                             tr("%1 goes back further than your log, whose older lines are archived. Merging it would put its lines out of "
+                                "order, so it can't be merged into this log.").arg(QFileInfo(other).fileName()));
         return;
     }
     std::string character, server;

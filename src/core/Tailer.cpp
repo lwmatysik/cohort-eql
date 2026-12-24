@@ -42,7 +42,25 @@ bool prefixChanged(const std::string& previous, const char* head, size_t n) {
     return parsed.ec == std::errc{} && parsed.ptr == end &&
            (length > n || fingerprint(head, length) != previous);
 }
+
+std::string headOf(const std::string& path) {
+    std::ifstream in(toPath(path), std::ios::binary);
+    std::string head(256, '\0');
+    in.read(head.data(), static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<size_t>(std::max<std::streamsize>(0, in.gcount())));
+    return head;
+}
 }  // namespace
+
+std::string Tailer::signatureOf(const std::string& path) {
+    const std::string head = headOf(path);
+    return head.empty() ? std::string() : fingerprint(head.data(), head.size());
+}
+
+bool Tailer::startsAs(const std::string& path, const std::string& signature) {
+    const std::string head = headOf(path);
+    return !head.empty() && signature.find(':') != std::string::npos && !prefixChanged(signature, head.data(), head.size());
+}
 
 Tailer::PollResult Tailer::poll(uint64_t budget, const LineFn& onLine, uint64_t minimumSize) {
     PollResult r;

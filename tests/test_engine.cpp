@@ -2,11 +2,15 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <set>
 #include <thread>
 #include <sqlite3.h>
 
 #include "check.h"
 #include "core/Engine.h"
+#include "core/Paths.h"
+#include "core/Combat.h"
 
 namespace fs = std::filesystem;
 using namespace eqb;
@@ -289,4 +293,191 @@ TEST(engine_leaves_the_database_alone_when_nothing_is_new) {
     CHECK_EQ(number("SELECT offset FROM logs"), static_cast<int64_t>(fs::file_size(log)));
     sqlite3_close(db);
     fs::remove_all(dir);
+}
+
+namespace {
+// A log of small fights with loot, a minute apart, and an engine whose "zips" are plain files.
+std::string fightsLog(int from, int to) {
+    std::string s;
+    for (int i = from; i < to; ++i) {
+        char at[8];
+        std::snprintf(at, sizeof(at), "%02d:%02d", 10 + i / 60, i % 60);
+        const std::string t = std::string("[Sun Jul 12 ") + at;
+        s += t + ":00 2026] You slash a rat for " + std::to_string(100 + i) + " points of damage.\r\n" +
+             t + ":02 2026] You have slain a rat!\r\n" +
+             t + ":03 2026] --You have looted a Rat Ear from a rat's corpse.--\r\n";
+    }
+    return s;
+}
+bool readPlain(const ArchivePart& p, std::string& text) {
+    std::ifstream in(toPath(p.path), std::ios::binary);
+    if (!in) return false;
+    text.assign(std::istreambuf_iterator<char>(in), {});
+    return text.size() == p.end - p.start;
+}
+void put(const fs::path& p, const std::string& s) { std::ofstream(p, std::ios::binary) << s; }
+int count(const std::string& db, const char* sql) {
+    sqlite3* d = nullptr;
+    sqlite3_stmt* st = nullptr;
+    int n = -1;
+    if (sqlite3_open(db.c_str(), &d) == SQLITE_OK && sqlite3_prepare_v2(d, sql, -1, &st, nullptr) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW)
+        n = sqlite3_column_int(st, 0);
+    sqlite3_finalize(st);
+    sqlite3_close(d);
+    return n;
+}
+struct ArchiveBench {
+    fs::path dir, log;
+    Engine::Options opt;
+    std::string first = fightsLog(0, 40), second = fightsLog(40, 70), third = fightsLog(70, 100);
+    std::vector<ArchivePart> parts;
+    explicit ArchiveBench(const char* name) : dir(fs::temp_directory_path() / name), log(dir / "eqlog_First_test.txt") {
+        fs::remove_all(dir);
+        fs::create_directories(dir);
+        opt.autoFollow = false;
+        opt.dbPath = fromPath(dir / "live.sqlite");
+        opt.unpack = readPlain;
+        put(log, first + second + third);
+        put(dir / "1", first);
+        put(dir / "2", second);
+        parts = {{0, first.size(), fromPath(dir / "1"), 0}, {first.size(), first.size() + second.size(), fromPath(dir / "2"), 0}};
+    }
+    ~ArchiveBench() { fs::remove_all(dir); }
+    uint64_t all() const { return first.size() + second.size() + third.size(); }
+    bool read(Engine& e, uint64_t to) {
+        return waitFor(e, [to](const Snapshot& s) { return s.status.offset == to && !s.active && !s.status.catchingUp; });
+    }
+    // Every fight's own blow is where the database says it is.
+    void checkFights(int fights) {
+        Store store;
+        CHECK(store.open(opt.dbPath));
+        LogArchives a{store.archives(1), readPlain};
+        const auto recent = store.recentEncounters(1, 1000);
+        CHECK_EQ(static_cast<int>(recent.size()), fights);
+        std::set<int64_t> blows;
+        for (const auto& e : recent) {
+            const auto lines = readLogRange(fromPath(log), "First", e->logStart, e->logEnd, 100, nullptr, 3, 7, &a);
+            CHECK(!lines.empty());
+            for (const auto& l : lines)
+                if (!l.lead && l.kind == Kind::Damage) {
+                    CHECK_EQ(l.ts, e->start);
+                    blows.insert(l.amount);
+                }
+        }
+        CHECK_EQ(static_cast<int>(blows.size()), fights);
+    }
+};
+}  // namespace
+
+TEST(engine_archives_old_lines_and_keeps_everything) {
+    ArchiveBench b("eqb_test_archive");
+    {
+        Engine e(b.opt);
+        CHECK(e.start());
+        e.openLog(fromPath(b.log));
+        CHECK(waitFor(e, [&](const Snapshot& s) { return s.status.offset == b.all(); }));
+        CHECK(waitFor(e, [&](const Snapshot& s) { return !s.active; }));
+        CHECK_EQ(e.archiveLog({b.parts[0]}), "");
+        CHECK_EQ(fs::file_size(b.log), b.second.size() + b.third.size());
+        CHECK_EQ(e.archiveLog({b.parts[1]}), "");  // and again, later
+        CHECK_EQ(fs::file_size(b.log), b.third.size());
+        CHECK(!e.archiveLog({b.parts[1]}).empty());  // not twice
+        std::ofstream(b.log, std::ios::app | std::ios::binary) << fightsLog(100, 101);  // the game goes on
+        CHECK(b.read(e, b.all() + fightsLog(100, 101).size()));
+        CHECK_EQ(e.snapshot().session.lootItems, 101);
+    }
+    b.checkFights(101);
+    {   // opened again: nothing read twice
+        Engine e(b.opt);
+        CHECK(e.start());
+        e.openLog(fromPath(b.log));
+        CHECK(waitFor(e, [&](const Snapshot& s) { return s.status.offset > b.all(); }));
+        CHECK_EQ(e.snapshot().status.lines, uint64_t(0));
+        // Read again from the start: the archived lines too.
+        e.reimport();
+        CHECK(waitFor(e, [](const Snapshot& s) { return s.status.lines == 303; }));
+        CHECK(waitFor(e, [](const Snapshot& s) { return !s.status.catchingUp && !s.active; }));
+        CHECK_EQ(e.snapshot().session.lootItems, 101);
+        CHECK_EQ(e.snapshot().status.lostParts, uint64_t(0));
+    }
+    b.checkFights(101);
+    CHECK_EQ(count(b.opt.dbPath, "SELECT count(*) FROM loot"), 101);
+}
+
+TEST(engine_import_goes_on_from_inside_an_archive) {
+    ArchiveBench b("eqb_test_archive_resume");
+    {
+        Store s;  // archived, and a re-import that stopped partway into the second part
+        CHECK(s.open(b.opt.dbPath));
+        put(b.log, b.third);
+        const auto id = s.logFor(fromPath(b.log), "First", "test").id;
+        CHECK(s.planArchive(id, b.parts, Tailer::signatureOf(fromPath(b.log))));
+        CHECK(s.finishArchive(id));
+        CHECK(s.commit(id, b.first.size() + fightsLog(40, 50).size(), Tailer::signatureOf(fromPath(b.log)), Pending{}));
+    }
+    {
+        Engine e(b.opt);
+        CHECK(e.start());
+        e.openLog(fromPath(b.log));
+        CHECK(b.read(e, b.all()));
+        CHECK_EQ(e.snapshot().session.lootItems, 50);
+    }
+    // A part that's gone is skipped; the rest is read.
+    fs::remove(b.dir / "1");
+    Engine e(b.opt);
+    CHECK(e.start());
+    e.openLog(fromPath(b.log));
+    CHECK(waitFor(e, [&](const Snapshot& s) { return s.status.offset == b.all(); }));
+    e.reimport();
+    CHECK(waitFor(e, [&](const Snapshot& s) { return s.status.lostParts == 1 && s.status.offset == b.all() && !s.active; }));
+    CHECK_EQ(e.snapshot().session.lootItems, 60);
+}
+
+TEST(engine_settles_an_archiving_a_crash_interrupted) {
+    for (const bool swapped : {false, true}) {
+        ArchiveBench b("eqb_test_archive_crash");
+        {
+            Engine e(b.opt);
+            CHECK(e.start());
+            e.openLog(fromPath(b.log));
+            CHECK(b.read(e, b.all()));
+        }
+        {   // the parts are noted; the crash came just before the file was changed, or just after
+            put(b.dir / "short", b.second + b.third);
+            Store s;
+            CHECK(s.open(b.opt.dbPath));
+            CHECK(s.planArchive(1, {b.parts[0]}, Tailer::signatureOf(fromPath(b.dir / "short"))));
+            CHECK(s.archives(1).empty());
+            if (swapped) fs::rename(b.dir / "short", b.log);
+        }
+        {
+            Engine e(b.opt);
+            CHECK(e.start());
+            e.openLog(fromPath(b.log));
+            CHECK(b.read(e, b.all()));
+            CHECK_EQ(e.snapshot().status.lines, uint64_t(0));
+            CHECK_EQ(e.snapshot().status.archives->parts.size(), swapped ? size_t(1) : size_t(0));
+            CHECK_EQ(e.snapshot().session.lootItems, 100);
+        }
+        b.checkFights(100);
+    }
+}
+
+TEST(cutting_a_log_that_changes_leaves_it_alone) {
+    ArchiveBench b("eqb_test_archive_cut");
+    const std::string whole = b.first + b.second + b.third;
+    std::string err;
+    const auto text = [&] { std::ifstream in(b.log, std::ios::binary); return std::string(std::istreambuf_iterator<char>(in), {}); };
+    CHECK(!cutLog(fromPath(b.log), b.first.size(), [](const std::string&) { return false; }, err));
+    CHECK(!cutLog(fromPath(b.log), b.first.size() + 5, [](const std::string&) { return true; }, err));  // mid-line
+    CHECK(!cutLog(fromPath(b.log), whole.size() + 5, [](const std::string&) { return true; }, err));
+    CHECK(text() == whole);
+    CHECK(!cutLog(fromPath(b.log), b.first.size(), [&](const std::string&) {  // the game writes at the last moment
+        std::ofstream(b.log, std::ios::app | std::ios::binary) << "x\n";
+        return true;
+    }, err));
+    CHECK(text() == whole + "x\n");
+    CHECK(!fs::exists(fromPath(b.log) + ".archiving"));
+    CHECK(cutLog(fromPath(b.log), b.first.size(), [](const std::string&) { return true; }, err));
+    CHECK(text() == b.second + b.third + "x\n");
 }

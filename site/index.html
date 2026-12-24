@@ -36,7 +36,7 @@
     "url": "https://lwmatysik.github.io/cohort-eql/",
     "image": "https://lwmatysik.github.io/cohort-eql/img/social-card.png",
     "screenshot": ["https://lwmatysik.github.io/cohort-eql/img/maps-3d-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/infographic-builder-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/kits-dark.webp", "https://lwmatysik.github.io/cohort-eql/img/treasure-hunt-dark.webp"],
-    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter and fight browser", "Fight infographic builder with your own screenshots", "Overlays over the game", "Phone and tablet second screen", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "Interactive 2D, 3D and world maps with named mobs, GPU-drawn on Vulkan, Metal or Direct3D", "Named mob respawn timers, spell, buff and mez timers", "Best in slot gear for your class trio", "Raid lockout tracker", "Loot and coin tracker", "Game settings backup and restore"],
+    "featureList": ["EverQuest Legends log parser and log analysis", "DPS meter and fight browser", "Fight infographic builder with your own screenshots", "Overlays over the game", "Phone and tablet second screen", "Triggers and alerts", "Buff timers", "Leveling and experience tracker", "Gear kits from /outputfile inventory", "Treasure hunt and exaltations", "Quests, Plane of Sky tests and epics", "Achievements from /outputfile achievements", "Interactive 2D, 3D and world maps with named mobs, GPU-drawn on Vulkan, Metal or Direct3D", "Named mob respawn timers, spell, buff and mez timers", "Best in slot gear for your class trio", "Raid lockout tracker", "Loot and coin tracker", "Log file backup and archive", "Game settings backup and restore"],
     "keywords": "EverQuest Legends, EQ Legends, EQL, log parser, log analysis, parse, DPS meter, damage meter, overlay, triggers, utility, tool, /outputfile, achievements, Plane of Sky, epic quests, Dungeon Crawl, exaltations, respawn timers, Linux, Wine, Proton",
     "applicationCategory": "GameApplication",
     "operatingSystem": "Linux (AppImage; .deb for Debian 13 and Ubuntu 26.04), Windows, macOS",
@@ -123,6 +123,14 @@
         "acceptedAnswer": {
           "@type": "Answer",
           "text": "Yes. Turn on View > Phone or Tablet, scan the code, and Cohort's meters, timers, buffs, map and alerts are live in the device's browser, with nothing to install. It's off until you turn it on, view-only, and only for devices on the same network. The connection isn't encrypted, so use it on a network you trust, not public Wi-Fi."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "My EverQuest Legends log file is huge. Can I make it smaller?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. File > Archive Old Log Lines moves the older part of the log into zips about a twelfth of the size, and leaves the log shorter. Each zip is read back and compared before anything leaves the log. Your fights, loot and kills stay in Cohort, and it still reads the zips when it needs them. Keep the zips, and close the game first."
         }
       },
       {
@@ -231,6 +239,9 @@
         <div class="card"><div class="ic">📈</div><h3>Leveling and loot</h3><p>An XP and AA tracker: experience and AA an hour, time to the
           next level, the best zones for your level. Every item and coin looted, platinum an hour, kills, deaths and
           factions - log analysis for the whole of your play.</p></div>
+        <div class="card"><div class="ic">🗜️</div><h3>Log backup and archive</h3><p>Log file grown huge? Move its older
+          lines into zips about a twelfth of the size and get the disk space back, with your whole history kept. Or
+          save a zipped copy of the log, even while you play.</p></div>
         <div class="card"><div class="ic">💾</div><h3>Settings backup</h3><p>Your game settings - hot bars, window
           layout, options, UI skins - in one zip, to restore on another computer or put one character's layout on
           another.</p></div>
@@ -341,6 +352,11 @@
           alerts are live in the device's browser, with nothing to install. It's off until you turn it on,
           view-only, and only for devices on the same network. The connection isn't encrypted, so use it on a
           network you trust, not public Wi-Fi.</p></details>
+        <details><summary>My EverQuest Legends log file is huge. Can I make it smaller?</summary>
+          <p>Yes. File &gt; Archive Old Log Lines moves the older part of the log into zips about a twelfth of the
+          size, and leaves the log shorter. Each zip is read back and compared before anything leaves the log. Your
+          fights, loot and kills stay in Cohort, and it still reads the zips when it needs them. Keep the zips, and
+          close the game first.</p></details>
         <details><summary>Is it allowed? Can it get me banned?</summary>
           <p>It only reads files the game writes for you - the log and the <code>/outputfile</code> exports. No
           memory reading, no injection into the game, no automation: the same kind of tool as any log parser or
