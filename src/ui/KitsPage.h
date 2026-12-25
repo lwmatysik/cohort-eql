@@ -41,6 +41,7 @@ private:
     QComboBox* role_ = nullptr;
     QComboBox* tier_ = nullptr;
     QLabel* info_ = nullptr;
+    QLabel* wornNote_ = nullptr;  // how old the inventory export is
     QTableView* table_ = nullptr;
     FnModel* model_ = nullptr;
     QLabel* detail_ = nullptr;

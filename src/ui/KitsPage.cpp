@@ -1,5 +1,7 @@
 #include "ui/KitsPage.h"
 
+#include <QLocale>
+#include <QDateTime>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -213,6 +215,10 @@ KitsPage::KitsPage(Gear& gear, QWidget* parent) : Page(parent), gear_(gear) {
     auto* v = new QVBoxLayout(this);
     v->addLayout(top);
     v->addWidget(info_);
+    wornNote_ = new QLabel(this);
+    wornNote_->setWordWrap(true);
+    wornNote_->setVisible(false);
+    v->addWidget(wornNote_);
     v->addWidget(table_, 1);
     v->addWidget(swaps_);
     v->addLayout(bottom);
@@ -274,6 +280,21 @@ void KitsPage::rebuild() {
         }
     }
     model_->setRows(static_cast<int>(rows_.size()));
+
+    // The Wearing column is only as new as the export: the game doesn't log putting gear on.
+    const bool dated = k && gear_.hasInventory() && gear_.inventoryTime() > 0;
+    if (dated) {
+        const QDateTime at = QDateTime::fromSecsSinceEpoch(gear_.inventoryTime());
+        const qint64 days = at.date().daysTo(QDate::currentDate());
+        const QString ago = days <= 0 ? tr("today") : days == 1 ? tr("yesterday") : tr("%1 days ago").arg(days);
+        const bool old = days >= 3;
+        wornNote_->setText(tr("What you're wearing is from your inventory export of %1 (%2). Changed gear since? Type "
+                              "/outputfile inventory in game.")
+                               .arg(QLocale().toString(at, QStringLiteral("MMM d, h:mm AP")), ago));
+        wornNote_->setStyleSheet(old ? QStringLiteral("color: #e0a030;") : QString());
+        wornNote_->setEnabled(old);
+    }
+    wornNote_->setVisible(dated);
 
     // What you wear, measured against each role's kit: which one does your gear look like?
     QString fit;

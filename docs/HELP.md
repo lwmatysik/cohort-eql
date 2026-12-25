@@ -182,7 +182,9 @@ empty box for the searches you ran lately.
   - With an inventory file, the **Wearing** column shows what's in each slot (green = the pick,
     amber = a runner-up and its rank), the role your gear is closest to, and the items you already
     own that the kit ranks higher - with the actual stat trade at both items' tiers, because the
-    kit compares every item at one tier.
+    kit compares every item at one tier. The game doesn't log putting gear on, so this is as
+    of your last `/outputfile inventory`: the line above the table says when that was, in amber
+    once it's three days old.
   - ✓ means you have it (looted, worn, in your bags, bank or equipment storage), ⌖ that it's on
     your treasure hunt.
   - Double-click an item for its page; right-click to add it to your treasure hunt.
