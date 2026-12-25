@@ -215,9 +215,10 @@ crash or power cut can't cost anything the log doesn't still have.
   beside the keyboard. Scan a code to pair; nothing to install. Swipe between pages, drag widgets
   about on the device, and have your alerts flash and sound there. Off until you turn it on. It's a
   small web server of Cohort's own, listening on one address, for up to four devices on a network
-  you've said you trust; view-only, each request signed with a key that's never sent, and chat, raw
-  log lines, settings and inventory files are never served. It's plain HTTP (no certificate can be
-  had for a home address), so not for public Wi-Fi.
+  you've said you trust; view-only and encrypted both ways (ChaCha20-Poly1305) with a key
+  from the QR code that's never sent. Chat, raw log lines, settings and inventory files are never
+  served. The page itself comes over plain HTTP (no certificate can be had for a home address), so
+  it's still not for public Wi-Fi.
 - **Timers**: those countdowns, plus every named mob you've seen die with when the wiki says it's
   back up (generic names like "a skeleton" only match their own zone's entry), and the tasks the
   game assigned you, weekly ones with how far into the week they are.
@@ -351,13 +352,14 @@ files out; dependency review and zizmor guard against risky dependencies and wor
 src/core/   no GUI dependency: Parser, Tailer, Tracker (encounters/session), Store (SQLite), Engine (worker thread),
             Knowledge (knowledge.sqlite), GameData (maps and spells from the game folder), World (zone graph, routes),
             Rag (the assistant's search index), Raster (the 3D view's software renderer), Kits (TrioForge
-            kits: trios, slots, picks and runner-ups), Respawn (the wiki's respawn and duration texts)
+            kits: trios, slots, picks and runner-ups), Respawn (the wiki's respawn and duration texts), Seal
+            (ChaCha20-Poly1305, for the phone view)
 src/ui/     Qt 6 Widgets UI: MainWindow, MeterPanel, OverlayWindow, Pages (tabs), BarList (custom meter
             control), Platform (X11 / Wayland / layer-shell differences), AssistantPage + LlmClient +
             LlmWire (the chat APIs: OpenAI-compatible, Ollama, Claude), Gear (trio, kits, looted
             tiers, treasure hunt), Alerts + AlertOverlay (triggers, sounds, countdowns), KitsPage,
             HuntPage, TimersPage, FactionsPage, TriggersPage; WidgetSpec, WidgetData + CustomOverlay (the
-            widgets), PhoneServer (HTTP, pairing), PhoneView (what each widget sends), HomeNetwork (which
+            widgets), PhoneServer (HTTP, pairing, encryption), PhoneView (what each widget sends), HomeNetwork (which
             network this is) and phone/ (the page itself)
 tools/      eqb-scan: run a whole log through the pipeline and report speed and coverage
             eqb-rag: build the assistant's index from knowledge.sqlite and try questions against it

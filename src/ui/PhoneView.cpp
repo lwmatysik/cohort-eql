@@ -515,7 +515,7 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     intro->setWordWrap(true);
     v->addWidget(intro);
     auto* careful = new QLabel(tr("<b>Only on a network you trust, like your home's.</b><br>Not on public Wi-Fi - a hotel, coffee shop, pub, "
-                                  "restaurant or airport. The connection isn't encrypted, so others there could see your widgets."));
+                                  "restaurant or airport. What you see is encrypted, but someone there could still send your phone a fake page."));
     careful->setWordWrap(true);
     careful->setObjectName("careful");
     careful->setStyleSheet("#careful { border: 2px solid #e0a030; border-radius: 6px; padding: 8px; background: rgba(224, 160, 48, 40); }");
@@ -554,7 +554,8 @@ PhoneDialog::PhoneDialog(PhoneView& view, QWidget* parent) : QDialog(parent), vi
     status_->setAlignment(Qt::AlignCenter);
     v->addWidget(status_);
     auto* notes = new QLabel(tr("<ul style='margin-left:-24px'><li>If the phone can't open it, this computer's firewall is probably blocking Cohort: "
-                                "allow it on private networks.</li><li>Chat, your logs, settings and the pairing code are never sent, and a phone "
+                                "allow it on private networks.</li><li>Your widgets and alerts are encrypted on the way, with the code as the key: others on "
+                                "your network can't read them.</li><li>Chat, your logs, settings and the pairing code are never sent, and a phone "
                                 "can't change anything here.</li>"
                                 "<li>The code is the key: anyone with it can look while this is on. Unpair to make a new one.</li></ul>"));
     notes->setWordWrap(true);
@@ -616,7 +617,8 @@ bool PhoneDialog::sure(const QString& address) {
     if (view_.trusted(address)) return true;
     QMessageBox ask(QMessageBox::Warning, windowTitle(), tr("Share on this network?"), QMessageBox::Cancel, this);
     ask.setInformativeText(tr("You haven't shared on this network before (this computer is %1 on it).\n\nOnly say yes at home, or on another network "
-                              "you trust. Not on public Wi-Fi: a hotel, coffee shop, pub, restaurant or airport.").arg(address));
+                              "you trust. Not on public Wi-Fi: a hotel, coffee shop, pub, restaurant or airport. Your widgets are encrypted, but someone "
+                              "there could still send your phone a fake page.").arg(address));
     auto* yes = ask.addButton(tr("I Trust This Network"), QMessageBox::AcceptRole);
     ask.setDefaultButton(QMessageBox::Cancel);
     ask.exec();

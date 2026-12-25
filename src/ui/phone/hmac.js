@@ -1,5 +1,6 @@
 // HMAC-SHA256 (RFC 2104, FIPS 180-4), as hex. Browsers only offer theirs to HTTPS pages, and the
-// page has to show it knows the pairing code without sending it. Checked by tests/test_hmac.mjs.
+// page makes its keys from the pairing code with this, without ever sending it (seal.js uses them).
+// Checked by tests/test_hmac.mjs.
 "use strict";
 const { sha256, hmac } = (() => {
   // The constants: the fractions of the square and cube roots of the first primes.

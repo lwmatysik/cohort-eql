@@ -15,22 +15,39 @@
   if (location.hash.length > 1) save("code", location.hash.slice(1));
   const code = load("code", "");
   addEventListener("hashchange", () => location.reload());  // scanned again with the page still open
-  // Every request is signed with the code, which itself is never sent (see PhoneServer.h).
-  let nonce = null, count = 0;
-  async function api(path, { method = "GET", body = "", signal } = {}) {
+  // All that's yours goes through here, encrypted both ways with keys made from the code, which itself
+  // is never sent (see PhoneServer.h).
+  const random = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("");
+  const bytes = text => new TextEncoder().encode(text), words = b => new TextDecoder().decode(b);
+  let visit = null;
+  async function hello() {
+    const r = await fetch("/api/hello", { cache: "no-store" });
+    if (!r.ok) throw r.status;
+    const { nonce } = await r.json(), mine = random(16);
+    const key = way => Uint8Array.from(hmac(code, ["cohort phone 1", way, nonce, mine].join("\n")).match(/../g), x => parseInt(x, 16));
+    return { id: `${nonce}.${mine}`, count: 0, out: key("to computer"), in: key("to phone") };
+  }
+  // The answer, and what opens each part of it in turn.
+  async function ask(path, { body, signal } = {}) {
     for (let again = false; ; again = true) {
-      const mine = await (nonce ??= fetch("/api/hello", { cache: "no-store" }).then(async r => { if (!r.ok) throw r.status; count = 0; return (await r.json()).nonce; })
-        .catch(e => { nonce = null; throw e; }));
-      const n = ++count;
-      const r = await fetch(path, { method, signal, cache: "no-store", body: method === "GET" ? undefined : body,
-        headers: { Authorization: `Cohort ${mine}.${n}.${hmac(code, [mine, n, method, path, sha256(body)].join("\n"))}` } });
-      if (r.status !== 401) return r;
-      if (again || (await r.json()).error !== "nonce") throw 401;
-      nonce = null;  // Cohort's restarted: a new one, once
+      const v = await (visit ??= hello().catch(e => { visit = null; throw e; })), n = ++v.count;
+      const r = await fetch("/api/ask", { method: "POST", signal, cache: "no-store", body: seal.close(v.out, n, 0, bytes(JSON.stringify({ path, body }))),
+        headers: { Authorization: `Cohort ${v.id}.${n}` } });
+      let part = 0;
+      const open = shut => { const o = seal.open(v.in, n, part++, shut); if (!o) throw "changed on the way"; return words(o); };
+      if (r.ok) return { r, open };
+      if (r.status !== 401 || again || (await r.json()).error !== "nonce") throw r.status;
+      visit = null;  // Cohort's restarted: another, once
     }
   }
+  async function whole({ r, open }) {
+    const shut = new Uint8Array(await r.arrayBuffer()), text = open(shut), status = +text.slice(0, 3);
+    if (status !== 200) throw status;
+    return { text: text.slice(4), size: shut.length };
+  }
+  const get = async (path, how) => whole(await ask(path, how));
   let device = load("device", "");
-  if (!device) save("device", device = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""));
+  if (!device) save("device", device = random(12));
 
   // Pages of widgets: [{name, widgets: [{type, rows, mode, ..., half}]}]. `layout` is the shown one's.
   let pages = load("pages", null), at = load("page", 0);
@@ -79,10 +96,8 @@
     if (!maps.has(key)) {
       if (maps.size > 3) maps.delete(maps.keys().next().value);
       maps.set(key, (async () => {
-        const r = await api("/api/map/" + encodeURIComponent(key));
-        if (!r.ok) throw r.status;
-        const text = await r.text();
-        got(text.length);
+        const { text, size } = await get("map/" + key);
+        got(size);
         const m = JSON.parse(text);
         for (const g of m.groups) {
           g.path = new Path2D();
@@ -321,7 +336,7 @@
       for (const o of all) choice(body, o.name, o.widgets.map(named).join(", "), () => use(o));
     };
     // Yours come as outlines: the words in the notes are only fetched with the one you pick.
-    const whole = async o => { try { const r = await api("/api/layout/" + o.id); if (!r.ok) throw r.status; use(await r.json()); } catch { banner("Couldn't load that layout: try again."); } };
+    const whole = async o => { try { use(JSON.parse((await get("layout/" + o.id)).text)); } catch { banner("Couldn't load that layout: try again."); } };
     list("Your overlays", catalog.yours, whole);
     list("Ready-made", catalog.starters, use);
   }
@@ -386,10 +401,8 @@
     if (!linked) state(retry ? "Reconnecting" : "Connecting", "");  // (another page's widgets: no fuss)
     try {
       if (!catalog) {
-        const r = await api("/api/catalog", { signal: mine.signal });
-        if (!r.ok) throw r.status;
-        const text = await r.text();
-        got(text.length); catalog = JSON.parse(text);
+        const { text, size } = await get("catalog", { signal: mine.signal });
+        got(size); catalog = JSON.parse(text);
         if (!pages) {  // a new device: a page each for the fight, the zone and the week
           pages = ["meter", "map", "raids"].map(t => catalog.starters.find(o => o.widgets.some(w => w.type === t))).filter(Boolean)
             .map(o => ({ name: o.name, widgets: structuredClone(o.widgets) }));
@@ -397,9 +410,9 @@
         }
         tabs(); build();
       }
-      const body = JSON.stringify({ device, touch: navigator.maxTouchPoints > 1, widgets: layout.map(({ half, ...w }) => w) });
-      const r = await api("/api/stream", { method: "POST", body, signal: mine.signal });
-      if (!r.ok) throw r.status;
+      const body = { device, touch: navigator.maxTouchPoints > 1, widgets: layout.map(({ half, ...w }) => w) };
+      const { r, open } = await ask("stream", { body, signal: mine.signal });
+      if (!r.headers.get("Content-Type").startsWith("text/event-stream")) { await whole({ r, open }); throw 0; }  // (why not)
       const reader = r.body.getReader(), text = new TextDecoder();
       let buf = "";
       for (;;) {
@@ -410,7 +423,7 @@
         if (!linked) { retry = 0; banner(); state("Live", "on"); ping(); }
         buf += text.decode(value, { stream: true });
         for (let end; (end = buf.indexOf("\n\n")) >= 0; buf = buf.slice(end + 2)) {
-          const m = JSON.parse(buf.slice(6, end));
+          const m = JSON.parse(open(Uint8Array.from(atob(buf.slice(6, end)), c => c.charCodeAt(0))));
           skew = m.now - Date.now();
           if (m.alert) alarm(m.alert);
           for (const { i, d } of m.w ?? []) if (tiles[i]) { seen.set(tiles[i].w, tiles[i].data = d); draw(tiles[i]); }
@@ -439,7 +452,7 @@
   async function ping() {
     if (document.hidden || !linked) return;
     const t = performance.now();
-    try { await (await api("/api/ping")).text(); if (linked) $("ping").textContent = `${Math.max(1, Math.round(performance.now() - t))} ms`; } catch { /* the stream says so */ }
+    try { await get("ping"); if (linked) $("ping").textContent = `${Math.max(1, Math.round(performance.now() - t))} ms`; } catch { /* the stream says so */ }
   }
   setInterval(ping, 5000);
   setInterval(() => {

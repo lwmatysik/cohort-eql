@@ -6,6 +6,11 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+- **Phone or tablet: encrypted.** Your widgets, layouts, maps and alerts can't be read or changed by
+  others on your network, nor can what the device asks for. The key comes from the code you scanned,
+  which is never sent. Paired devices stay paired; reload the page if it's open. It's still only
+  for a network you trust: the page itself can't be HTTPS at a home address.
+
 ## 0.14.0 - 2026-12-25
 
 - Buffs you cast on your pet or a friend count down the time they really last, with your focus

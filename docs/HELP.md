@@ -410,8 +410,8 @@ for hard questions.
 There's nothing to install. The device has to be on the same network as the computer.
 
 > **Only share on a network you trust, like your home's.** Don't on public Wi-Fi - a hotel, coffee
-> shop, pub, restaurant or airport: the connection isn't encrypted, so others there could see your
-> widgets.
+> shop, pub, restaurant or airport. Your widgets are encrypted, but someone there could still send
+> your phone a fake page.
 
 - **Arrange it on the device**: tap **Edit**, then drag a widget by its handle. The buttons on each
   move it up, make it narrow or wide, open its options, or remove it. **Add widget** has everything
@@ -426,7 +426,7 @@ There's nothing to install. The device has to be on the same network as the comp
   page** renames, moves or removes the one you're on.
 - **Tap the map** to switch between what's around you and the whole zone.
 - **Keep screen on** stops the device dimming for a while: each tap adds 5 minutes. Hold it for
-  longer times, *Until I turn it off*, or to turn it off. Browsers only let encrypted pages ask for
+  longer times, *Until I turn it off*, or to turn it off. Browsers only let HTTPS pages ask for
   this, so it plays a silent black video instead (which can pause other apps' music). If yours dims
   anyway, raise its auto-lock time.
 - **Alerts**: when Cohort alerts you on the computer - a trigger, a mez breaking, a buff ending, a
@@ -448,10 +448,18 @@ There's nothing to install. The device has to be on the same network as the comp
 
 It's off until you turn it on, and then only answers devices on your own network (up to four). It
 starts by itself with Cohort only if you tick that. The code is the key: **Unpair All Phones** makes a
-new one and shuts out every device that had the old. The code itself is never sent, so nobody can pick
-it up by listening in. The connection isn't encrypted though: someone on your own network with the
-know-how could see the widgets while you're using them, or even pose as one end of it, so don't share
-on Wi-Fi you use with strangers. Chat is never sent, nor are lines from your log, your settings and
+new one and shuts out every device that had the old.
+
+**What others on your network can see.** Your widgets, layouts, maps and alerts are encrypted on the
+way, and so is what the device asks for (ChaCha20-Poly1305, with keys made from the code for each
+visit). The code itself is never sent, so nobody can pick it up by listening in, and anything changed
+on the way is refused. They can tell that a device is connected, what kind it is, how much is sent, and
+which alert sound it fetched. What this can't stop is someone who tampers with the network itself: the
+page comes over plain HTTP (no certificate can be had for a home address), so they could swap it for a
+fake one that gives the code away. That's why it's still only for a network you trust. If you ever
+shared on one you didn't, use **Unpair All Phones** and scan the new code at home.
+
+Chat is never sent, nor are lines from your log, your settings and
 API keys, or your inventory files: there's no way to ask for them. A phone can't change anything in
 Cohort.
 

@@ -22,21 +22,16 @@ constexpr size_t kMaxSessions = 64;     // nonces kept
 constexpr qint64 kStuck = 30000;        // ms without taking any data: gone
 
 QByteArray json(const QJsonObject& o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); }
-QByteArray sse(const QJsonObject& o) { return "data: " + json(o) + "\n\n"; }
 qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
 
-bool sameText(const QByteArray& a, const QByteArray& b) {  // in the same time wherever they differ
-    if (a.size() != b.size()) return false;
-    int diff = 0;
-    for (qsizetype i = 0; i < a.size(); ++i) diff |= a[i] ^ b[i];
-    return diff == 0;
-}
+std::string_view view(const QByteArray& b) { return {b.constData(), static_cast<size_t>(b.size())}; }
 
 struct File { const char *path, *name, *type; };
 constexpr File kFiles[] = {
     {"/", "index.html", "text/html; charset=utf-8"},
     {"/app.js", "app.js", "text/javascript; charset=utf-8"},
     {"/hmac.js", "hmac.js", "text/javascript; charset=utf-8"},
+    {"/seal.js", "seal.js", "text/javascript; charset=utf-8"},
     {"/sortable.js", "sortable.js", "text/javascript; charset=utf-8"},
     {"/app.css", "app.css", "text/css; charset=utf-8"},
     {"/awake.mp4", "awake.mp4", "video/mp4"},
@@ -91,10 +86,12 @@ void PhoneServer::pretend() {
     place_ = {QHostAddress(QStringLiteral("192.168.1.20")), 24};
 }
 
-QByteArray PhoneServer::sign(const QString& code, const QByteArray& nonce, const QByteArray& n, const QByteArray& method, const QByteArray& path,
-                             const QByteArray& body) {
-    const QByteArray what = nonce + '\n' + n + '\n' + method + '\n' + path + '\n' + QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex();
-    return QMessageAuthenticationCode::hash(what, code.toLatin1(), QCryptographicHash::Sha256).toHex();
+seal::Key PhoneServer::key(const QString& code, Way way, const QByteArray& nonce, const QByteArray& pages) {
+    const QByteArray what = QByteArray("cohort phone 1\n") + (way == Way::ToComputer ? "to computer" : "to phone") + '\n' + nonce + '\n' + pages;
+    const QByteArray made = QMessageAuthenticationCode::hash(what, code.toLatin1(), QCryptographicHash::Sha256);
+    seal::Key out{};
+    std::copy(made.begin(), made.end(), out.begin());
+    return out;
 }
 
 QByteArray PhoneServer::hello() {
@@ -109,16 +106,19 @@ QByteArray PhoneServer::hello() {
     return s.nonce;
 }
 
-PhoneServer::Auth PhoneServer::check(const QByteArray& header, const QByteArray& method, const QByteArray& path, const QByteArray& body) {
+// What it asks, if it could only have been sealed by a device with the code, for this very request.
+PhoneServer::Auth PhoneServer::check(Conn& c, const QByteArray& header, const QByteArray& body, QByteArray* asked) {
     if (code_.isEmpty() || !header.startsWith("Cohort ")) return Auth::Code;
     const QList<QByteArray> parts = header.mid(7).split('.');
-    if (parts.size() != 3) return Auth::Code;
+    if (parts.size() != 3 || parts[1].size() < 16 || parts[1].size() > 64) return Auth::Code;
     const auto s = std::find_if(sessions_.begin(), sessions_.end(), [&](const Session& x) { return x.nonce == parts[0]; });
     if (s == sessions_.end()) return Auth::Nonce;  // Cohort's restarted, say: the page asks for another
-    if (!sameText(parts[2], sign(code_, parts[0], parts[1], method, path, body))) return Auth::Code;
+    if (s->proven && s->pages != parts[1]) return Auth::Nonce;  // one page each
     bool ok = false;
-    const quint64 n = parts[1].toULongLong(&ok);
+    const quint64 n = parts[2].toULongLong(&ok);
     if (!ok || !n) return Auth::Code;
+    const auto text = seal::open(s->proven ? s->in : key(code_, Way::ToComputer, parts[0], parts[1]), n, 0, view(body));
+    if (!text) return Auth::Code;
     // Once each. (Two sent together may arrive the other way round.)
     if (n > s->top) {
         const quint64 by = n - s->top;
@@ -128,7 +128,15 @@ PhoneServer::Auth PhoneServer::check(const QByteArray& header, const QByteArray&
     const quint64 bit = quint64(1) << (s->top - n);
     if (s->seen & bit) return Auth::Nonce;
     s->seen |= bit;
-    s->proven = true;
+    if (!s->proven) {
+        s->proven = true;
+        s->pages = parts[1];
+        s->in = key(code_, Way::ToComputer, parts[0], parts[1]);
+        s->out = key(code_, Way::ToPhone, parts[0], parts[1]);
+    }
+    c.key = s->out;
+    c.n = n;
+    *asked = QByteArray(text->data(), static_cast<qsizetype>(text->size()));
     s->last = now();
     return Auth::Ok;
 }
@@ -256,20 +264,12 @@ void PhoneServer::handle(Conn& c, const QByteArray& method, const QByteArray& pa
     };
     if (path.startsWith("/api/")) {
         if (path == "/api/hello" && method == "GET") return reply(c, 200, "application/json", json({{"nonce", QString::fromLatin1(hello())}}));
-        switch (check(header("authorization"), method, path, body)) {
-            case Auth::Ok: break;
+        QByteArray asked;
+        switch (path == "/api/ask" && method == "POST" ? check(c, header("authorization"), body, &asked) : Auth::Code) {
+            case Auth::Ok: return answer(c, asked, header("user-agent"));
             case Auth::Nonce: return reply(c, 401, "application/json", R"({"error":"nonce"})");
             case Auth::Code: return reply(c, 401, "application/json", R"({"error":"code"})");
         }
-        if (path == "/api/stream") return method == "POST" ? openStream(c, body, header("user-agent")) : reply(c, 405, "text/plain", "POST only");
-        if (method != "GET") return reply(c, 405, "text/plain", "GET only");
-        if (path == "/api/ping") return reply(c, 200, "application/json", "{}");
-        if (path == "/api/catalog") return reply(c, 200, "application/json", json(catalog ? catalog() : QJsonObject{}));
-        if (path.startsWith("/api/layout/") && layout)
-            if (const QJsonObject o = layout(QString::fromLatin1(path.mid(12))); !o.isEmpty()) return reply(c, 200, "application/json", json(o));
-        if (path.startsWith("/api/map/") && map)
-            if (const QByteArray m = map(QString::fromLatin1(path.mid(9))); !m.isEmpty()) return reply(c, 200, "application/json", m);
-        return reply(c, 404, "text/plain", "Not found");
     }
     if (method != "GET" && method != "HEAD") return reply(c, 405, "text/plain", "GET only");
     for (const File& f : kFiles)
@@ -283,9 +283,32 @@ void PhoneServer::handle(Conn& c, const QByteArray& method, const QByteArray& pa
     reply(c, 404, "text/plain", "Not found");
 }
 
+void PhoneServer::answer(Conn& c, const QByteArray& asked, const QByteArray& userAgent) {
+    const QJsonObject o = QJsonDocument::fromJson(asked).object();
+    const QString path = o.value("path").toString();
+    if (path == "stream") return openStream(c, o.value("body").toObject(), userAgent);
+    if (path == "ping") return tell(c, 200, "{}");
+    if (path == "catalog") return tell(c, 200, json(catalog ? catalog() : QJsonObject{}));
+    if (path.startsWith("layout/") && layout)
+        if (const QJsonObject l = layout(path.mid(7)); !l.isEmpty()) return tell(c, 200, json(l));
+    if (path.startsWith("map/") && map)
+        if (const QByteArray m = map(path.mid(4)); !m.isEmpty()) return tell(c, 200, m);
+    tell(c, 404, "{}");
+}
+
+void PhoneServer::tell(Conn& c, int status, const QByteArray& body) {
+    const std::string shut = seal::close(*c.key, c.n, c.told++, view(QByteArray::number(status) + '\n' + body));
+    reply(c, 200, "application/octet-stream", QByteArray(shut.data(), static_cast<qsizetype>(shut.size())));
+}
+
+void PhoneServer::send(Conn& c, const QJsonObject& event) {
+    const std::string shut = seal::close(*c.key, c.n, c.told++, view(json(event)));
+    write(c, "data: " + QByteArray(shut.data(), static_cast<qsizetype>(shut.size())).toBase64() + "\n\n");
+}
+
 void PhoneServer::alert(const QJsonObject& a) {
     for (auto& c : conns_)
-        if (c->stream && c->socket->bytesToWrite() <= kBehind) write(*c, sse({{"now", now()}, {"alert", a}}));
+        if (c->stream && c->socket->bytesToWrite() <= kBehind) send(*c, {{"now", now()}, {"alert", a}});
 }
 
 void PhoneServer::write(Conn& c, const QByteArray& bytes) {
@@ -336,8 +359,7 @@ void PhoneServer::file(Conn& c, const QString& path, const QByteArray& type, con
     reply(c, 200, type, head ? QByteArray() : all, extra);
 }
 
-void PhoneServer::openStream(Conn& c, const QByteArray& body, const QByteArray& userAgent) {
-    const QJsonObject o = QJsonDocument::fromJson(body).object();
+void PhoneServer::openStream(Conn& c, const QJsonObject& o, const QByteArray& userAgent) {
     const QString device = o.value("device").toString().left(40);
     // The same phone again (it locked, or changed its layout): its old connection may not know it's dead.
     for (size_t i = 0; i < conns_.size(); ++i)
@@ -345,7 +367,7 @@ void PhoneServer::openStream(Conn& c, const QByteArray& body, const QByteArray& 
             drop(conns_[i]->socket);
             break;
         }
-    if (phones() >= kMaxPhones) return reply(c, 503, "application/json", R"({"error":"full"})");
+    if (phones() >= kMaxPhones) return tell(c, 503, "{}");
     for (const auto& v : o.value("widgets").toArray()) {  // one by one: an unknown one keeps its place, empty
         if (c.widgets.size() >= static_cast<size_t>(widgets::kMaxWidgets)) break;
         const auto one = widgets::fromJson(QJsonObject{{"widgets", QJsonArray{v}}});
@@ -381,7 +403,7 @@ void PhoneServer::update(Conn& c) {
     c.dirty = false;
     if (changed.isEmpty() && !first) return;
     c.last.start();
-    write(c, sse({{"now", now()}, {"w", changed}}));
+    send(c, {{"now", now()}, {"w", changed}});
 }
 
 void PhoneServer::push() {
@@ -398,7 +420,7 @@ void PhoneServer::beat() {
     for (auto& c : conns_) {
         if (!c->stream) continue;
         if (c->socket->bytesToWrite() > 0 && c->stuckSince && now() - c->stuckSince > kStuck) gone.push_back(c->socket);
-        else write(*c, sse({{"now", now()}}));
+        else send(*c, {{"now", now()}});
     }
     for (QTcpSocket* s : gone) drop(s);
 }

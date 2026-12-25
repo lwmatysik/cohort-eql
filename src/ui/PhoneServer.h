@@ -4,19 +4,25 @@
 // nothing a phone sends changes anything here. Qt Core and Network only (tested without a GUI).
 //
 //   GET  /            the page and its files (nothing of yours in them)
-//   GET  /api/catalog the widgets there are, and your overlays' names and outlines
-//   GET  /api/layout/<id> one of your overlays
-//   GET  /api/map/<key> a zone map's lines (the zone you're in)
 //   GET  /sound/<pack>/<id>.wav Cohort's own alert sounds
-//   GET  /api/ping    for the page's round-trip time
-//   POST /api/stream  {"device", "touch", "widgets": [...]} -> server-sent events, until either side hangs up
+//   GET  /api/hello   {"nonce"}: random, for the keys below
+//   POST /api/ask     everything of yours, encrypted both ways. Asked with {"path", "body"}:
+//     catalog         the widgets there are, and your overlays' names and outlines
+//     layout/<id>     one of your overlays
+//     map/<key>       a zone map's lines (the zone you're in)
+//     ping            for the page's round-trip time
+//     stream          {"device", "touch", "widgets": [...]} -> server-sent events, until either side hangs up
 //
-// Everything under /api but hello needs the code from the QR link. The code itself is never sent: the
-// link has it after the # (which a browser keeps to itself), and each request is signed with it -
-//   GET /api/hello -> {"nonce"}
-//   Authorization: Cohort <nonce>.<n>.<HMAC-SHA256(code, nonce \n n \n method \n path \n SHA-256(body))>
-// with a new n each time, so a request someone overheard is no use to them. What's sent back isn't
-// encrypted (that would take HTTPS, and a certificate no home address can have).
+// No certificate can be had for a home address, so no HTTPS: the two ends encrypt it themselves, with
+// ChaCha20-Poly1305 (core/Seal.h) under keys made from the code in the QR link. The code is never sent:
+// the link has it after the # (which a browser keeps to itself). For each visit both sides pick random
+// numbers, and each direction has its own key:
+//   HMAC-SHA256(code, "cohort phone 1\nto computer\n" + nonce + "\n" + page's)   ("to phone" for the other)
+//   Authorization: Cohort <nonce>.<page's>.<n>     n: this request's number, once each
+// Being able to seal a request at all is what proves the device is paired, and one overheard is no use
+// a second time. A reply is "<status>\n<body>", sealed; each event of a stream is, by its place in it.
+// The page itself (and the sounds) come as they are: someone who can alter what's on the network
+// could swap the page for one of theirs, which is why it's still only for a network you trust.
 #include <QElapsedTimer>
 #include <QHostAddress>
 #include <QJsonObject>
@@ -29,6 +35,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/Seal.h"
 #include "ui/WidgetSpec.h"
 
 class QTcpSocket;
@@ -93,7 +100,9 @@ public:
         QString name, address;
     };
     QList<Device> devices() const;  // those connected
-    static QByteArray sign(const QString& code, const QByteArray& nonce, const QByteArray& n, const QByteArray& method, const QByteArray& path, const QByteArray& body);
+    // The key for what goes one way in a visit, from the random numbers both sides picked for it.
+    enum class Way { ToComputer, ToPhone };
+    static seal::Key key(const QString& code, Way way, const QByteArray& nonce, const QByteArray& pages);
 
     static constexpr int kMaxPhones = 4;
     static constexpr int kMinGap = 250;       // ms between updates to a phone
@@ -113,6 +122,9 @@ private:
         std::vector<std::optional<widgets::Widget>> widgets;
         std::vector<QByteArray> shown;  // as last sent
         qint64 stuckSince = 0;          // ms: when it stopped taking data
+        std::optional<seal::Key> key;   // what's sent to it is sealed with this,
+        quint64 n = 0;                  // as the answer to this request,
+        quint32 told = 0;               // so many times so far
     };
     void accept();
     void read(Conn& c);
@@ -120,7 +132,10 @@ private:
                 const QByteArray& body);
     void reply(Conn& c, int status, const QByteArray& type, const QByteArray& body, const QByteArray& extra = {});
     void file(Conn& c, const QString& path, const QByteArray& type, const QByteArray& range, bool head);
-    void openStream(Conn& c, const QByteArray& body, const QByteArray& userAgent);
+    void answer(Conn& c, const QByteArray& asked, const QByteArray& userAgent);
+    void tell(Conn& c, int status, const QByteArray& body);  // a sealed reply
+    void send(Conn& c, const QJsonObject& event);            // a sealed event
+    void openStream(Conn& c, const QJsonObject& o, const QByteArray& userAgent);
     void update(Conn& c);
     void write(Conn& c, const QByteArray& bytes);
     void drop(QTcpSocket* s);
@@ -130,12 +145,14 @@ private:
     // A nonce given out, and which numbers have been used with it.
     struct Session {
         QByteArray nonce;
-        bool proven = false;    // someone with the code has used it
+        QByteArray pages;       // the page's random number, once it's proven it has the code
+        seal::Key in{}, out{};  // and the keys that makes
+        bool proven = false;
         quint64 top = 0, seen = 0;  // the highest n, and which of the 64 up to it have come
         qint64 last = 0;
     };
     enum class Auth { Ok, Nonce, Code };
-    Auth check(const QByteArray& header, const QByteArray& method, const QByteArray& path, const QByteArray& body);
+    Auth check(Conn& c, const QByteArray& header, const QByteArray& body, QByteArray* asked);
     QByteArray hello();
     std::vector<Session> sessions_;
     Place place_;

@@ -62,6 +62,7 @@ add_library(eqb_core STATIC
   src/core/Parser.cpp
   src/core/Tailer.cpp
   src/core/LogArchive.cpp
+  src/core/Seal.cpp
   src/core/Tracker.cpp
   src/core/Store.cpp
   src/core/LogDiscovery.cpp
@@ -195,7 +196,7 @@ if(EQB_BUILD_GUI)
   endforeach()
   qt_add_resources(cohort-eql "sounds" PREFIX "/sounds" BASE data/sounds FILES ${EQB_SOUND_FILES})
   # The phone view's page (PhoneServer serves it).
-  set(EQB_PHONE_FILES src/ui/phone/index.html src/ui/phone/app.js src/ui/phone/app.css src/ui/phone/hmac.js src/ui/phone/sortable.js
+  set(EQB_PHONE_FILES src/ui/phone/index.html src/ui/phone/app.js src/ui/phone/app.css src/ui/phone/hmac.js src/ui/phone/seal.js src/ui/phone/sortable.js
     src/ui/phone/awake.mp4 src/ui/phone/icon.png)
   qt_add_resources(cohort-eql "phone" PREFIX "/phone" BASE src/ui/phone FILES ${EQB_PHONE_FILES})
   # Help > Help Documentation, Changelog and License read these, built in (they work offline).
@@ -350,7 +351,7 @@ endif()
 # ---- tests ----
 if(EQB_BUILD_TESTS)
   enable_testing()
-  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_raids.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_respawn_learn.cpp tests/test_quests.cpp tests/test_spawnpoints.cpp tests/test_engine.cpp tests/test_achievements.cpp tests/test_droprate.cpp tests/test_exalt.cpp tests/test_gamesettings.cpp)
+  add_executable(eqb_tests tests/test_main.cpp tests/test_parser.cpp tests/test_tracker.cpp tests/test_store.cpp tests/test_combat.cpp tests/test_search.cpp tests/test_knowledge.cpp tests/test_world.cpp tests/test_crawl.cpp tests/test_raids.cpp tests/test_floor.cpp tests/test_raster.cpp tests/test_rag.cpp tests/test_kits.cpp tests/test_spelltimers.cpp tests/test_spellchoice.cpp tests/test_replay.cpp tests/test_logmerge.cpp tests/test_levelstats.cpp tests/test_crowdcontrol.cpp tests/test_respawn_learn.cpp tests/test_quests.cpp tests/test_spawnpoints.cpp tests/test_engine.cpp tests/test_achievements.cpp tests/test_droprate.cpp tests/test_exalt.cpp tests/test_gamesettings.cpp tests/test_seal.cpp)
   target_link_libraries(eqb_tests PRIVATE eqb_core)
   target_compile_definitions(eqb_tests PRIVATE EQB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")  # for .eqb-test.env
   target_compile_options(eqb_tests PRIVATE ${EQB_WARNINGS})
@@ -360,7 +361,7 @@ if(EQB_BUILD_TESTS)
     add_test(NAME knowledge_tool_tests COMMAND Python3::Interpreter -B ${CMAKE_SOURCE_DIR}/tools/knowledge/test_build_knowledge.py)
   endif()
   if(EQB_BUILD_GUI)  # the assistant's wire formats: Qt Core and Network, no GUI
-    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp tests/test_widgetspec.cpp tests/test_gina.cpp tests/test_phone.cpp src/ui/PhoneServer.cpp src/ui/HomeNetwork.cpp src/ui/Qr.cpp src/ui/GinaImport.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp src/ui/WidgetSpec.cpp)
+    add_executable(eqb_wire_tests tests/test_main.cpp tests/test_llmwire.cpp tests/test_updatewire.cpp tests/test_spawnshare.cpp tests/test_widgetspec.cpp tests/test_gina.cpp tests/test_phone.cpp src/core/Seal.cpp src/ui/PhoneServer.cpp src/ui/HomeNetwork.cpp src/ui/Qr.cpp src/ui/GinaImport.cpp src/ui/LlmWire.cpp src/ui/UpdateWire.cpp src/ui/SpawnShare.cpp src/ui/WidgetSpec.cpp)
     target_include_directories(eqb_wire_tests PRIVATE src)
     target_link_libraries(eqb_wire_tests PRIVATE Qt6::Core Qt6::Network)
     if(WIN32)
@@ -387,7 +388,8 @@ if(EQB_BUILD_TESTS)
     # (Offscreen, Qt on Windows has no fonts of its own: without these the infographic has no words.)
     set_tests_properties(eqb_card_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen$<$<PLATFORM_ID:Windows>:;QT_QPA_FONTDIR=C:/Windows/Fonts>")
     find_program(EQB_NODE node)
-    if(EQB_NODE)  # the phone page's signing, against Node's own
+    if(EQB_NODE)  # the phone page's keys and encryption, against Node's own
+      add_test(NAME phone_seal_tests COMMAND ${EQB_NODE} ${CMAKE_SOURCE_DIR}/tests/test_seal.mjs)
       add_test(NAME phone_hmac_tests COMMAND ${EQB_NODE} ${CMAKE_SOURCE_DIR}/tests/test_hmac.mjs)
     endif()
   endif()
