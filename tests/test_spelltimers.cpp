@@ -219,6 +219,20 @@ TEST(focus_stretch_carries_to_your_other_dots) {
     CHECK(t.learnedTicks("Bond of Death VI") == std::optional<int64_t>(13));
 }
 
+TEST(focus_stretch_goes_by_what_you_cast_lately) {
+    // Lengths learned with older gear stay on record: once enough was cast lately, those decide.
+    auto book = [](const std::string&) { return SpellTimers::Facts{60, 1.0, "", "Someone staggers.", "", true}; };
+    SpellTimers t(book);
+    for (const char* old : {"Old A", "Old B", "Old C", "Old D"}) t.setTickRuns(old, {{12, 9}});
+    for (const char* now : {"New A", "New B", "New C"}) t.setTickRuns(now, {{15, 9}});
+    CHECK(t.stretch() && *t.stretch() < 1.25);
+    t.castBegin("New A", 1000);
+    t.castBegin("New B", 2000);
+    CHECK(*t.stretch() < 1.25);  // two aren't enough yet
+    t.castBegin("New C", 3000);
+    CHECK(*t.stretch() > 1.49 && *t.stretch() < 1.51);
+}
+
 TEST(dot_length_from_ticks_whatever_the_phase) {
     // Chilling Embrace, 28 Nov (36 s): landed 19:55:08, ticked at :09 :15 :21 :28 :34 :40 :46 -
     // seven ticks; another time it landed 5 s before a tick and ticked six. Both are 36 s.

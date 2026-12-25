@@ -187,12 +187,12 @@ std::vector<Trigger> AlertCenter::defaults() {
 QString AlertCenter::triggersPath() { return QFileInfo(settings().fileName()).absoluteDir().filePath("triggers.json"); }
 
 AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
-    : QObject(parent), engine_(engine), gear_(gear), timers_([](const std::string& spell) {
+    : QObject(parent), engine_(engine), gear_(gear), timers_([this](const std::string& spell) {
           SpellTimers::Facts f;
           if (const auto sp = knowledge().spell(spell)) {
               // A mez is the crowd control's to count (yours and others', learned from its wear-offs).
               const bool mez = sp->effects.find("Mesmeriz") != std::string::npos;
-              if (const auto d = parseDuration(sp->duration); d && *d >= 6 && !mez) f.secs = *d;
+              if (const auto d = parseDuration(sp->duration, level_); d && *d >= 6 && !mez) f.secs = *d;
               f.castSecs = sp->castTime;
               f.name = sp->name;
               f.other = sp->msgOther;
@@ -204,11 +204,11 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
           }
           return f;
       }),
-      cc_([](const std::string& spell) {
+      cc_([this](const std::string& spell) {
           CrowdControl::Facts f;
           if (const auto sp = knowledge().spell(spell)) {
               f.mez = sp->effects.find("Mesmeriz") != std::string::npos;
-              if (const auto d = parseDuration(sp->duration); d && *d >= 6) f.secs = *d;
+              if (const auto d = parseDuration(sp->duration, level_); d && *d >= 6) f.secs = *d;
               f.castSecs = sp->castTime;
               f.other = sp->msgOther;
           }
@@ -390,7 +390,12 @@ void AlertCenter::poll(const Snapshot& s) {
     // A level well below the last (50, then 2): a new life - your classes may be new too.
     if (level_ > 2 && s.session.level > 0 && s.session.level < level_ - 1 && U(s.status.character) == character_)
         doubtClasses(tr("you went from level %1 to %2 - a new life?").arg(level_).arg(s.session.level), {});
-    level_ = s.session.level;
+    if (level_ != s.session.level) {  // some spells last longer at a higher level: look them up again
+        level_ = s.session.level;
+        spells_.clear();
+        timers_.forgetFacts();
+        cc_.forgetFacts();
+    }
     pets_ = s.pets;
     logPath_ = s.status.path;
     if (const QString who = U(s.status.character); who != character_) {  // whose spells these are
@@ -719,7 +724,7 @@ const AlertCenter::SpellInfo& AlertCenter::spellInfo(const QString& spell) {
     if (it != spells_.end()) return *it;
     SpellInfo info;
     if (const auto sp = knowledge().spell(S(spell))) {
-        if (const auto d = parseDuration(sp->duration); d && *d >= 6) info.secs = *d;
+        if (const auto d = parseDuration(sp->duration, level_); d && *d >= 6) info.secs = *d;
         info.permanent = U(sp->duration).contains("permanent", Qt::CaseInsensitive);
         info.bad = sp->spellType == "Detrimental";
         info.castSecs = sp->castTime;

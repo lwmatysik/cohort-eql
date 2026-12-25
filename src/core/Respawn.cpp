@@ -1,5 +1,7 @@
 #include "core/Respawn.h"
 
+#include <cmath>
+
 #include <algorithm>
 #include <cstdlib>
 #include <string>
@@ -147,9 +149,26 @@ std::optional<RespawnTime> parseRespawn(std::string_view text) {
     return r;
 }
 
-std::optional<int64_t> parseDuration(std::string_view text) {
+std::optional<int64_t> parseDuration(std::string_view text, int level) {
     std::string s(text);
     for (char& c : s) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    if (const size_t to = s.rfind(" to "); level > 0 && to != std::string::npos) {
+        // The number after an '@' ("@l51", "@ l51", "@level 51").
+        const auto levelIn = [](std::string_view part) {
+            size_t i = part.find('@');
+            while (i < part.size() && !digit(part[i])) ++i;
+            int n = 0;
+            for (; i < part.size() && digit(part[i]) && n < 1000; ++i) n = n * 10 + (part[i] - '0');
+            return n;
+        };
+        const std::string_view all(s), first = all.substr(0, to), last = all.substr(to + 4);
+        const int from = levelIn(first), until = levelIn(last);
+        const auto low = parseDuration(first.substr(0, first.find('@'))), high = parseDuration(last.substr(0, last.find('@')));
+        if (from > 0 && until > from && low && high) {
+            const double share = static_cast<double>(std::clamp(level, from, until) - from) / (until - from);
+            return std::llround((static_cast<double>(*low) + static_cast<double>(*high - *low) * share) / 6) * 6;  // in whole ticks
+        }
+    }
     // Level-scaled: "1 ticks @l1 to 5 ticks @l5" - the top of the range.
     if (const size_t to = s.rfind(" to "); to != std::string::npos && s.find('@') != std::string::npos) s.erase(0, to + 4);
     if (s.find("permanent") != std::string::npos || s.find("instant") != std::string::npos) return std::nullopt;

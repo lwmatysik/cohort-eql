@@ -18,7 +18,9 @@ std::optional<RespawnTime> parseRespawn(std::string_view text);
 
 // A spell's duration as the wiki writes it, in seconds: "11 Min", "1 Min 30 Sec", "2:24:00 (3:36:00)",
 // "3 ticks" (6 s each), "1 ticks @L1 to 5 ticks @L5" (the longest). Nothing for "Instant", "Permanent".
-std::optional<int64_t> parseDuration(std::string_view text);
+// With your `level`, a range that grows with it ("5.1 minutes @L51 to 6.5 minutes @L65") is what it
+// is at that level: 5.5 minutes at 55.
+std::optional<int64_t> parseDuration(std::string_view text, int level = 0);
 
 // The placeholders a named mob's wiki entry mentions - its respawn ("9 mins; orc pawn as PH.",
 // "60 min (Placeholder: a mist wolf)") or notes ("His placeholder is always \"orc pawn\"",

@@ -108,6 +108,7 @@ public:
 
     const std::vector<Timer>& timers() const { return timers_; }
     bool cancel(uint64_t id);
+    void forgetFacts() { facts_.clear(); }  // look the spells up again (your level changed)
     void clear();  // timers and the cast in progress (learned reuse times stay)
     uint64_t changes() const { return changes_; }  // bumps on every change to timers() or reuse times
 
@@ -125,6 +126,7 @@ private:
     Lookup lookup_;
     BuffLength buffLength_;
     mutable std::map<std::string, Facts> facts_;
+    std::map<std::string, int64_t> lastCast_;  // when you last began each (the stretch goes by the latest)
     std::vector<Timer> timers_;
     uint64_t nextId_ = 1, changes_ = 0;
 

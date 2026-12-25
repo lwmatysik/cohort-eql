@@ -45,6 +45,14 @@ TEST(spell_durations) {
     CHECK_EQ(d("3 ticks"), 18);
     CHECK_EQ(d("1 ticks @L1 to 5 ticks @L5"), 30);
     CHECK_EQ(d("3 hours 15 minutes"), 3 * 3600 + 15 * 60);
+    // At your level: Turgur's Insects at 55 is 5:30, as the game's own window says.
+    auto at = [](const char* t, int level) { auto r = parseDuration(t, level); return r ? *r : -1; };
+    CHECK_EQ(at("5.1 minutes @L51 to 6.5 minutes @L65", 55), 330);
+    CHECK_EQ(at("5.1 minutes @L51 to 6.5 minutes @L65", 65), 390);
+    CHECK_EQ(at("5.1 minutes @L51 to 6.5 minutes @L65", 70), 390);
+    CHECK_EQ(at("5.1 minutes @L51 to 6.5 minutes @L65", 0), 390);  // level not known
+    CHECK_EQ(at("1 ticks @L1 to 5 ticks @L5", 3), 18);
+    CHECK_EQ(at("36 Sec", 55), 36);
     CHECK_EQ(d("Instant"), -1);
     CHECK_EQ(d("Permanent"), -1);
 }

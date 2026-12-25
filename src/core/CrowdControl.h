@@ -50,6 +50,7 @@ public:
     std::optional<Mez> awakened(const std::string& target);
     void zoned();  // every mob's, leaving (or logging out)
     bool tick(int64_t now);  // drops what ran out a while ago; true if anything changed
+    void forgetFacts() { facts_.clear(); }  // look the spells up again (your level changed)
     void clear();
 
     std::vector<Mez> mezzes() const;  // soonest to wake first, numbered

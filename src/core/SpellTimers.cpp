@@ -71,14 +71,20 @@ int64_t SpellTimers::durationMs(const std::string& spell) {
 }
 
 std::optional<double> SpellTimers::stretch() const {
-    std::vector<double> ratios;
+    // By what you cast lately, if there's enough of it: lengths learned with older gear stay on record.
+    std::vector<std::pair<int64_t, double>> seen;
     for (const auto& [spell, runs] : runs_) {
         const Facts& f = facts(spell);
         const int64_t book = (f.secs + 3) / 6;
         if (!f.detrimental || book <= 0) continue;
         if (const auto n = learnedTicks(spell); n && *n > book && *n <= 3 * book)
-            ratios.push_back(static_cast<double>(*n) / static_cast<double>(book));
+            seen.emplace_back(lastCast_.count(spell) ? lastCast_.at(spell) : 0, static_cast<double>(*n) / static_cast<double>(book));
     }
+    std::sort(seen.begin(), seen.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    const auto lately = std::count_if(seen.begin(), seen.end(), [](const auto& s) { return s.first > 0; });
+    if (lately >= 3) seen.resize(static_cast<size_t>(std::min<std::ptrdiff_t>(lately, 5)));
+    std::vector<double> ratios;
+    for (const auto& s : seen) ratios.push_back(s.second);
     if (ratios.size() < 2) return std::nullopt;
     std::sort(ratios.begin(), ratios.end());
     const size_t n = ratios.size();
@@ -128,6 +134,7 @@ void SpellTimers::drop(const std::function<bool(const Timer&)>& which) {
 
 void SpellTimers::castBegin(const std::string& spell, int64_t now) {
     const Facts& f = facts(spell);
+    lastCast_[spell] = now;
     castTarget_.clear();
     if (f.secs > 0) {
         casting_ = spell;
