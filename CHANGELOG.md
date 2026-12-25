@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.14.0 - 2026-12-25
+
 - Buffs you cast on your pet or a friend count down the time they really last, with your focus
   items and AAs, as those on you already did. Spirit of the Puma ran out at 1:00 instead of 3:00.
 - Your own buff wearing off no longer ends the countdown of the same buff on your pet or a friend.
@@ -17,6 +19,14 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - **File > Archive Old Log Lines** is for a log that's grown too big: it moves the older lines into zips,
   about a twelfth of the size, and leaves the log shorter. Your history stays whole, old fights still
   show their combat log, and re-importing reads the zips too.
+- Going back to 0.13.0 or earlier after archiving isn't a good idea: it doesn't know about the zips, and
+  counts what's left in the log twice.
+- Spells that last longer as you level (slows like Turgur's Insects, and many buffs) are timed at your
+  level, not the highest one the wiki lists. The boost from your focus effects goes by the DoTs you've
+  cast lately, so old gear doesn't hold it back.
+- The Kits tab says how old your inventory export is, since what you're **wearing** is only as new as that.
+- Game data refreshed from the wiki (2026-12-24): about 130 more items, 21 more AAs, more Kunark drops
+  and named mobs, and corrected stats on 10 items (Jarsath Trident, Sebilite Scale Mask...).
 
 ## 0.13.0 - 2026-12-23
 
