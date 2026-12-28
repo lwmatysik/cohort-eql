@@ -23,6 +23,7 @@
 #include "ui/MainWindow.h"
 #include "ui/Platform.h"
 #include "ui/Util.h"
+#include "ui/WindowIcon.h"
 
 using namespace eqb;
 
@@ -96,6 +97,7 @@ int main(int argc, char** argv) {
     // the verdict to the file named, and quits (no window, no data touched).
     if (const QString out = qEnvironmentVariable("EQB_GPU_SELFTEST"); !out.isEmpty()) return ui::gpu::selfTest(out);
     QApplication::setWindowIcon(QIcon(":/icons/cohort-eql.png"));
+    ui::sendWindowIcons(QImage(":/icons/cohort-eql.png"));  // Wayland, where Qt before 6.9 doesn't pass that on
 
     // ~/.local/share/cohort-eql on Linux, %APPDATA%\cohort-eql on Windows,
     // ~/Library/Application Support/cohort-eql on macOS.

@@ -9,6 +9,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - **Do not disturb:** a bell in the status bar silences every alert and trigger with one click, here
   and on your phone. Countdowns carry on, and what fired meanwhile is under Recent alerts on the
   Triggers tab.
+- **Cohort's icon on its windows (Linux AppImage)** without adding a menu entry first, on Wayland
+  desktops that take one from the app, such as KDE Plasma 6.3 and newer.
 
 ## 0.15.0 - 2026-12-25
 

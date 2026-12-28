@@ -134,6 +134,7 @@ if(EQB_BUILD_GUI)
     src/ui/AbilityCard.cpp
     src/ui/BarList.cpp
     src/ui/Platform.cpp
+    src/ui/WindowIcon.cpp
     src/ui/LogBackup.cpp
     src/ui/ArchiveDialog.cpp
     src/ui/StatusStats.cpp
@@ -297,6 +298,38 @@ if(EQB_BUILD_GUI)
         message(WARNING "LayerShellQt not found: on Wayland the floating meter will be an ordinary window "
                         "(install layer-shell-qt / liblayershellqtinterface-dev for an always-on-top overlay)")
       endif()
+    endif()
+
+    # Wayland: the windows' icon, sent by the app itself (see WindowIcon.h). Qt 6.9+ does it. Needs
+    # Qt's private Gui API for a window's Wayland role, and wayland-scanner, which comes with
+    # libwayland's headers.
+    option(EQB_REQUIRE_WINDOW_ICON "Fail if sending window icons on Wayland can't be built (release builds)" OFF)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+      pkg_check_modules(WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
+    endif()
+    find_program(WAYLAND_SCANNER wayland-scanner)
+    find_package(Qt6 QUIET COMPONENTS GuiPrivate)
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
+      message(STATUS "Window icons on Wayland: sent by Qt ${Qt6_VERSION}")
+    elseif(TARGET Qt6::GuiPrivate AND WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER)
+      set(icon_xml ${CMAKE_SOURCE_DIR}/src/ui/wayland/xdg-toplevel-icon-v1.xml)
+      set(icon_dir ${CMAKE_BINARY_DIR}/wayland)
+      file(MAKE_DIRECTORY ${icon_dir})
+      add_custom_command(
+        OUTPUT ${icon_dir}/xdg-toplevel-icon-v1-client-protocol.h ${icon_dir}/xdg-toplevel-icon-v1-protocol.c
+        COMMAND ${WAYLAND_SCANNER} client-header ${icon_xml} ${icon_dir}/xdg-toplevel-icon-v1-client-protocol.h
+        COMMAND ${WAYLAND_SCANNER} private-code ${icon_xml} ${icon_dir}/xdg-toplevel-icon-v1-protocol.c
+        DEPENDS ${icon_xml} VERBATIM)
+      target_sources(cohort-eql PRIVATE ${icon_dir}/xdg-toplevel-icon-v1-client-protocol.h ${icon_dir}/xdg-toplevel-icon-v1-protocol.c)
+      target_include_directories(cohort-eql SYSTEM PRIVATE ${icon_dir})
+      target_link_libraries(cohort-eql PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
+      target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_WINDOW_ICON)
+      message(STATUS "Window icons on Wayland: built in")
+    elseif(EQB_REQUIRE_WINDOW_ICON)
+      message(FATAL_ERROR "Window icons on Wayland need Qt's private Gui headers, wayland-client and wayland-scanner")
+    else()
+      message(STATUS "Window icons on Wayland: left out (needs Qt's private Gui headers, wayland-client and wayland-scanner)")
     endif()
   endif()
 

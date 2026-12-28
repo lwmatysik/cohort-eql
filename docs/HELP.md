@@ -599,7 +599,8 @@ settings aren't in the AppImage, so they carry over.
   keep in mind that older entries may only be in the previous file. (Lines archived with **File >
   Archive Old Log Lines** are read again too.)
 - **No icon on Cohort's windows, or no menu entry (the Linux AppImage)** - an AppImage installs
-  nothing, and on Wayland a window's icon comes from its desktop entry. Cohort offers to add one the
+  nothing. On KDE Plasma 6.3 and newer the windows have their icon anyway; on other Wayland desktops
+  it may come only from the app's menu entry. Cohort offers to add one the
   first time it runs from an AppImage; **Settings > Applications Menu Entry** adds or removes it
   (`~/.local/share/applications/cohort-eql.desktop` and its icon), and it follows the AppImage if
   you move it or run a newer one.
