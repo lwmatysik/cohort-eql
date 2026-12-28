@@ -11,6 +11,10 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   Triggers tab.
 - **Cohort's icon on its windows (Linux AppImage)** without adding a menu entry first, on Wayland
   desktops that take one from the app, such as KDE Plasma 6.3 and newer.
+- **Veeshan's Peak on the Raids tab has Legends' seven bosses**, Venril Sathir and his forces among
+  them. It listed three dragons that aren't there, so the raid could never show as done.
+- **Item, spell, AA and quest data refreshed** from the wiki on December 28: 56 more items, 10 more
+  spells, the beastlord and berserker epic quests, and translocators between Timorous Deep and Oasis.
 
 ## 0.15.0 - 2026-12-25
 

@@ -26,7 +26,8 @@ const std::vector<Def>& defs() {
         {"Skyfire dragons", "Kunark", {"Severilous", "Talendor", "Gorenaire"}},
         {"Trakanon", "Kunark", {"Trakanon"}},
         {"Chardok Royals", "Kunark", {"Prince Selrach", "Overking Bathezid", "Queen Velazul"}},
-        {"Veeshan's Peak", "Kunark", {"Silverwing", "Xygoz", "Phara Dar", "Druushk", "Nexona", "Hoshkar"}},
+        // Legends' own: Venril Sathir has taken the Peak, and Silverwing, Xygoz and Druushk are gone.
+        {"Veeshan's Peak", "Kunark", {"Commander Grimsnarl", "Drolvarg Scoundrel", "Venril`s Left Hand", "Venril Sathir", "Nexona", "Hoshkar", "Phara Dar"}},
     };
     return d;
 }

@@ -78,3 +78,22 @@ TEST(crawl_motes_go_to_the_run_that_gave_them) {
     CHECK_EQ(by[0].size(), size_t(2));
     CHECK_EQ(by[1].size(), size_t(1));
 }
+
+// Legends' Veeshan's Peak is Venril Sathir's, with seven bosses. The one in Karnor's Castle isn't a raid.
+TEST(raid_week_veeshans_peak) {
+    const int64_t w = 1'000'000;
+    const std::string peak = "Veeshan's Peak - Solo";
+    std::vector<raids::Kill> kills = {{w + 1, "Karnor's Castle", "Venril Sathir"}};
+    const auto row = [&] {
+        for (const raids::Row& r : raids::week(kills, {}, w).rows)
+            if (r.name == "Veeshan's Peak") return r;
+        return raids::Row{};
+    };
+    CHECK_EQ(row().tiers[0].killed, 0);
+    for (const char* boss : {"Drolvarg Scoundrel", "Venril`s Left Hand", "Venril Sathir", "Nexona", "Hoshkar", "Phara Dar"})
+        kills.push_back({w + 10, peak, boss});
+    CHECK_EQ(row().tiers[0].killed, 6);
+    CHECK_EQ(row().tiers[0].missing, std::string("Commander Grimsnarl"));
+    kills.push_back({w + 20, peak, "Commander Grimsnarl"});
+    CHECK_EQ(row().tiers[0].killed, row().bossCount);
+}
