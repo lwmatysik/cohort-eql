@@ -39,7 +39,8 @@ AlertOverlay::AlertOverlay(AlertCenter& alerts)
         // running all session doesn't need ten frames a second).
         else frame_.setInterval(fading ? 100 : 500);
     });
-    connect(&alerts_, &AlertCenter::fired, this, [this] {
+    connect(&alerts_, &AlertCenter::fired, this, [this](const AlertCenter::Fired& f) {
+        if (f.quiet) return;
         frame_.setInterval(100);  // a fade: smooth from the start
         frame_.start();
     });
@@ -100,7 +101,7 @@ void AlertOverlay::paintEvent(QPaintEvent* e) {
     int shown = 0;
     for (const auto& f : alerts_.recent()) {
         const qint64 age = now - f.at;
-        if (age > holdSecs_ * 1000LL || f.text.isEmpty()) continue;
+        if (age > holdSecs_ * 1000LL || f.text.isEmpty() || f.quiet) continue;
         const QRect r(left + 8, y, right - left - 8, height() - y - 6);
         const QRect need = fm.boundingRect(r, Qt::AlignLeft | Qt::TextWordWrap, f.text);
         if (y + need.height() > height() - 6) break;

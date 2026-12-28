@@ -361,7 +361,7 @@ TriggersPage::TriggersPage(AlertCenter& alerts, QWidget* parent) : Page(parent),
         const auto& f = rec[static_cast<size_t>(r)];
         switch (c) {
             case 0: return QDateTime::fromMSecsSinceEpoch(f.at).toString("HH:mm:ss");
-            case 1: return f.source;
+            case 1: return f.quiet ? tr("%1 (quiet)").arg(f.source) : f.source;
             case 2: return f.text.isEmpty() ? f.line : f.text;
         }
         return {};

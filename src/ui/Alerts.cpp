@@ -230,6 +230,7 @@ AlertCenter::AlertCenter(Engine& engine, Gear& gear, QObject* parent)
     builtins_.keepUp = cfg.value("Alerts/KeepUp", true).toBool();
     warnSecs_ = std::clamp(cfg.value("Buffs/WarnSecs", 30).toInt(), 0, 600);
     volume_ = cfg.value("Alerts/Volume", 80).toInt();
+    dnd_ = settings().value("Alerts/DoNotDisturb", false).toBool();
     quiet_ = std::getenv("EQB_SCREENSHOT") != nullptr || std::getenv("EQB_QUIET") != nullptr;  // test runs make no noise
     setSoundPackId(cfg.value("Alerts/SoundPack", "day").toString());
     load();
@@ -674,7 +675,9 @@ void AlertCenter::fireForTest(const Trigger& t, const QString& line) {
         if (m.hasMatch()) caps = m.capturedTexts();
     }
     if (caps.isEmpty()) caps << line;
+    testing_ = true;
     fire(t, caps, line, true);  // (whatever was pasted to try it on: as private as chat)
+    testing_ = false;
 }
 
 bool AlertCenter::repeatsLog(const Trigger& t, const QString& line) {
@@ -692,9 +695,9 @@ void AlertCenter::fire(const Trigger& t, const QStringList& caps, const QString&
     f.sound = t.sound;
     f.chat = chat;
     f.safe = t.name.trimmed();
-    if (!t.sound.isEmpty()) play(t.sound);
-    if (t.speak) say(expand(t.speech.isEmpty() ? (t.display.isEmpty() ? t.name : t.display) : t.speech, caps, line, t.name));
-    if (t.notify) notifyDesktop(t.name, f.text.isEmpty() ? line : f.text);
+    if (!t.sound.isEmpty()) ring(t.sound);
+    if (t.speak) speak(expand(t.speech.isEmpty() ? (t.display.isEmpty() ? t.name : t.display) : t.speech, caps, line, t.name));
+    if (t.notify) popUp(t.name, f.text.isEmpty() ? line : f.text);
     if (t.timerSecs > 0) {
         Countdown c;
         c.label = expand(!t.timerLabel.isEmpty() ? t.timerLabel : !t.display.isEmpty() ? t.display : t.name, caps, line, t.name);
@@ -804,7 +807,7 @@ void AlertCenter::landOnForTest(const QString& target, const QString& spell, con
 void AlertCenter::onAwakened(const QString& mob, const QString& by, const QString& line) {
     if (!builtins_.crowdControl || mob.isEmpty()) return;
     const QString text = by.isEmpty() || by == "You" ? tr("%1 is awake!").arg(mob) : tr("%1 is awake! (%2 woke it)").arg(mob, by);
-    play("alert");
+    ring("alert");
     emitFired({nowMs(), tr("Mez broke"), text, line, "alert"});
 }
 
@@ -1190,9 +1193,12 @@ void AlertCenter::addTriggers(const std::vector<Trigger>& t) {
 }
 
 void AlertCenter::emitFired(Fired f) {
+    f.quiet = hushed();
+    if (f.quiet) ++missed_;
     recent_.push_front(std::move(f));
     while (recent_.size() > kRecentCap) recent_.pop_back();
     emit fired(recent_.front());
+    if (recent_.front().quiet) emit dndChanged();  // (the bell counts them)
 }
 
 void AlertCenter::onLoot(const std::string& item) {
@@ -1205,8 +1211,8 @@ void AlertCenter::onLoot(const std::string& item) {
     if (builtins_.huntFound && gear_.huntEntry(item)) {
         lastAlert[k] = now;
         Fired f{now, tr("Treasure hunt"), tr("Found %1! It's on your hunt list.").arg(U(item)), {}, "found"};
-        play("found");
-        notifyDesktop(tr("Treasure hunt"), f.text);
+        ring("found");
+        popUp(tr("Treasure hunt"), f.text);
         emitFired(std::move(f));
         return;
     }
@@ -1228,7 +1234,7 @@ void AlertCenter::onLoot(const std::string& item) {
                                          .arg(U(item)).arg(best.place).arg(slot, role).arg(best.lossPct, 0, 'f', 1);
     if (const Store::GearRow* had = gear_.owned(item); had && had->looted > 1) text += tr(" · you've looted it before");
     emitFired({now, tr("Kit upgrade"), text, {}, "upgrade"});
-    play("upgrade");
+    ring("upgrade");
 }
 
 void AlertCenter::setBuiltins(const Builtins& b) {
@@ -1279,7 +1285,7 @@ void AlertCenter::onKill(const std::string& mob, int64_t ts) {
     else if (rt->source == Gear::RespawnInfo::Yours) text += tr(" (your time)");
     // Short respawns get a countdown; the long ones live on the Timers tab.
     if (rt->secs <= 2 * 3600) startRespawn(U(mob), ts, rt->secs);
-    play("found");
+    ring("found");
     emitFired({now, tr("Named down"), text, {}, "found"});
 }
 
@@ -1299,7 +1305,7 @@ void AlertCenter::onZone(const std::string& zone) {
     for (const auto& [item, mob] : here) parts << (mob.empty() ? U(item) : tr("%1 (%2)").arg(U(item), U(mob)));
     const QString text = here.size() == 1 ? tr("Your hunt item drops here: %1").arg(parts.front())
                                           : tr("%1 of your hunt items drop here: %2").arg(here.size()).arg(parts.join(", "));
-    play("tell");
+    ring("tell");
     emitFired({nowMs(), tr("Treasure hunt"), text, {}, "tell"});
 }
 
@@ -1392,7 +1398,7 @@ void AlertCenter::checkKeptBuffs(qint64 now) {
             if (warned_.contains(key)) continue;
             warned_.insert(key);
             emitFired({now, tr("Buff ending"), tr("%1 ends in %2 s").arg(b.spell).arg((b.end - now + 999) / 1000), {}, "alert"});
-            play("alert");
+            ring("alert");
         }
     const QStringList missing = missingKept();
     if (!missingPrimed_) {
@@ -1407,7 +1413,7 @@ void AlertCenter::checkKeptBuffs(qint64 now) {
     if (dropped.isEmpty() || !builtins_.keepUp) return;
     if (now - lastDeathMs_ < 15000) return;  // you died: you know
     emitFired({now, tr("Buff down"), dropped.size() == 1 ? tr("%1 is down").arg(dropped.front()) : tr("Down: %1").arg(dropped.join(", ")), {}, "low"});
-    play("low");
+    ring("low");
     if (warned_.size() > 200) warned_.clear();
 }
 
@@ -1462,7 +1468,7 @@ void AlertCenter::onReincarnation(const QString& className, qint64 at) {
     gear_.setTrio(trio);
     offTrio_.clear();
     emitFired({nowMs(), tr("New life"), tr("A new life as %1: Cohort's set your trio to it.").arg(names.join("/")), {}, "found"});
-    play("found");
+    ring("found");
 }
 
 void AlertCenter::doubtClasses(const QString& why, const QString& line) {
@@ -1474,7 +1480,7 @@ void AlertCenter::doubtClasses(const QString& why, const QString& line) {
     const QString text = tr("Your classes may have changed (%1). Type /who so Cohort can update - it thinks you're %2.")
                              .arg(why, trio.isEmpty() ? tr("unknown") : trio.join("/"));
     emitFired({nowMs(), tr("Classes changed?"), text, line, "alert"});
-    play("alert");
+    ring("alert");
 }
 
 void AlertCenter::tickCountdowns() {
@@ -1492,14 +1498,14 @@ void AlertCenter::tickCountdowns() {
     for (auto& c : countdowns_) {
         if (c.warnAt > 0 && !c.warned && now >= c.warnAt && now < c.end) {
             c.warned = true;
-            play("alert");
-            emit warned(c);
+            ring("alert");
+            if (!hushed()) emit warned(c);
         }
         if (!c.done && now >= c.end) {
             c.done = true;
             changed = true;
             if (c.spell.isEmpty() || c.ring) {  // spell timers end quietly; your timers and abilities ring
-                play("timer");
+                ring("timer");
                 Fired f{now, tr("Timer"), tr("%1 is up").arg(c.label), {}, "timer"};
                 f.chat = c.chat;
                 f.safe = tr("%1 is up").arg(c.shareable());
@@ -1522,7 +1528,24 @@ void AlertCenter::setVolume(int percent) {
 #endif
 }
 
+void AlertCenter::setDnd(bool on) {
+    if (on == dnd_) return;
+    dnd_ = on;
+    missed_ = 0;
+    settings().setValue("Alerts/DoNotDisturb", on);
+    if (on) {  // and what's sounding now
+#ifdef EQB_HAVE_MULTIMEDIA
+        for (QSoundEffect* e : std::as_const(effects_)) e->stop();
+#endif
+#ifdef EQB_HAVE_TTS
+        if (tts_) tts_->stop();
+#endif
+    }
+    emit dndChanged();
+}
+
 void AlertCenter::play(const QString& sound) {
+    if (onNoise && !sound.isEmpty()) onNoise("sound " + sound);
     if (sound.isEmpty() || volume_ == 0 || quiet_) return;
 #ifdef EQB_HAVE_MULTIMEDIA
     QSoundEffect*& e = effects_[sound];
@@ -1566,6 +1589,7 @@ bool AlertCenter::canSpeak() const {
 }
 
 void AlertCenter::say(const QString& text) {
+    if (onNoise && !text.isEmpty()) onNoise("speech " + text);
     if (text.isEmpty() || quiet_) return;
 #ifdef EQB_HAVE_TTS
     if (!tts_) {
@@ -1578,6 +1602,7 @@ void AlertCenter::say(const QString& text) {
 }
 
 void AlertCenter::notifyDesktop(const QString& title, const QString& body) {
+    if (onNoise) onNoise("notification " + title);
     if (quiet_) return;
 #ifdef EQB_HAVE_DBUS
     QDBusInterface n("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",

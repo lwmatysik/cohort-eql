@@ -373,6 +373,13 @@ up or end early; it tells you how many of each. A trigger that names your charac
 you're playing when you import it.
 
 
+**Do not disturb:** click the **bell** in the status bar (or **Settings > Do Not Disturb**) to silence
+every alert and trigger at once: no sounds, speech, desktop notifications or alert text, here or on
+your phone. The bell is crossed out while it's on, with how many have stayed quiet since. Nothing is
+lost: they're listed under **Recent alerts** on the Triggers tab, and countdowns and buff timers carry
+on. It stays on, after a restart too, until you click the bell again. A trigger's **Test** button is
+always heard.
+
 Built-in alerts, each with its own switch: kit upgrades looted, treasure hunt items looted, hunt
 items that drop in the zone you just entered, named mobs going down (with when they're back),
 spell & ability timers, mez timers, buffs that were blocked, and the buffs you keep up (before they

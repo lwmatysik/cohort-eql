@@ -137,6 +137,7 @@ if(EQB_BUILD_GUI)
     src/ui/LogBackup.cpp
     src/ui/ArchiveDialog.cpp
     src/ui/StatusStats.cpp
+    src/ui/BellButton.cpp
     src/ui/AssistantPage.cpp
     src/ui/LlmClient.cpp
     src/ui/LlmWire.cpp
@@ -375,7 +376,7 @@ if(EQB_BUILD_TESTS)
     target_compile_options(eqb_gear_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_gear_tests COMMAND eqb_gear_tests)
     # The alerts, on their own (silent: without Qt Multimedia they'd only beep, and EQB_QUIET stops that).
-    add_executable(eqb_alert_tests tests/test_main.cpp tests/test_alerts.cpp src/ui/Alerts.cpp src/ui/Gear.cpp src/ui/Exports.cpp src/ui/GinaImport.cpp)
+    add_executable(eqb_alert_tests tests/test_main.cpp tests/test_alerts.cpp src/ui/Alerts.cpp src/ui/BellButton.cpp src/ui/Gear.cpp src/ui/Exports.cpp src/ui/GinaImport.cpp)
     target_link_libraries(eqb_alert_tests PRIVATE eqb_core Qt6::Widgets)
     target_compile_options(eqb_alert_tests PRIVATE ${EQB_WARNINGS})
     add_test(NAME eqb_alert_tests COMMAND eqb_alert_tests)

@@ -8,6 +8,7 @@
 #include <QStringList>
 
 #include <deque>
+#include <functional>
 #include <optional>
 #include <set>
 #include <unordered_map>
@@ -76,6 +77,7 @@ public:
         QString sound;
         bool chat = false;  // set off by a chat line, or a trigger's test: `text` may be someone's words
         QString safe = {};  // ...what to say off this computer in its place
+        bool quiet = false;  // do not disturb was on: listed under Recent alerts, and nothing more
         // What a phone is sent. Chat never is.
         QString shareable() const { return chat ? (safe.isEmpty() ? tr("Chat alert") : safe) : !text.isEmpty() ? text : !source.isEmpty() ? source : tr("Alert"); }
     };
@@ -157,7 +159,13 @@ public:
     const Builtins& builtins() const { return builtins_; }
     void setBuiltins(const Builtins& b);
 
-    // Sound and speech, for the editor's test buttons too.
+    // Do not disturb: nothing that fires makes a sound, speaks, notifies or shows its text, here or on
+    // a phone. It's still listed (Fired::quiet), and countdowns and buffs carry on. Kept between runs.
+    bool dnd() const { return dnd_; }
+    void setDnd(bool on);
+    int missed() const { return missed_; }  // fired quietly since it was turned on
+
+    // Sound and speech, for the editor's test buttons: heard whatever do not disturb says.
     void play(const QString& sound);
     void say(const QString& text);
     void notifyDesktop(const QString& title, const QString& body);
@@ -184,12 +192,14 @@ public:
     void fireForTest(const Trigger& t, const QString& line);
     // Whether what a trigger says about that line may be someone's words, or the log's line itself.
     static bool repeatsLog(const Trigger& t, const QString& line);
+    std::function<void(const QString& what)> onNoise;  // tests: told of each sound, speech and notification
 
 signals:
     void fired(const eqb::ui::AlertCenter::Fired& f);
     void warned(const eqb::ui::AlertCenter::Countdown& c);  // a countdown is nearly over (its warning sounded)
     void countdownsChanged();
     void buffsChanged();
+    void dndChanged();  // turned on or off, or another alert stayed quiet
 
 private:
     struct Compiled {
@@ -202,6 +212,12 @@ private:
     void save() const;
     void fire(const Trigger& t, const QStringList& caps, const QString& line, bool chat = false);
     void emitFired(Fired f);
+    // An alert's own sound, speech and notification: not while do not disturb is on. Everything that
+    // fires goes through these, never play(), say() or notifyDesktop().
+    bool hushed() const { return dnd_ && !testing_; }
+    void ring(const QString& sound) { if (!hushed()) play(sound); }
+    void speak(const QString& text) { if (!hushed()) say(text); }
+    void popUp(const QString& title, const QString& body) { if (!hushed()) notifyDesktop(title, body); }
     void onLoot(const std::string& item);
     void onKill(const std::string& mob, int64_t ts);
     void onZone(const std::string& zone);
@@ -293,6 +309,9 @@ private:
     qint64 runsSaved_ = 0;  // DoT tick runs counted, as saved
     std::string zone_;  // where you are (for which zone's respawn time a kill means)
     int volume_ = 80;
+    bool dnd_ = false;
+    bool testing_ = false;  // a trigger's Test button: you asked to hear it
+    int missed_ = 0;
     bool quiet_ = false;
     QString pack_ = "day";  // screenshot/test runs: no sound, voice or notifications
 

@@ -51,6 +51,7 @@
 #include "ui/Pages.h"
 #include "ui/AAPage.h"
 #include "ui/AlertOverlay.h"
+#include "ui/BellButton.h"
 #include "ui/ArchiveDialog.h"
 #include "ui/BuffsOverlay.h"
 #include "ui/LevelingOverlay.h"
@@ -213,8 +214,8 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     addPage(triggersPage_, tr("Triggers"));
     connect(alertOverlay_, &AlertOverlay::hidden, this, [this] { setAlertOverlayVisible(false); });
     // Something fired: bring the alerts overlay up (unless you've put it away).
-    connect(alerts_, &AlertCenter::fired, this, [this] {
-        if (!alertOverlay_->isVisible() && settings().value("AlertOverlay/Show", true).toBool() && !std::getenv("EQB_SCREENSHOT"))
+    connect(alerts_, &AlertCenter::fired, this, [this](const AlertCenter::Fired& f) {
+        if (!f.quiet && !alertOverlay_->isVisible() && settings().value("AlertOverlay/Show", true).toBool() && !std::getenv("EQB_SCREENSHOT"))
             setAlertOverlayVisible(true);
     });
     {
@@ -279,6 +280,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     };
     connect(phone_, &PhoneView::changed, sharing, say);
     say();
+    statusBar()->addPermanentWidget(new BellButton(*alerts_, this));
 
     FloatingPanel::watchForQuit();
     overlay_ = new OverlayWindow(engine_);
@@ -443,6 +445,12 @@ void MainWindow::buildMenus() {
     follow->setChecked(settings().value("AutoFollow", true).toBool());
     follow->setToolTip(tr("Switch automatically to whichever character log is being written"));
     set->addAction(tr("&Encounter Timeout..."), this, &MainWindow::onTimeout);
+    auto* dnd = set->addAction(tr("Do &Not Disturb"));
+    dnd->setCheckable(true);
+    dnd->setChecked(alerts_->dnd());
+    dnd->setToolTip(tr("Silence every alert and trigger, here and on your phone: the same as the bell in the status bar"));
+    connect(dnd, &QAction::triggered, alerts_, &AlertCenter::setDnd);
+    connect(alerts_, &AlertCenter::dndChanged, dnd, [this, dnd] { dnd->setChecked(alerts_->dnd()); });
     auto* remind = set->addAction(tr("Export &Reminders"));
     remind->setCheckable(true);
     remind->setToolTip(tr("A short list over the game of what to type (/outputfile inventory, spellbook, achievements, /who) "

@@ -300,7 +300,7 @@ PhoneView::PhoneView(CustomOverlays& customs, AlertCenter& alerts, QWidget* wind
         return QStringLiteral(":/sounds/%1%2.wav").arg(p->dir, id);
     };
     connect(&alerts_, &AlertCenter::fired, this, [this](const AlertCenter::Fired& f) {
-        alert(f.shareable(), f.sound);
+        if (!f.quiet) alert(f.shareable(), f.sound);
     });
     connect(&alerts_, &AlertCenter::warned, this, [this](const AlertCenter::Countdown& c) {
         alert(tr("%1 is nearly over").arg(c.shareable()), "alert");
