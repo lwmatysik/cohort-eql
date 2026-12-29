@@ -492,10 +492,16 @@ std::string baseSpell(std::string_view spell) {
 
 std::shared_ptr<const Parser::SpellMessages> Parser::SpellMessages::build(
     const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells,
-    const std::vector<std::string>& petSpells, const std::vector<std::string>& summonSpells) {
+    const std::vector<std::string>& petSpells, const std::vector<std::string>& summonSpells,
+    const std::vector<std::string>& charmSpells) {
     auto m = std::make_shared<SpellMessages>();
     for (const std::string& s : petSpells) m->petSpells.emplace(baseSpell(s), 1);
     for (const std::string& s : summonSpells) m->summonSpells.emplace(baseSpell(s), 1);
+    for (const std::string& s : charmSpells) {
+        m->charmSpells.emplace(baseSpell(s), 1);
+        m->other.emplace(" has been charmed.", std::string());  // what most say; the wiki has no line for some (Allure)
+        m->petLines[" has been charmed."] += (m->petLines[" has been charmed."].empty() ? "|" : "") + baseSpell(s) + "|";
+    }
     StrMap<bool> allPet;  // an `other` line: is every spell that says it a pet-only one?
     auto put = [](StrMap<std::string>& map, std::string key, const std::string& spell) {
         // Too short or too common to name a spell by: " .", "N/A", and lines that mean something
@@ -523,7 +529,7 @@ std::shared_ptr<const Parser::SpellMessages> Parser::SpellMessages::build(
         if (o.rfind("'s ", 0) != 0 && (o.empty() || o[0] != ' ')) o.insert(0, " ");
         const bool pet = m->petSpells.count(baseSpell(name)) > 0;
         if (auto [it, fresh] = allPet.emplace(o, pet); !fresh) it->second = it->second && pet;
-        if (pet) {
+        if (pet || m->charmSpells.count(baseSpell(name)) > 0) {
             std::string& says = m->petLines[o];
             const std::string base = baseSpell(name) + "|";
             if (says.empty()) says = "|";
@@ -751,6 +757,8 @@ bool Parser::heal(sv t, Event& ev) const {
 
 // --- spell casting lifecycle ----------------------------------------------------------------
 
+bool Parser::isCharm(sv spell) const { return spellMsgs_ && spellMsgs_->charmSpells.count(baseSpell(spell)) > 0; }
+
 bool Parser::casts(sv t, Event& ev) const {
     sv body = t;
     if (eatPrefix(body, "You begin casting ") || eatPrefix(body, "You begin singing ")) {
@@ -760,6 +768,7 @@ bool Parser::casts(sv t, Event& ev) const {
         ev.skill = body;
         ev.flag = spellMsgs_ && spellMsgs_->petSpells.count(baseSpell(body)) > 0;  // a spell only for your pet
         if (spellMsgs_ && spellMsgs_->summonSpells.count(baseSpell(body)) > 0) ev.extra = "summon";
+        if (isCharm(body)) ev.extra = "charm";
         return true;
     }
     sv who, spell;
@@ -808,6 +817,7 @@ bool Parser::casts(sv t, Event& ev) const {
             if (eatPrefix(body, "pet's ")) ev.actor = "pet";
             else ev.actor = kYou;
             ev.skill = body;
+            ev.flag = isCharm(body);
             return true;
         }
         sv spellName, from;
@@ -843,6 +853,7 @@ bool Parser::casts(sv t, Event& ev) const {
             ev.actor = kYou;
             ev.skill = spellName;
             ev.target = norm(from);
+            ev.flag = isCharm(spellName);
             return true;
         }
         return false;

@@ -146,6 +146,14 @@ bool looksLikePlayer(std::string_view n) {
 
 }  // namespace
 
+namespace {
+bool isWarder(std::string_view n) { return n.size() > 10 && n.substr(n.size() - 8) == "s warder"; }
+// "a rock golem", "Lord Nagafen": no summoned pet's or player's name.
+bool isMobName(std::string_view n) { return !looksLikePlayer(n) && !isWarder(n); }
+constexpr int64_t kCharmLasts = 22 * 60;  // the longest charm, a little over
+constexpr int64_t kCharmLands = 10;       // from beginning to cast one to its landing
+}  // namespace
+
 bool isPetName(std::string_view n) {
     // A letter, then up to two syllables, then an ending.
     if (n.size() < 4 || n.size() > 9 || std::string_view("GJKLVXZ").find(n[0]) == std::string_view::npos) return false;
@@ -167,7 +175,8 @@ bool isPetName(std::string_view n) {
 
 std::string Tracker::ownerOf(std::string_view name) const {
     auto it = pets_.find(name);
-    return it == pets_.end() ? std::string{} : it->second;
+    if (it == pets_.end()) return isCharmed(name) ? "You" : std::string{};  // (asked of our side's only)
+    return it->second;
 }
 
 bool Tracker::isMyPet(std::string_view name) const {
@@ -186,6 +195,15 @@ Tracker::Side Tracker::sideOf(std::string_view name) const {
 // Decide which of (a, b) is the NPC. Returns false when the line is not friendly-vs-NPC.
 bool Tracker::resolveSides(std::string_view a, std::string_view b, bool& aIsMob) const {
     Side sa = sideOf(a), sb = sideOf(b);
+    if (!charmed_.empty()) {
+        const bool ca = isCharmed(a), cb = isCharmed(b);
+        if (ca || cb) {
+            if (ca && cb) aIsMob = false;                  // it and another of its kind: yours, hitting that
+            else if (ca) aIsMob = sb == Side::Friendly;    // on you or a friend: the other one
+            else aIsMob = sa != Side::Friendly;            // a mob on it: yours is hit; you on it: the other one
+            return true;
+        }
+    }
     if (sa == Side::Friendly && sb == Side::Mob) {
         aIsMob = false;
         return true;
@@ -303,6 +321,9 @@ void Tracker::onDamage(const Event& ev) {
 
     if (!active_ && justSlain(attackerIsMob ? attacker : ev.target, ev.ts)) return;
 
+    if (!attackerIsMob) attacker = ours(attacker);
+    const std::string_view victim = attackerIsMob ? ours(ev.target) : ev.target;
+
     std::string_view skill = ev.skill;
     if (ev.dtype == DmgType::DS) skill = "Damage Shield";
     else if (skill.empty()) skill = dmgTypeName(ev.dtype);
@@ -329,11 +350,11 @@ void Tracker::onDamage(const Event& ev) {
         }
     } else {
         const std::string_view source = mobKeyView(attacker, keyScratch_);
-        auto it = e.taken.find(ev.target);
+        auto it = e.taken.find(victim);
         if (it == e.taken.end()) {
-            it = e.taken.emplace(std::string(ev.target), ActorStat{}).first;
-            it->second.name = std::string(ev.target);
-            it->second.owner = ownerOf(ev.target);
+            it = e.taken.emplace(std::string(victim), ActorStat{}).first;
+            it->second.name = std::string(victim);
+            it->second.owner = ownerOf(victim);
         }
         it->second.add(source, ev.amount, ev.crit, ev.ts, e.start);
         e.totalTaken += ev.amount;
@@ -350,21 +371,23 @@ void Tracker::onMiss(const Event& ev) {
     if (!active_ && justSlain(attackerIsMob ? ev.actor : ev.target, ev.ts)) return;
     Encounter& e = ensureEncounter(ev.ts);
     if (!attackerIsMob) {
-        auto it = e.dealt.find(ev.actor);
+        const std::string_view who = ours(ev.actor);
+        auto it = e.dealt.find(who);
         if (it == e.dealt.end()) {
-            it = e.dealt.emplace(std::string(ev.actor), ActorStat{}).first;
-            it->second.name = std::string(ev.actor);
-            it->second.owner = ownerOf(ev.actor);
+            it = e.dealt.emplace(std::string(who), ActorStat{}).first;
+            it->second.name = std::string(who);
+            it->second.owner = ownerOf(who);
             it->second.first = ev.ts;
         }
         ++it->second.misses;
         touchMob(ev.target, ev.ts, 0);
     } else {
-        auto it = e.taken.find(ev.target);
+        const std::string_view who = ours(ev.target);
+        auto it = e.taken.find(who);
         if (it == e.taken.end()) {
-            it = e.taken.emplace(std::string(ev.target), ActorStat{}).first;
-            it->second.name = std::string(ev.target);
-            it->second.owner = ownerOf(ev.target);
+            it = e.taken.emplace(std::string(who), ActorStat{}).first;
+            it->second.name = std::string(who);
+            it->second.owner = ownerOf(who);
             it->second.first = ev.ts;
         }
         ++it->second.misses;
@@ -377,7 +400,8 @@ void Tracker::onHeal(const Event& ev) {
     lastActivity_ = std::max(lastActivity_, ev.ts);
     active_->logEnd = std::max(active_->logEnd, lineEnd_);
     // A mob healing itself or another mob isn't your side's healing.
-    if (sideOf(ev.actor) == Side::Mob || sideOf(ev.target) == Side::Mob) {
+    const bool toCharmed = isCharmed(ev.target) && (ev.actor == "You" || isMyPet(ev.actor));  // yours, healed by you
+    if (!toCharmed && (sideOf(ev.actor) == Side::Mob || sideOf(ev.target) == Side::Mob)) {
         active_->enemyHealed += ev.amount;
         return;
     }
@@ -394,12 +418,13 @@ void Tracker::onHeal(const Event& ev) {
 }
 
 void Tracker::onResist(const Event& ev) {
+    if (charmCast_ && ev.actor == "You" && spellKey(ev.skill) == charmSpell_) charmCast_ = 0;
     bool casterIsMob = false;
     if (!resolveSides(ev.actor, ev.target, casterIsMob)) return;
     if (!active_ && justSlain(casterIsMob ? ev.actor : ev.target, ev.ts)) return;
     Encounter& e = ensureEncounter(ev.ts);
     auto& side = casterIsMob ? e.taken : e.dealt;
-    std::string_view who = casterIsMob ? ev.target : ev.actor;  // our side's actor either way
+    std::string_view who = ours(casterIsMob ? ev.target : ev.actor);  // our side's actor either way
     auto it = side.find(who);
     if (it == side.end()) {
         it = side.emplace(std::string(who), ActorStat{}).first;
@@ -446,7 +471,10 @@ void Tracker::onState(const Event& ev) {
 void Tracker::onKill(const Event& ev) {
     std::string victim = mobKey(ev.target);
     std::string killer(ev.actor);
-    bool byUs = killer == "You" || ownerOf(killer) == "You";
+    const bool byCharmed = isCharmed(killer) && sideOf(victim) == Side::Mob;
+    bool byUs = killer == "You" || isMyPet(killer) || byCharmed;
+    // One of the charmed mob's kind: killed by your side, that was another; by a mob, it was yours.
+    if (isCharmed(victim) && !byUs && sideOf(killer) != Side::Friendly) charmEnds();
     if (!killer.empty() && sideOf(killer) == Side::Friendly && victim != "You") knownMobs_.insert(victim);
     if (byUs) ++session_.kills;
     pending_.kills.push_back({ev.ts, session_.zone, victim, killer, byUs});
@@ -469,6 +497,7 @@ void Tracker::onKill(const Event& ev) {
 
 void Tracker::onDeath(const Event& ev) {
     ++session_.deaths;
+    charmEnds();
     Pending::Death d;
     d.ts = ev.ts;
     d.zone = session_.zone;
@@ -531,6 +560,27 @@ constexpr size_t kMaxPets = 3;           // out at once (the Summoner Arte, thre
 constexpr int kPetSwings = 3;            // swings at your mob before a pet is taken for yours
 }  // namespace
 
+void Tracker::charm(std::string_view mob, int64_t ts) {
+    charmed_ = mobKey(mob);
+    charmSeen_ = ts;
+    charmCast_ = 0;
+    activeMobs_.erase(charmed_);  // not one you're fighting now (another of its kind says so itself)
+}
+
+void Tracker::petSaid(std::string_view name, int64_t ts) {
+    const bool summoned = isPetName(name) || isWarder(name) || pets_.contains(name);
+    if (!summoned && (isMobName(name) || isCharmed(name) || (charmCast_ && ts - charmCast_ <= 60))) charm(name, ts);
+    else learnPet(std::string(name), "You", ts);
+}
+
+bool Tracker::aloneWith(std::string_view mob) const {
+    if (!active_ || !group_.empty() || !active_->yours() || !activeMobs_.contains(mobKeyView(mob, keyScratch_))) return false;
+    for (const auto* side : {&active_->dealt, &active_->taken, &active_->heals})
+        for (const auto& [name, a] : *side)
+            if (name != "You" && name != "Unknown" && a.owner != "You" && !isMyPet(name)) return false;
+    return true;
+}
+
 // `name` did something: a warder says whose it is; a generated pet name is remembered.
 void Tracker::notePet(std::string_view name, int64_t ts) {
     constexpr std::string_view kWarder = "s warder";  // "Brannock`s warder"
@@ -544,11 +594,7 @@ void Tracker::notePet(std::string_view name, int64_t ts) {
     if (!isPetName(name)) return;
     auto it = petNames_.find(name);
     if (it == petNames_.end()) it = petNames_.emplace(std::string(name), Seen{}).first;
-    if (!it->second.first || ts - it->second.last > kNameAgain) {
-        it->second.first = ts;
-        // A name an earlier pet of yours had: this summon's pet, known already.
-        if (!summons_.empty() && ts >= summons_.front() && isMyPet(name)) summons_.erase(summons_.begin());
-    }
+    if (!it->second.first || ts - it->second.last > kNameAgain) it->second.first = ts;
     it->second.last = ts;
 }
 
@@ -561,7 +607,7 @@ void Tracker::claimSummoned(int64_t ts) {
     size_t fresh = 0;
     for (const auto* side : {&active_->dealt, &active_->taken})
         for (const auto& [name, a] : *side) {
-            if (name == "You" || name == "Unknown" || isMyPet(name)) continue;
+            if (name == "You" || name == "Unknown" || a.owner == "You" || isMyPet(name)) continue;
             if (side == &active_->taken && active_->dealt.count(name)) continue;  // looked at already
             auto seen = petNames_.find(name);
             if (notMine_.contains(name) || pets_.contains(name) || !isPetName(name)) return;       // someone else's here
@@ -576,6 +622,7 @@ void Tracker::claimSummoned(int64_t ts) {
 void Tracker::apply(const Event& ev) {
     if (ev.ts == 0) return;
     if (active_ && ev.ts - lastActivity_ > cfg_.encounterTimeout) closeEncounter();
+    if (!charmed_.empty() && ev.ts - charmSeen_ > kCharmLasts) charmEnds();
     session_.lastTs = ev.ts;
     if (session_.start == 0) session_.start = ev.ts;
 
@@ -593,7 +640,12 @@ void Tracker::apply(const Event& ev) {
                 if (summons_.size() >= kMaxPets) summons_.erase(summons_.begin());
                 summons_.push_back(ev.ts);
             }
-            if (ev.actor != "You") notePet(ev.actor, ev.ts);
+            if (ev.actor == "You") {
+                charmCast_ = ev.extra == "charm" ? ev.ts : 0;
+                if (charmCast_) charmSpell_ = spellKey(ev.skill);
+            } else {
+                notePet(ev.actor, ev.ts);
+            }
             break;
         case Kind::SpellEmote:
             // A pet-only spell's landing ("Jober's eyes gleam with madness.") just after you cast
@@ -603,12 +655,25 @@ void Tracker::apply(const Event& ev) {
             if (!ev.target.empty() && ev.target != "You" && lastPetCast_ > 0 && ev.ts >= lastPetCast_ &&
                 ev.ts - lastPetCast_ <= 10 &&
                 (ev.flag || (isPetName(ev.target) && ev.extra.find("|" + lastPetSpell_ + "|") != std::string_view::npos)))
-                learnPet(std::string(ev.target), "You", ev.ts);
+                petSaid(ev.target, ev.ts);
+            // A charm landing names no caster. It's yours just after you cast one; or, without a cast
+            // (a weapon's proc), when it's a mob you're fighting and there's nobody else it could be.
+            else if (!ev.target.empty() && ev.target != "You") {
+                const bool cast = charmCast_ && ev.ts - charmCast_ <= kCharmLands &&
+                                  ev.extra.find("|" + charmSpell_ + "|") != std::string_view::npos;
+                constexpr std::string_view kSays = " has been charmed.";
+                const bool proc = ev.text.size() > kSays.size() && ev.text.substr(ev.text.size() - kSays.size()) == kSays;
+                if (cast || (proc && aloneWith(ev.target))) charm(ev.target, ev.ts);
+            }
+            break;
+        case Kind::BuffFade:  // "Your Allure spell has worn off of a rock golem."
+            if (ev.flag && ev.actor == "You" && (ev.target.empty() || isCharmed(ev.target))) charmEnds();
             break;
         case Kind::CastFizzle:
         case Kind::CastInterrupt:
             if (ev.actor == "You") lastCast_.erase(spellKey(ev.skill));  // nothing will land from it
             if (ev.actor == "You" && !summons_.empty() && ev.ts - summons_.back() <= 20) summons_.pop_back();
+            if (ev.actor == "You") charmCast_ = 0;
             break;
         case Kind::ItemProc:
             if (active_) {
@@ -634,6 +699,7 @@ void Tracker::apply(const Event& ev) {
         }
         case Kind::Zone:
             closeEncounter();
+            charmEnds();  // it doesn't come along
             session_.zone = std::string(ev.target);
             pending_.zones.push_back({ev.ts, session_.zone});
             break;
@@ -694,7 +760,10 @@ void Tracker::apply(const Event& ev) {
             session_.copper += ev.amount;
             pending_.coin.push_back({ev.ts, session_.zone, std::string(ev.extra), ev.amount});
             break;
-        case Kind::PetOwner: learnPet(std::string(ev.actor), std::string(ev.target), ev.ts); break;
+        case Kind::PetOwner:
+            if (ev.target == "You") petSaid(ev.actor, ev.ts);
+            else if (!isMobName(ev.actor)) learnPet(std::string(ev.actor), std::string(ev.target), ev.ts);  // (not someone's charmed mob)
+            break;
         case Kind::GroupJoin: group_.insert(std::string(ev.actor)); break;
         case Kind::GroupLeave:
             if (ev.actor == "You") group_.clear();
@@ -702,9 +771,11 @@ void Tracker::apply(const Event& ev) {
             break;
         case Kind::Chat:
             if (ev.extra == "group" && ev.actor != "You") group_.insert(std::string(ev.actor));
+            if (ev.skill == "As you wish, oh great one." && isCharmed(ev.actor)) charmEnds();  // sent away
             break;
         case Kind::Login: {
             closeEncounter();
+            charmEnds();
             std::string zone = session_.zone;
             int level = session_.level, aaTotal = session_.aaTotal;
             std::string stance = session_.stance, invocation = session_.invocation;
@@ -724,6 +795,12 @@ void Tracker::apply(const Event& ev) {
 }
 
 void Tracker::setPet(const std::string& pet, const std::string& owner, int64_t ts) {
+    if (isMobName(pet)) {  // a mob you've charmed, or not
+        if (owner == "You") charm(pet, std::max(ts, session_.lastTs));
+        else if (isCharmed(pet)) charmEnds();
+        if (pets_.erase(pet)) pending_.pets.push_back({ts, pet, ""});
+        return;
+    }
     if (owner.empty()) pets_.erase(pet), notMine_.insert(pet);
     else pets_[pet] = owner, notMine_.erase(pet);
     pending_.pets.push_back({ts, pet, owner});
@@ -747,7 +824,8 @@ void Tracker::seed(SessionStats s, std::vector<EncounterPtr> recentNewestFirst,
     recent_.clear();
     for (auto& e : recentNewestFirst)
         if (e && e->yours()) recent_.push_back(std::move(e));  // saved before others' fights were left out
-    for (auto& [pet, owner] : pets) pets_[pet] = owner;
+    for (auto& [pet, owner] : pets)
+        if (!isMobName(pet)) pets_[pet] = owner;  // (older versions kept a charmed mob's name for good)
 }
 
 }  // namespace eqb

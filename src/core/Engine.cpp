@@ -211,6 +211,7 @@ Snapshot Engine::snapshot() const {
     if (const Encounter* a = tracker_.active(); a && a->yours()) s.active = std::make_shared<Encounter>(*a);
     s.recent.assign(tracker_.recent().begin(), tracker_.recent().end());
     s.pets.insert(tracker_.pets().begin(), tracker_.pets().end());
+    if (!tracker_.charmed().empty()) s.pets.emplace(tracker_.charmed(), "You");
     return s;
 }
 

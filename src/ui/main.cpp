@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
     Engine::Options opt;
     // Spells' landing messages, so the parser can tell which spell just hit whom.
     if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages(), ui::knowledge().petSpells(),
-                                                                                                 ui::knowledge().summonSpells());
+                                                                                                 ui::knowledge().summonSpells(), ui::knowledge().charmSpells());
     opt.dbPath = dbPath;
     opt.unpack = ui::unpackLogPart;
     opt.findArchives = [](const std::string& log) { return ui::findArchives(ui::archiveDir(), ui::U(log)); };

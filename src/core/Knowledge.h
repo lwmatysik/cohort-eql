@@ -162,6 +162,8 @@ public:
     std::vector<std::string> petSpells() const;
     // Spells that summon a pet: Invoke Death, the Vocarations, a beastlord's warder...
     std::vector<std::string> summonSpells() const;
+    // Spells that charm a mob: an enchanter's, a necromancer's on the undead, a druid's on animals...
+    std::vector<std::string> charmSpells() const;
     // The spells whose "lands on you" message is exactly this line.
     std::vector<std::string> spellsLandingWith(std::string_view message) const;
     // A quest's wiki text (markup mostly stripped), "" if unknown.

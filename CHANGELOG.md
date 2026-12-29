@@ -20,6 +20,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   after you summon is yours, up to three at once. A beastlord's warder counts for its owner, and a
   buff that lands on all your pets has a timer for each. Your log is read again once after updating,
   so past fights are put right too.
+- **Charmed mobs count as your pet while the charm lasts**, from a spell or a weapon's proc, and are
+  enemies again when it ends. Before, one that called you Master stayed your pet by name for good, and
+  so did every other mob called that.
 - **Leveling carries on past 50, to Kunark's cap of 55.** From 50 it showed your progress to the next
   level as progress to an AA point. At 55, where the log gives no percent, the time to your next AA is
   worked out from how long your last few took, and zones are ranked by the AA points gained there.

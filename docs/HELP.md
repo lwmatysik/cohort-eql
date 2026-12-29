@@ -92,7 +92,10 @@ empty box for the searches you ran lately.
   Your pets are recognised by what they say to you, by your pet spells landing on them, and by turning
   up in your fight after you summon - all of them, if you have several (the Summoner Arte). In a group,
   or with other players in the fight, a new pet waits for the first two: cast a pet buff or give an
-  order. Right-click a name to mark it as your pet. A fight is yours once you or your pet hits, is hit or
+  order. Right-click a name to mark it as your pet.
+  A mob you charm is your pet until the charm ends, by a spell or a weapon's proc: "a rock golem" that
+  hits your target is yours, one that hits you isn't. (When two of a kind fight each other the log
+  can't tell them apart, so it's all put down as yours.) A fight is yours once you or your pet hits, is hit or
   heals in it - another player's fight going on near you isn't counted.
 - **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest

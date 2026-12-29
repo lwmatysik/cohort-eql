@@ -670,6 +670,17 @@ std::vector<std::string> Knowledge::summonSpells() const {
     return out;
 }
 
+std::vector<std::string> Knowledge::charmSpells() const {
+    // (The wiki's pages for the animal and bard charms leave the effect out.)
+    std::vector<std::string> out = {"Befriend Animal", "Charm Animals", "Beguile Animals", "Allure of the Wild", "Call of Karana",
+                                    "Tunare`s Request", "Solon's Song of the Sirens", "Solon's Bravura"};
+    if (!db_) return out;
+    Q q(db_, "SELECT name FROM spells WHERE effects LIKE '%Charm up to%'");
+    if (!q.s) return out;
+    while (q.step()) out.push_back(q.str(0));
+    return out;
+}
+
 std::vector<std::string> Knowledge::spellsLandingWith(std::string_view message) const {
     std::vector<std::string> out;
     if (!db_) return out;

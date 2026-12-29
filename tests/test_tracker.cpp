@@ -390,3 +390,116 @@ TEST(someone_elses_warder_is_theirs) {
         CHECK(e->dealt.count("Aelwen`s warder") && e->dealt.at("Aelwen`s warder").owner == "Aelwen");
     } else CHECK(false);
 }
+
+namespace {
+const auto kCharmBook = Parser::SpellMessages::build(
+    {{"You have been charmed.", "Someone has been charmed.", "You are no longer charmed.", "Charm"},
+     {"", "", "", "Allure"},
+     {"", "Someone moans.", "", "Dominate Undead"},
+     {"", "Someone moans.", "", "Groan"},
+     {"", "Someone 's eyes gleam with madness.", "", "Augment Death"}},
+    {"Augment Death"}, {"Invoke Death"}, {"Charm", "Allure", "Dominate Undead"});
+int64_t total(const std::map<std::string, ActorStat, std::less<>>& side, const char* name) {
+    const auto it = side.find(name);
+    return it == side.end() ? 0 : it->second.total;
+}
+}  // namespace
+
+// Nov 24: Allure, off a weapon - no cast in the log - on a rock golem, beside another of them.
+TEST(charmed_mob_from_a_weapon_proc) {
+    Feed f;
+    f.parser.setSpellMessages(kCharmBook);
+    f("[Tue Nov 24 23:08:39 2026] You slash an elemental crusader for 50 points of damage.");
+    f("[Tue Nov 24 23:08:40 2026] A rock golem hits YOU for 29 points of damage.");
+    f("[Tue Nov 24 23:08:41 2026] a rock golem has been charmed.");
+    CHECK_EQ(f.tracker.charmed(), "a rock golem");
+    f("[Tue Nov 24 23:08:41 2026] A rock golem hits YOU for 66 points of damage.");  // the other one
+    f("[Tue Nov 24 23:08:42 2026] A rock golem slashes a rock golem for 94 points of damage.");
+    f("[Tue Nov 24 23:08:43 2026] A rock golem cleaves an elemental crusader for 40 points of damage.");
+    f("[Tue Nov 24 23:08:44 2026] An elemental crusader slashes a rock golem for 12 points of damage.");
+    f("[Tue Nov 24 23:08:45 2026] You slash a rock golem for 10 points of damage.");
+    const Encounter* e = f.tracker.active();
+    CHECK(e != nullptr);
+    if (!e) return;
+    CHECK_EQ(total(e->dealt, "a rock golem"), 134);
+    CHECK_EQ(e->dealt.at("a rock golem").owner, "You");
+    CHECK_EQ(e->dealtBy("You", true), 194);
+    CHECK_EQ(total(e->taken, "You"), 95);
+    CHECK_EQ(total(e->taken, "a rock golem"), 12);
+    CHECK(!f.tracker.pets().count("a rock golem"));  // not yours for good
+    // Another of its kind dies to you: yours lives on. Then the charm wears off, and it's a mob again.
+    f("[Tue Nov 24 23:08:50 2026] You have slain a rock golem!");
+    CHECK_EQ(f.tracker.charmed(), "a rock golem");
+    f("[Tue Nov 24 23:08:52 2026] Your Allure spell has worn off of a rock golem.");
+    CHECK(f.tracker.charmed().empty());
+    f("[Tue Nov 24 23:08:53 2026] An elemental crusader hits YOU for 5 points of damage.");
+    f("[Tue Nov 24 23:08:56 2026] A rock golem hits YOU for 7 points of damage.");
+    if ((e = f.tracker.active())) CHECK_EQ(total(e->dealt, "a rock golem"), 134);
+}
+
+TEST(charmed_mob_from_your_spell) {
+    Feed f;
+    f.parser.setSpellMessages(kCharmBook);
+    f("[Tue Nov 24 23:00:00 2026] a goblin has been charmed.");  // someone's: you cast nothing
+    CHECK(f.tracker.charmed().empty());
+    f("[Tue Nov 24 23:00:10 2026] You begin casting Allure.");
+    f("[Tue Nov 24 23:00:15 2026] a goblin has been charmed.");
+    CHECK_EQ(f.tracker.charmed(), "a goblin");
+    f("[Tue Nov 24 23:01:00 2026] You begin casting Dominate Undead.");
+    f("[Tue Nov 24 23:01:04 2026] a zombie moans.");  // you can have one
+    CHECK_EQ(f.tracker.charmed(), "a zombie");
+    f("[Tue Nov 24 23:01:05 2026] You have entered Kithicor Forest.");
+    CHECK(f.tracker.charmed().empty());
+    // It says who its master is; a buff for pets only lands on it.
+    f("[Tue Nov 24 23:02:00 2026] A gnoll told you, 'Attacking a goblin Master.'");
+    CHECK_EQ(f.tracker.charmed(), "a gnoll");
+    f("[Tue Nov 24 23:02:05 2026] a gnoll has been slain by a goblin!");
+    CHECK(f.tracker.charmed().empty());
+    f("[Tue Nov 24 23:03:00 2026] You begin casting Augment Death.");
+    f("[Tue Nov 24 23:03:02 2026] a skeleton's eyes gleam with madness.");
+    CHECK_EQ(f.tracker.charmed(), "a skeleton");
+    CHECK(f.tracker.pets().empty());
+    f("[Tue Nov 24 23:04:00 2026] A bat says, 'My leader is Aelwen.'");  // hers: not every bat
+    CHECK(f.tracker.pets().empty());
+    // By hand, and not.
+    f.tracker.setPet("a wolf", "You", 0);
+    CHECK_EQ(f.tracker.charmed(), "a wolf");
+    f.tracker.setPet("a wolf", "", 0);
+    CHECK(f.tracker.charmed().empty());
+}
+
+TEST(charms_that_are_not_yours) {
+    Feed f;
+    f.parser.setSpellMessages(kCharmBook);
+    // Nov 26: another player in the fight when it lands, and you cast none.
+    f("[Thu Nov 26 09:24:12 2026] You slash a lava duct crawler for 50 points of damage.");
+    f("[Thu Nov 26 09:24:13 2026] A lava duct crawler bites Aelwen for 10 points of damage.");
+    f("[Thu Nov 26 09:24:13 2026] a lava duct crawler has been charmed.");
+    CHECK(f.tracker.charmed().empty());
+    // Yours was resisted; the next one is somebody's.
+    f("[Thu Nov 26 09:30:00 2026] You begin casting Charm.");
+    f("[Thu Nov 26 09:30:02 2026] A goblin resisted your Charm!");
+    f("[Thu Nov 26 09:30:04 2026] an orc has been charmed.");
+    CHECK(f.tracker.charmed().empty());
+}
+
+// A charmed mob beside two summoned pets: all three count.
+TEST(charmed_mob_beside_summoned_pets) {
+    Feed f;
+    f.parser.setSpellMessages(kCharmBook);
+    f("[Mon Dec 28 18:00:00 2026] You begin casting Invoke Death.");
+    f("[Mon Dec 28 18:00:10 2026] Gabtik told you, 'Attacking a rat Master.'");
+    f("[Mon Dec 28 18:00:20 2026] You begin casting Invoke Death.");
+    f("[Mon Dec 28 18:00:30 2026] You begin casting Charm.");
+    f("[Mon Dec 28 18:00:33 2026] a goblin has been charmed.");
+    f("[Mon Dec 28 18:01:00 2026] You slash a gnoll for 100 points of damage.");
+    for (int i = 1; i < 4; ++i) {
+        const std::string at = "[Mon Dec 28 18:01:0" + std::to_string(i) + " 2026] ";
+        f(at + "A goblin hits a gnoll for 10 points of damage.");
+        f(at + "Gabtik hits a gnoll for 20 points of damage.");
+        f(at + "Kobann hits a gnoll for 30 points of damage.");
+    }
+    if (const Encounter* e = f.tracker.active()) CHECK_EQ(e->dealtBy("You", true), 280);
+    else CHECK(false);
+    CHECK(mine(f, "Kobann"));
+}

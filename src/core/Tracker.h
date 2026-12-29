@@ -168,6 +168,8 @@ struct Pending {
     void clear();
 };
 
+std::string_view mobKeyView(std::string_view name, std::string& scratch);
+
 class Tracker {
 public:
     struct Config {
@@ -203,6 +205,8 @@ public:
     Pending& pending() { return pending_; }
     std::string ownerOf(std::string_view name) const;
     const StrMap<std::string>& pets() const { return pets_; }
+    // The mob you have charmed ("a rock golem"), or "".
+    const std::string& charmed() const { return charmed_; }
     // Manually mark `pet` as owned by `owner` (empty owner removes the link).
     void setPet(const std::string& pet, const std::string& owner, int64_t ts);
 
@@ -270,6 +274,22 @@ private:
     std::string character_;
     void notePet(std::string_view name, int64_t ts);
     void claimSummoned(int64_t ts);
+
+    // A charmed mob is your pet for a while, and shares its name with others of its kind: "a rock
+    // golem" hitting a mob is yours, one hitting you isn't. (One hitting another: yours, most likely.)
+    // It's kept apart from pets_, which are yours by name for good. You can have one.
+    std::string charmed_;            // its mobKey
+    mutable std::string charmScratch_;  // isCharmed()'s own buffer: keyScratch_ may be in use
+    int64_t charmSeen_ = 0;          // when it last was surely yours
+    int64_t charmCast_ = 0;          // your charm on its way
+    std::string charmSpell_;         // which: its spellKey
+    bool isCharmed(std::string_view name) const { return !charmed_.empty() && mobKeyView(name, charmScratch_) == charmed_; }
+    // Our side's name for an actor or victim: a charmed mob's without a sentence's capital.
+    std::string_view ours(std::string_view name) const { return isCharmed(name) ? std::string_view(charmed_) : name; }
+    void charm(std::string_view mob, int64_t ts);
+    void charmEnds() { charmed_.clear(); }
+    void petSaid(std::string_view name, int64_t ts);  // `name` is your pet: summoned or charmed
+    bool aloneWith(std::string_view mob) const;       // you're fighting it, and no other player is
 };
 
 // "A festering hag" and "a festering hag" are the same mob; EQ capitalises the article at the
