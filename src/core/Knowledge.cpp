@@ -659,6 +659,17 @@ std::vector<std::string> Knowledge::petSpells() const {
     return out;
 }
 
+std::vector<std::string> Knowledge::summonSpells() const {
+    std::vector<std::string> out;
+    if (!db_) return out;
+    // ("Limit Effect: Summon Pet" is a focus; a hammer or a decoy has no name to know it by.)
+    Q q(db_, "SELECT name FROM spells WHERE (effects LIKE '%Summon Pet:%' OR effects LIKE '%Summon Skeleton Pet:%' "
+             "OR effects LIKE '%Summon Warder:%') AND effects NOT LIKE '%SumHammer%' AND effects NOT LIKE '%SumDecoy%'");
+    if (!q.s) return out;
+    while (q.step()) out.push_back(q.str(0));
+    return out;
+}
+
 std::vector<std::string> Knowledge::spellsLandingWith(std::string_view message) const {
     std::vector<std::string> out;
     if (!db_) return out;

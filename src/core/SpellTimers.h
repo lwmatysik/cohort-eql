@@ -133,6 +133,7 @@ private:
     std::string casting_;     // your spell being cast, with a duration worth counting
     int64_t castLands_ = 0;   // when it goes off
     std::string castTarget_;  // who it landed on, if the landing came first
+    std::vector<std::string> alsoOn_;  // and who else: a buff on all your pets, or the group
 
     struct Ability {
         std::optional<int64_t> learned, override_;

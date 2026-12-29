@@ -74,7 +74,8 @@ struct Event {
     std::string_view actor;
     std::string_view target;
     std::string_view skill;
-    std::string_view extra;
+    std::string_view extra;   // CastBegin, yours: "summon" for a spell that summons a pet. SpellEmote: the
+                              // pet-only spells that say the line, "|burnout|..." (Parser::SpellMessages)
     std::string_view mods;    // trailing "(Critical Riposte)" contents, if any; Loot: what a combine created
 
     void clear() { *this = Event{}; }

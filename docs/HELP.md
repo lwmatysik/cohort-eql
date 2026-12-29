@@ -89,7 +89,10 @@ empty box for the searches you ran lately.
   person and per ability, DPS over time, procs, stances. Click a fight in the browser for its
   details and its own log lines; share a fight to chat or Discord, or as a picture (see
   [Fight infographics](#fight-infographics)).
-  Right-click a name to mark it as your pet. A fight is yours once you or your pet hits, is hit or
+  Your pets are recognised by what they say to you, by your pet spells landing on them, and by turning
+  up in your fight after you summon - all of them, if you have several (the Summoner Arte). In a group,
+  or with other players in the fight, a new pet waits for the first two: cast a pet buff or give an
+  order. Right-click a name to mark it as your pet. A fight is yours once you or your pet hits, is hit or
   heals in it - another player's fight going on near you isn't counted.
 - **Loot** - everything you looted, searchable. Double-click an item for its page: wiki stats (at
   the item's upgrade tier - "+4" - with the base in brackets), who drops it, where it drops fastest

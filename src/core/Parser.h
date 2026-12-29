@@ -41,11 +41,15 @@ public:
         // Pets: landing lines (keys of `other`) only pet-only spells say ("'s eyes gleam with
         // madness." - Augment Death and its kin), and those spells' names, lower case, no rank.
         StrMap<char> petOther, petSpells;
+        // The landing lines pet-only spells say, whoever else says them (" goes berserk."): which of
+        // those spells do, as "|burnout|...|". And the spells that summon a pet, like petSpells.
+        StrMap<std::string> petLines;
+        StrMap<char> summonSpells;
         // Build from the wiki's (message on you, message on others, fade message, spell name), and
-        // the names of the spells cast only on a pet.
+        // the names of the spells cast only on a pet and of those that summon one.
         static std::shared_ptr<const SpellMessages> build(
             const std::vector<std::tuple<std::string, std::string, std::string, std::string>>& spells,
-            const std::vector<std::string>& petSpells = {});
+            const std::vector<std::string>& petSpells = {}, const std::vector<std::string>& summonSpells = {});
     };
     void setSpellMessages(std::shared_ptr<const SpellMessages> m) { spellMsgs_ = std::move(m); }
 

@@ -426,3 +426,22 @@ TEST(spell_timers_a_buff_on_your_pet_lasts_as_long_as_yours) {
     at = cast(t, "Quickness", 300 * S);
     CHECK_EQ(t.timers()[0].end - t.timers()[0].start, 660 * S);
 }
+
+// Kunark's Summoner Arte: a pet buff lands on every pet you have, and each has its own time.
+TEST(spell_timers_one_buff_on_three_pets) {
+    for (const bool ticked : {false, true}) {  // the landings before the timer starts, or after
+        SpellTimers t(spellBook);
+        const int64_t at = 700;  // a second to cast by the book; yours was quicker
+        t.castBegin("Spirit of the Puma X", 0);
+        if (ticked) t.tick(1000);
+        for (const char* pet : {"Kabann", "Gabtik", "Jeker"})
+            t.landedOn(pet, "Spirit of the Puma", std::string(pet) + " growls with the spirit of the puma.", at + 200);
+        t.tick(1100);
+        CHECK_EQ(t.timers().size(), size_t(3));
+        for (const char* pet : {"Kabann", "Gabtik", "Jeker"}) CHECK(find(t, "Spirit of the Puma X", pet) != nullptr);
+        t.wornOffOf("Spirit of the Puma", "Gabtik");
+        CHECK_EQ(t.timers().size(), size_t(2));
+        t.died("Jeker");
+        CHECK(t.timers().size() == 1 && t.timers()[0].target == "Kabann");
+    }
+}

@@ -160,6 +160,8 @@ public:
     std::vector<ZoneDrop> dropsIn(std::string_view zone) const;
     // Spells cast on your pet and nothing else (target type Pet): Augment Death, Mend Bones...
     std::vector<std::string> petSpells() const;
+    // Spells that summon a pet: Invoke Death, the Vocarations, a beastlord's warder...
+    std::vector<std::string> summonSpells() const;
     // The spells whose "lands on you" message is exactly this line.
     std::vector<std::string> spellsLandingWith(std::string_view message) const;
     // A quest's wiki text (markup mostly stripped), "" if unknown.

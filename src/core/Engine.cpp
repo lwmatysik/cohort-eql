@@ -429,9 +429,13 @@ void Engine::switchLog(const std::string& path, bool reset) {
     Tracker::Config cfg;
     cfg.encounterTimeout = opt_.encounterTimeout;
     tracker_ = Tracker(cfg);
+    tracker_.setCharacter(info.character);
     recoveryEnd_ = row.fightStart && *row.fightStart < row.offset ? row.offset : 0;
     recovery_.reset();
-    if (recoveryEnd_) recovery_.emplace(cfg).seed(session, recent, pets);
+    if (recoveryEnd_) {
+        recovery_.emplace(cfg).seed(session, recent, pets);
+        recovery_->setCharacter(info.character);
+    }
     tracker_.seed(std::move(session), std::move(recent), std::move(pets));
     parser_ = Parser(info.character);
     parser_.setSpellMessages(opt_.spellMessages);

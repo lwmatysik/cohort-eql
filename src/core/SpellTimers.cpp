@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <utility>
 
 #include "core/SpellChoice.h"
 #include "core/Text.h"
@@ -14,6 +16,7 @@ bool maybeYours(const eqb::SpellTimers::Timer& t) { return t.target.empty() || t
 constexpr int64_t kResistWindow = 3000;   // a resist this soon after the cast went off takes it back
 constexpr int64_t kSelfBuffWindow = 5000;  // a landing on you this soon after: the buff tile has it
 constexpr int64_t kLandWindow = 6000;      // a landing on someone this soon after: it's this cast's
+constexpr int64_t kTogether = 1500;        // landings this close together are of one cast
 constexpr int64_t kLinger = 5000;          // run-out timers stay this long ("up!") before going
 constexpr int64_t kSameUse = 45000;        // an ability's hits this close together are one use (DoT ticks)
 constexpr int64_t kFreshMessage = 60000;   // a cooldown message this soon after a use gives the reuse time
@@ -136,6 +139,7 @@ void SpellTimers::castBegin(const std::string& spell, int64_t now) {
     const Facts& f = facts(spell);
     lastCast_[spell] = now;
     castTarget_.clear();
+    alsoOn_.clear();
     if (f.secs > 0) {
         casting_ = spell;
         castLands_ = now + static_cast<int64_t>(f.castSecs * 1000);
@@ -175,7 +179,8 @@ bool SpellTimers::isMine(const std::string& cast, const std::string& spell, std:
 void SpellTimers::landedOn(const std::string& target, const std::string& spell, std::string_view line, int64_t now) {
     if (target.empty()) return;
     if (isMine(casting_, spell, line)) {  // landed before its timer started: it starts on them, now
-        castTarget_ = target;
+        if (castTarget_.empty() || facts(casting_).detrimental) castTarget_ = target;
+        else if (!ieq(castTarget_, target)) alsoOn_.push_back(target);
         castLands_ = std::min(castLands_, now);  // your cast was quicker than the book says
         return;
     }
@@ -195,6 +200,16 @@ void SpellTimers::landedOn(const std::string& target, const std::string& spell, 
             return older;
         });
         ++changes_;
+        return;
+    }
+    // One buff on several - all your pets, the group: each has its own.
+    for (const Timer& t : timers_) {
+        if (t.ability || t.target.empty() || ieq(t.target, target) || std::abs(now - t.start) > kTogether || !isMine(t.spell, spell, line) ||
+            facts(t.spell).detrimental)
+            continue;
+        Timer also = t;
+        also.target = target;
+        start(std::move(also));
         return;
     }
 }
@@ -229,9 +244,10 @@ void SpellTimers::line(std::string_view text) {
 void SpellTimers::died(const std::string& who) {
     if (who.empty()) return;
     if (!castTarget_.empty() && ieq(castTarget_, who)) {  // its timer hadn't started: now it won't
-        casting_.clear();
-        castTarget_.clear();
+        if (alsoOn_.empty()) casting_.clear(), castTarget_.clear();
+        else castTarget_ = alsoOn_.back(), alsoOn_.pop_back();
     }
+    alsoOn_.erase(std::remove_if(alsoOn_.begin(), alsoOn_.end(), [&](const std::string& x) { return ieq(x, who); }), alsoOn_.end());
     drop([&](const Timer& t) { return !t.target.empty() && ieq(t.target, who); });
 }
 
@@ -253,6 +269,11 @@ bool SpellTimers::tick(int64_t now) {
         t.end = castLands_ + durationMs(casting_);
         casting_.clear();
         castTarget_.clear();
+        for (const std::string& who : std::exchange(alsoOn_, {})) {
+            Timer also = t;
+            also.target = who;
+            start(std::move(also));
+        }
         start(std::move(t));
     }
     drop([&](const Timer& t) {

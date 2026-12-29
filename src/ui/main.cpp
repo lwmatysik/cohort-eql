@@ -139,7 +139,8 @@ int main(int argc, char** argv) {
     QSettings& cfg = ui::settings();
     Engine::Options opt;
     // Spells' landing messages, so the parser can tell which spell just hit whom.
-    if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages(), ui::knowledge().petSpells());
+    if (ui::knowledge().isOpen()) opt.spellMessages = Parser::SpellMessages::build(ui::knowledge().spellMessages(), ui::knowledge().petSpells(),
+                                                                                                 ui::knowledge().summonSpells());
     opt.dbPath = dbPath;
     opt.unpack = ui::unpackLogPart;
     opt.findArchives = [](const std::string& log) { return ui::findArchives(ui::archiveDir(), ui::U(log)); };

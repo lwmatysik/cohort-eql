@@ -178,6 +178,8 @@ public:
     Tracker() = default;
     explicit Tracker(Config cfg) : cfg_(cfg) {}
     void setConfig(const Config& cfg) { cfg_ = cfg; }
+    // Whose log it is: "Brannock`s warder" is Brannock's own pet.
+    void setCharacter(const std::string& name) { character_ = name; }
 
     // The byte range of the line about to be applied (lets encounters remember where they are).
     void setPosition(uint64_t lineStart, uint64_t lineEnd) {
@@ -256,6 +258,18 @@ private:
     void learnPet(const std::string& pet, const std::string& owner, int64_t ts);
     StrMap<int64_t> lastCast_;  // canonical spell -> your latest cast of it
     int64_t lastPetCast_ = 0;   // your latest cast of a pet-only spell (Augment Death)
+    std::string lastPetSpell_;  // which: its spellKey
+
+    // Pets known by your summoning them. Nothing in the log says what a summon brought, but a new
+    // generated name fighting your mob, with nobody else in the fight, is it. Each summon can bring
+    // one: the Summoner Arte allows a pet for each pet class, up to three.
+    struct Seen { int64_t first = 0, last = 0; };
+    StrMap<Seen> petNames_;           // names shaped like a pet's, seen doing something
+    std::vector<int64_t> summons_;    // your summons whose pet isn't known yet, oldest first
+    StrSet notMine_;                  // you said so
+    std::string character_;
+    void notePet(std::string_view name, int64_t ts);
+    void claimSummoned(int64_t ts);
 };
 
 // "A festering hag" and "a festering hag" are the same mob; EQ capitalises the article at the
@@ -264,6 +278,9 @@ std::string mobKey(std::string_view name);
 // The same key as a view, for lookups: `name` itself when it's already a key (no allocation),
 // else the key built in `scratch`. Valid until `scratch` changes.
 std::string_view mobKeyView(std::string_view name, std::string& scratch);
+
+// A name the game's pet name generator makes: "Jebn", "Gabtik", "Zibobtik", "Kebarer".
+bool isPetName(std::string_view name);
 
 // "Spirit Tap VI" -> "spirit tap": the game prints the rank on casts but not always on landings.
 std::string spellKey(std::string_view spell);

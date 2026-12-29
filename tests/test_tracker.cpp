@@ -246,3 +246,147 @@ TEST(someone_elses_fight_nearby_is_not_one_of_yours) {
     f("[Sat Dec 05 02:12:01 2026] Jebn bashes a festering hag for 26 points of damage.");
     CHECK(f.tracker.active()->yours());
 }
+
+namespace {
+const auto kPetSpellsBook = Parser::SpellMessages::build(
+    {{"", "Someone goes berserk.", "", "Burnout II"},
+     {"", "Someone goes berserk.", "", "Voice of the Berserker"},
+     {"", "Someone 's eyes gleam with madness.", "", "Augment Death"}},
+    {"Burnout II", "Augment Death"}, {"Invoke Death", "Vocarate: Fire", "Spirit of the Howler"});
+
+bool mine(const Feed& f, const char* pet) {
+    const auto it = f.tracker.pets().find(pet);
+    return it != f.tracker.pets().end() && it->second == "You";
+}
+}  // namespace
+
+TEST(pet_names) {
+    for (const char* n : {"Jebn", "Gabtik", "Zibobtik", "Kebarer", "Lenn", "Karn", "Xonann", "Kabekab", "Jeker"}) CHECK(isPetName(n));
+    for (const char* n : {"Brannock", "Kanter", "Zathander", "Kutchek", "Jab", "Kern", "gabtik", "Gabtiks", "You", ""}) CHECK(!isPetName(n));
+}
+
+TEST(pet_learned_from_your_summon) {
+    // Dec 28: Invoke Death, no pet buff cast, and Kobann's fights were nobody's.
+    Feed f;
+    f.parser.setSpellMessages(kPetSpellsBook);
+    f("[Mon Dec 28 18:03:17 2026] You begin casting Invoke Death X.");
+    f("[Mon Dec 28 18:03:27 2026] Kobann hits a goblin for 40 points of damage.");
+    f("[Mon Dec 28 18:03:28 2026] You slash a goblin for 100 points of damage.");
+    f("[Mon Dec 28 18:03:29 2026] Kobann hits a goblin for 40 points of damage.");
+    CHECK(!mine(f, "Kobann"));
+    f("[Mon Dec 28 18:03:31 2026] Kobann tries to hit a goblin, but misses!");
+    f("[Mon Dec 28 18:03:32 2026] Kobann hits a goblin for 20 points of damage.");
+    CHECK(mine(f, "Kobann"));
+    if (const Encounter* e = f.tracker.active()) {
+        CHECK_EQ(e->dealtBy("You", true), 200);
+        int64_t you = 0, others = 0;
+        for (int v : e->tlYou) you += v;
+        for (int v : e->tlGroup) others += v;
+        CHECK_EQ(you, 200);  // the swings before it was known moved over too
+        CHECK_EQ(others, 0);
+    } else CHECK(false);
+    CHECK_EQ(f.tracker.session().damageDealt, 200);
+    // One summon, one pet: the next new name isn't yours.
+    for (int i = 40; i < 46; ++i) f("[Mon Dec 28 18:03:" + std::to_string(i) + " 2026] Gonobtik hits a goblin for 9 points of damage.");
+    CHECK(!mine(f, "Gonobtik"));
+}
+
+TEST(three_pets_from_three_summons) {
+    Feed f;  // the Summoner Arte: a necromancer's, a magician's and a beastlord's
+    f.parser.setSpellMessages(kPetSpellsBook);
+    f.tracker.setCharacter("Brannock");
+    f("[Mon Dec 28 18:00:00 2026] You begin casting Invoke Death X.");
+    f("[Mon Dec 28 18:00:20 2026] You begin casting Vocarate: Fire V.");
+    f("[Mon Dec 28 18:00:40 2026] You begin casting Spirit of the Howler.");
+    f("[Mon Dec 28 18:01:00 2026] You slash a goblin for 100 points of damage.");
+    for (int i = 1; i < 4; ++i) {
+        const std::string at = "[Mon Dec 28 18:01:0" + std::to_string(i) + " 2026] ";
+        f(at + "Kobann hits a goblin for 10 points of damage.");
+        f(at + "Gabtik hits a goblin for 20 points of damage.");
+        f(at + "Brannock`s warder bites a goblin for 30 points of damage.");
+    }
+    CHECK(mine(f, "Kobann") && mine(f, "Gabtik") && mine(f, "Brannock`s warder"));
+    if (const Encounter* e = f.tracker.active()) CHECK_EQ(e->dealtBy("You", true), 280);
+    else CHECK(false);
+}
+
+TEST(someone_elses_new_pet_is_not_yours) {
+    const char* swings[] = {"01", "02", "03", "04", "05"};
+    auto fight = [&](Feed& f) {
+        f("[Mon Dec 28 18:01:00 2026] You slash a goblin for 100 points of damage.");
+        for (const char* s : swings) f(std::string("[Mon Dec 28 18:01:") + s + " 2026] Kobann hits a goblin for 10 points of damage.");
+    };
+    const std::string summon = "[Mon Dec 28 18:00:30 2026] You begin casting Invoke Death X.";
+    {
+        Feed f;  // you summoned nothing
+        f.parser.setSpellMessages(kPetSpellsBook);
+        fight(f);
+        CHECK(!mine(f, "Kobann"));
+    }
+    {
+        Feed f;  // another player's in the fight
+        f.parser.setSpellMessages(kPetSpellsBook);
+        f(summon);
+        f("[Mon Dec 28 18:00:59 2026] Aelwen slashes a goblin for 5 points of damage.");
+        fight(f);
+        CHECK(!mine(f, "Kobann"));
+    }
+    {
+        Feed f;  // here before you summoned
+        f.parser.setSpellMessages(kPetSpellsBook);
+        f("[Mon Dec 28 18:00:10 2026] Kobann hits a rat for 10 points of damage.");
+        f(summon);
+        fight(f);
+        CHECK(!mine(f, "Kobann"));
+    }
+    {
+        Feed f;  // in a group
+        f.parser.setSpellMessages(kPetSpellsBook);
+        f("[Mon Dec 28 18:00:10 2026] Aelwen has joined the group.");
+        f(summon);
+        fight(f);
+        CHECK(!mine(f, "Kobann"));
+    }
+    {
+        Feed f;  // the summon fizzled
+        f.parser.setSpellMessages(kPetSpellsBook);
+        f(summon);
+        f("[Mon Dec 28 18:00:31 2026] Your Invoke Death X spell fizzles!");
+        fight(f);
+        CHECK(!mine(f, "Kobann"));
+    }
+    {
+        Feed f;  // you said it isn't
+        f.parser.setSpellMessages(kPetSpellsBook);
+        f(summon);
+        f.tracker.setPet("Kobann", "", 0);
+        fight(f);
+        CHECK(!mine(f, "Kobann"));
+    }
+}
+
+TEST(pet_buff_lines_other_spells_share) {
+    Feed f;
+    f.parser.setSpellMessages(kPetSpellsBook);
+    f("[Mon Dec 28 18:00:00 2026] Kobann goes berserk.");  // you cast nothing
+    CHECK(!mine(f, "Kobann"));
+    f("[Mon Dec 28 18:00:10 2026] You begin casting Augment Death IX.");
+    f("[Mon Dec 28 18:00:12 2026] Kobann goes berserk.");  // not what yours says
+    CHECK(!mine(f, "Kobann"));
+    f("[Mon Dec 28 18:01:00 2026] You begin casting Burnout II.");
+    f("[Mon Dec 28 18:01:03 2026] Gabtik goes berserk.");  // on every pet you have
+    f("[Mon Dec 28 18:01:03 2026] Jeker goes berserk.");
+    f("[Mon Dec 28 18:01:04 2026] Aelwen goes berserk.");  // no pet's name
+    CHECK(mine(f, "Gabtik") && mine(f, "Jeker") && !mine(f, "Aelwen"));
+}
+
+TEST(someone_elses_warder_is_theirs) {
+    Feed f;
+    f.tracker.setCharacter("Brannock");
+    f("[Mon Dec 28 18:00:00 2026] You slash a goblin for 100 points of damage.");
+    f("[Mon Dec 28 18:00:01 2026] Aelwen`s warder bites a goblin for 30 points of damage.");
+    if (const Encounter* e = f.tracker.active()) {
+        CHECK_EQ(e->dealtBy("You", true), 100);
+        CHECK(e->dealt.count("Aelwen`s warder") && e->dealt.at("Aelwen`s warder").owner == "Aelwen");
+    } else CHECK(false);
+}

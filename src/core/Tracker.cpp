@@ -146,6 +146,25 @@ bool looksLikePlayer(std::string_view n) {
 
 }  // namespace
 
+bool isPetName(std::string_view n) {
+    // A letter, then up to two syllables, then an ending.
+    if (n.size() < 4 || n.size() > 9 || std::string_view("GJKLVXZ").find(n[0]) == std::string_view::npos) return false;
+    static constexpr std::string_view kFirst[] = {"", "ab", "ar", "as", "eb", "en", "ib", "ob", "on"};
+    static constexpr std::string_view kSecond[] = {"", "an", "ar", "ek", "ob"};
+    static constexpr std::string_view kEnd[] = {"ab", "er", "n", "tik"};
+    n.remove_prefix(1);
+    for (auto a : kFirst) {
+        if (n.substr(0, a.size()) != a) continue;
+        const auto rest = n.substr(a.size());
+        for (auto b : kSecond) {
+            if ((a.empty() && b.empty()) || rest.substr(0, b.size()) != b) continue;
+            for (auto c : kEnd)
+                if (rest.substr(b.size()) == c) return true;
+        }
+    }
+    return false;
+}
+
 std::string Tracker::ownerOf(std::string_view name) const {
     auto it = pets_.find(name);
     return it == pets_.end() ? std::string{} : it->second;
@@ -266,6 +285,8 @@ void Tracker::onDamage(const Event& ev) {
         incoming_.push_back({ev.ts, ev.actor.empty() ? std::string("Unknown") : mobKey(ev.actor), std::move(skill), ev.amount});
         while (!incoming_.empty() && incoming_.front().ts < ev.ts - kDeathWindow) incoming_.pop_front();
     }
+    notePet(ev.actor, ev.ts);
+    notePet(ev.target, ev.ts);
     std::string_view attacker = ev.actor.empty() ? std::string_view("Unknown") : ev.actor;
     bool attackerIsMob = false;
     if (ev.actor.empty()) {
@@ -304,6 +325,7 @@ void Tracker::onDamage(const Event& ev) {
             addAt(e.tlYou, e.start, ev.ts, ev.amount);
         } else {
             addAt(e.tlGroup, e.start, ev.ts, ev.amount);
+            if (!summons_.empty()) claimSummoned(ev.ts);
         }
     } else {
         const std::string_view source = mobKeyView(attacker, keyScratch_);
@@ -321,6 +343,8 @@ void Tracker::onDamage(const Event& ev) {
 }
 
 void Tracker::onMiss(const Event& ev) {
+    notePet(ev.actor, ev.ts);
+    notePet(ev.target, ev.ts);
     bool attackerIsMob = false;
     if (!resolveSides(ev.actor, ev.target, attackerIsMob)) return;
     if (!active_ && justSlain(attackerIsMob ? ev.actor : ev.target, ev.ts)) return;
@@ -481,9 +505,72 @@ void Tracker::learnPet(const std::string& pet, const std::string& owner, int64_t
     if (it != pets_.end() && it->second == owner) return;
     pets_[pet] = owner;
     pending_.pets.push_back({ts, pet, owner});
+    if (owner == "You" && !summons_.empty()) summons_.erase(summons_.begin());  // what that summon brought
     // Learned mid-fight: what it's done in this one is its owner's too.
-    if (active_)
-        if (auto d = active_->dealt.find(pet); d != active_->dealt.end() && d->second.owner.empty()) d->second.owner = owner;
+    if (!active_) return;
+    if (auto d = active_->dealt.find(pet); d != active_->dealt.end() && d->second.owner.empty()) {
+        d->second.owner = owner;
+        if (owner == "You") {  // counted as the group's until now
+            Encounter& e = *active_;
+            session_.damageDealt += d->second.total;
+            const auto& tl = d->second.tl;
+            if (e.tlYou.size() < tl.size()) e.tlYou.resize(tl.size(), 0);
+            for (size_t i = 0; i < tl.size(); ++i) {
+                e.tlYou[i] += tl[i];
+                if (i < e.tlGroup.size()) e.tlGroup[i] = std::max(0, e.tlGroup[i] - tl[i]);
+            }
+        }
+    }
+    if (auto t = active_->taken.find(pet); t != active_->taken.end() && t->second.owner.empty()) t->second.owner = owner;
+}
+
+namespace {
+constexpr int64_t kSummonFor = 15 * 60;  // a summon's pet not seen fighting by then: it isn't waited for
+constexpr int64_t kNameAgain = 30 * 60;  // a pet's name not seen for this long may be a new pet's
+constexpr size_t kMaxPets = 3;           // out at once (the Summoner Arte, three pet classes)
+constexpr int kPetSwings = 3;            // swings at your mob before a pet is taken for yours
+}  // namespace
+
+// `name` did something: a warder says whose it is; a generated pet name is remembered.
+void Tracker::notePet(std::string_view name, int64_t ts) {
+    constexpr std::string_view kWarder = "s warder";  // "Brannock`s warder"
+    if (name.size() > kWarder.size() + 1 && name.substr(name.size() - kWarder.size()) == kWarder) {
+        const char mark = name[name.size() - kWarder.size() - 1];
+        const std::string_view owner = name.substr(0, name.size() - kWarder.size() - 1);
+        if ((mark != '`' && mark != '\'') || pets_.contains(name) || !looksLikePlayer(owner) || sideOf(owner) == Side::Mob) return;
+        learnPet(std::string(name), owner == character_ || owner == "You" ? "You" : std::string(owner), ts);
+        return;
+    }
+    if (!isPetName(name)) return;
+    auto it = petNames_.find(name);
+    if (it == petNames_.end()) it = petNames_.emplace(std::string(name), Seen{}).first;
+    if (!it->second.first || ts - it->second.last > kNameAgain) {
+        it->second.first = ts;
+        // A name an earlier pet of yours had: this summon's pet, known already.
+        if (!summons_.empty() && ts >= summons_.front() && isMyPet(name)) summons_.erase(summons_.begin());
+    }
+    it->second.last = ts;
+}
+
+// The pets of your summons, by their fighting beside you. Only when nobody else is in the fight, nor
+// in your group: with others there a new pet may well be theirs (your next pet spell tells).
+void Tracker::claimSummoned(int64_t ts) {
+    while (!summons_.empty() && ts - summons_.front() > kSummonFor) summons_.erase(summons_.begin());
+    if (summons_.empty() || !active_ || !group_.empty() || !active_->yours()) return;
+    std::vector<std::string> ready;
+    size_t fresh = 0;
+    for (const auto* side : {&active_->dealt, &active_->taken})
+        for (const auto& [name, a] : *side) {
+            if (name == "You" || name == "Unknown" || isMyPet(name)) continue;
+            if (side == &active_->taken && active_->dealt.count(name)) continue;  // looked at already
+            auto seen = petNames_.find(name);
+            if (notMine_.contains(name) || pets_.contains(name) || !isPetName(name)) return;       // someone else's here
+            if (seen != petNames_.end() && seen->second.first < summons_.front()) return;  // here before you summoned
+            ++fresh;
+            if (side == &active_->dealt && a.meleeHits + a.misses >= kPetSwings) ready.push_back(name);
+        }
+    if (fresh > summons_.size()) return;  // more new pets than you summoned: whose is whose?
+    for (const auto& name : ready) learnPet(name, "You", ts);
 }
 
 void Tracker::apply(const Event& ev) {
@@ -501,17 +588,27 @@ void Tracker::apply(const Event& ev) {
         case Kind::Invocation: onState(ev); break;
         case Kind::CastBegin:
             if (ev.actor == "You") lastCast_[spellKey(ev.skill)] = ev.ts;
-            if (ev.actor == "You" && ev.flag) lastPetCast_ = ev.ts;  // a spell only for your pet
+            if (ev.actor == "You" && ev.flag) lastPetCast_ = ev.ts, lastPetSpell_ = spellKey(ev.skill);  // a spell only for your pet
+            if (ev.actor == "You" && ev.extra == "summon") {
+                if (summons_.size() >= kMaxPets) summons_.erase(summons_.begin());
+                summons_.push_back(ev.ts);
+            }
+            if (ev.actor != "You") notePet(ev.actor, ev.ts);
             break;
         case Kind::SpellEmote:
             // A pet-only spell's landing ("Jober's eyes gleam with madness.") just after you cast
             // one: that's your pet - one that never said "My leader is" (nor "Attacking ... Master").
-            if (ev.flag && !ev.target.empty() && ev.target != "You" && lastPetCast_ > 0 && ev.ts >= lastPetCast_ &&
-                ev.ts - lastPetCast_ <= 10)
+            // A line other spells say too ("Gabtik goes berserk.") counts if it's the one you cast and
+            // that's a pet's name. A buff on all your pets says it for each.
+            if (!ev.target.empty() && ev.target != "You" && lastPetCast_ > 0 && ev.ts >= lastPetCast_ &&
+                ev.ts - lastPetCast_ <= 10 &&
+                (ev.flag || (isPetName(ev.target) && ev.extra.find("|" + lastPetSpell_ + "|") != std::string_view::npos)))
                 learnPet(std::string(ev.target), "You", ev.ts);
             break;
         case Kind::CastFizzle:
+        case Kind::CastInterrupt:
             if (ev.actor == "You") lastCast_.erase(spellKey(ev.skill));  // nothing will land from it
+            if (ev.actor == "You" && !summons_.empty() && ev.ts - summons_.back() <= 20) summons_.pop_back();
             break;
         case Kind::ItemProc:
             if (active_) {
@@ -627,8 +724,8 @@ void Tracker::apply(const Event& ev) {
 }
 
 void Tracker::setPet(const std::string& pet, const std::string& owner, int64_t ts) {
-    if (owner.empty()) pets_.erase(pet);
-    else pets_[pet] = owner;
+    if (owner.empty()) pets_.erase(pet), notMine_.insert(pet);
+    else pets_[pet] = owner, notMine_.erase(pet);
     pending_.pets.push_back({ts, pet, owner});
 }
 
