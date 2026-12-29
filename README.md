@@ -179,7 +179,8 @@ crash or power cut can't cost anything the log doesn't still have.
   breaks, summons, invisibility fading, pet buffs and level-ups; build your own from any line on
   the Unparsed tab. Six sound packs: Day shift, Night shift, Starship day watch, Starship night watch, Faire,
   Crystal overdrive. Share triggers as a one-line code (`COH1:...`) or a file, or
-  import GINA packages (`.gtp`). Built in, each
+  import GINA packages (`.gtp`). A bell in the status bar is do not disturb: one click silences
+  them all, here and on your phone, and lists what you missed. Built in, each
   switchable: kit upgrades and hunt items looted, "your hunt items drop here" when you zone in,
   named mobs going down (with their respawn), mez timers (yours and your group's, numbered per mob),
   buffs that didn't take hold ("Blocked by ..."), the buffs you keep up (a warning before they end,
