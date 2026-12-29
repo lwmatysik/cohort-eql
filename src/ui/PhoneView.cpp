@@ -85,7 +85,7 @@ QJsonObject widgetJson(const Widget& w, const WidgetData* d, const AlertCenter& 
                             n.capped ? QObject::tr("%1 AA/hr").arg(aaRate(n.aaPerHour)) : n.rate60 > 0 ? QObject::tr("%1/hr").arg(percent(n.rate60, 0)) : QString());
             const auto& eta = n.capped ? n.aaEtaSecs : n.etaSecs;
             o["sub"] = !eta       ? QObject::tr("Pace after a few kills")
-                       : n.capped ? QObject::tr("Next AA in %1").arg(hoursMinutes(*eta))
+                       : n.capped ? QObject::tr("Next AA in about %1").arg(hoursMinutes(*eta))
                                   : QObject::tr("Level %1 in %2").arg(n.level + 1).arg(hoursMinutes(*eta));
             return o;
         }

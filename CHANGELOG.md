@@ -15,6 +15,9 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
   desktops that take one from the app, such as KDE Plasma 6.3 and newer.
 - **Veeshan's Peak on the Raids tab has Legends' seven bosses**, Venril Sathir and his forces among
   them. It listed three dragons that aren't there, so the raid could never show as done.
+- **Leveling carries on past 50, to Kunark's cap of 55.** From 50 it showed your progress to the next
+  level as progress to an AA point. At 55, where the log gives no percent, the time to your next AA is
+  worked out from how long your last few took, and zones are ranked by the AA points gained there.
 - **Item, spell, AA and quest data refreshed** from the wiki on December 28: 56 more items, 10 more
   spells, the beastlord and berserker epic quests, and translocators between Timorous Deep and Oasis.
 

@@ -315,7 +315,7 @@ void CustomOverlay::paintWidget(QPainter& p, const Widget& w, size_t index, QRec
             pair(p, QRect(r.left(), y, r.width(), line), where, pace, kText, kText);
             y += line;
             const auto& eta = n.capped ? n.aaEtaSecs : n.etaSecs;
-            QString go = eta ? (n.capped ? tr("Next AA in %1").arg(hoursMinutes(*eta)) : tr("Level %1 in %2").arg(n.level + 1).arg(hoursMinutes(*eta)))
+            QString go = eta ? (n.capped ? tr("Next AA in about %1").arg(hoursMinutes(*eta)) : tr("Level %1 in %2").arg(n.level + 1).arg(hoursMinutes(*eta)))
                              : QString();
             if (!n.capped && n.killsToLevel) go += (go.isEmpty() ? QString() : QStringLiteral("  ·  ")) + tr("%1 kills").arg(*n.killsToLevel);
             text(p, QRect(r.left(), y, r.width(), line), go.isEmpty() ? tr("Pace after a few kills") : go, n.bonus ? colours::xp() : kDim);

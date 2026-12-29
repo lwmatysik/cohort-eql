@@ -66,13 +66,13 @@ void LevelingOverlay::paintEvent(QPaintEvent* e) {
     big.setBold(true);
     p.setFont(big);
     p.setPen(bright);
-    const QString pace = n.rate60 > 0 ? tr("%1/h").arg(percent(n.rate60, 0)) : QStringLiteral("—");
+    const QString pace = n.capped ? aaRate(n.aaPerHour) : n.rate60 > 0 ? tr("%1/h").arg(percent(n.rate60, 0)) : QStringLiteral("—");
     const QFontMetrics bm(big);
     p.drawText(QPoint(left, y + bm.ascent()), pace);
     p.setFont(font());
     p.setPen(dim);
     p.drawText(QRect(left + bm.horizontalAdvance(pace) + 8, y, right - left, bm.height()), Qt::AlignVCenter | Qt::AlignLeft,
-               n.capped ? tr("of an AA, last hour") : tr("of a level, last hour"));
+               n.capped ? tr("AA an hour, this session") : tr("of a level, last hour"));
     y += bm.height() + 2;
 
     auto line = [&](const QString& text, const QColor& c) {
@@ -82,8 +82,8 @@ void LevelingOverlay::paintEvent(QPaintEvent* e) {
         y += lineH;
     };
     if (n.capped) {
-        line(n.aaEtaSecs ? tr("Next AA in %1 played").arg(hoursMinutes(*n.aaEtaSecs)) : tr("Next AA: —"), bright);
-        line(tr("%1 AA an hour").arg(aaRate(n.aaPerHour)), bright);
+        line(n.aaEtaSecs ? tr("Next AA in about %1 played").arg(hoursMinutes(*n.aaEtaSecs)) : tr("Next AA: —"), bright);
+        if (n.aaTypicalSecs) line(tr("Lately %1 played for each").arg(hoursMinutes(*n.aaTypicalSecs)), dim);
     } else {
         QString go = n.etaSecs ? tr("Level %1 in %2").arg(n.level + 1).arg(hoursMinutes(*n.etaSecs)) : tr("Level %1: —").arg(n.level + 1);
         if (n.killsToLevel) go += tr("  ·  %1 kills").arg(*n.killsToLevel);

@@ -84,8 +84,9 @@ std::string poolZone(const std::string& zone) {
 
 int levelBand(int level) { return level <= 0 ? 0 : (level - 1) / 10; }
 std::string bandName(int band) {
-    if (band == kCapBand) return "AA at " + std::to_string(kLevelCap);
-    return std::to_string(band * 10 + 1) + "-" + std::to_string(band * 10 + 10);
+    if (band == kCapBand) return "AA at the level cap";
+    const int from = band * 10 + 1, to = band * 10 + 10;
+    return std::to_string(from) + "-" + std::to_string(from < kLevelCap && to > kLevelCap ? kLevelCap - 1 : to);
 }
 
 LevelStats levelStats(LevelInput in, int64_t now) {
@@ -95,6 +96,7 @@ LevelStats levelStats(LevelInput in, int64_t now) {
     for (auto& e : in.exp) e.zone = poolZone(e.zone);
     std::stable_sort(in.dings.begin(), in.dings.end(), byTs);
     std::stable_sort(in.who.begin(), in.who.end(), byTs);
+    std::stable_sort(in.aa.begin(), in.aa.end(), byTs);
     for (const auto& e : in.exp) in.activity.push_back(e.ts);
     for (const auto& d : in.dings) in.activity.push_back(d.ts);
     const Clock clock(in.activity);
@@ -181,6 +183,7 @@ LevelStats levelStats(LevelInput in, int64_t now) {
     std::map<int64_t, LevelStats::Day> days;
     LocalDay localDay;
     std::map<const LevelStats::Level*, std::map<std::string, double>> levelZones;
+    auto atCap = [](int level, double pct) { return level >= kLevelCap || (level == kOldLevelCap && pct <= 0); };
     int64_t prevTs = 0;
     for (const auto& e : in.exp) {
         const At* at = levelAt(e.ts);
@@ -194,12 +197,27 @@ LevelStats levelStats(LevelInput in, int64_t now) {
         on->pct += e.pct;
         if (e.bonus) on->bonusShare += e.pct;
         levelZones[on][e.zone] += e.pct;
-        const int band = on->level >= kLevelCap ? kCapBand : levelBand(on->level);  // at the cap: AA, its own
+        const bool cap = atCap(on->level, e.pct);  // at the cap: AA, its own band, by the points below
+        const int band = cap ? kCapBand : levelBand(on->level);
+        const double pct = cap ? 0 : e.pct;
         Sum& z = zoneSums[{band, e.zone}];
-        z.pct += e.pct, z.secs += gap, ++z.kills;
-        if (e.party) z.grouped += e.pct;
+        z.pct += pct, z.secs += gap, ++z.kills;
+        if (e.party) z.grouped += pct;
         Sum& sg = e.party ? grouped[band] : solo[band];
-        sg.pct += e.pct, sg.secs += gap, ++sg.kills;
+        sg.pct += pct, sg.secs += gap, ++sg.kills;
+    }
+    // AA points gained at the cap: to the zone of the experience they came with (the same second's).
+    for (const auto& a : in.aa) {
+        auto it = std::upper_bound(in.exp.begin(), in.exp.end(), a.ts, [](int64_t t, const auto& e) { return t < e.ts; });
+        if (it == in.exp.begin() || a.gained <= 0) continue;
+        const auto& e = *(it - 1);
+        const At* at = levelAt(e.ts);
+        if (!at || a.ts - e.ts > kIdle || !atCap(at->level->level, e.pct)) continue;
+        const double pct = 100.0 * a.gained;
+        Sum& z = zoneSums[{kCapBand, e.zone}];
+        z.pct += pct;
+        if (e.party) z.grouped += pct;
+        (e.party ? grouped : solo)[kCapBand].pct += pct;
     }
     for (auto& r : out.runs)
         for (auto& l : r.levels) {
@@ -292,21 +310,27 @@ LevelStats levelStats(LevelInput in, int64_t now) {
         if (a.ts >= since && a.ts <= now) aa += a.gained;
     if (now - since >= 300) n.aaPerHour = aa * 3600.0 / static_cast<double>(now - since);
     n.bonus = !in.exp.empty() && in.exp.back().bonus;
-    // At the cap the experience goes to AA: the percent is of the next AA point, from the last one.
+    // At the cap the experience goes to AA, and the log gives no percent of a point: how long the last
+    // few took (the median, of active time), and how long you've played since the last.
     if (n.level >= kLevelCap) {
         n.capped = true;
         n.pctInto = -1;
         n.etaSecs.reset();
         n.killsToLevel.reset();
-        int64_t lastAA = !out.runs.empty() && !out.runs.back().levels.empty() ? out.runs.back().levels.back().start : 0;
-        for (const auto& a : in.aa)
-            if (a.ts <= now && a.ts > lastAA && a.gained > 0) lastAA = a.ts;
-        double into = 0;
-        bool said = false;
-        for (const auto& e : in.exp)
-            if (e.ts > lastAA && e.ts <= now && e.pct > 0) into += e.pct, said = true;
-        n.aaPctInto = said ? std::fmod(into, 100.0) : -1;
-        if (said && n.rate60 > 0) n.aaEtaSecs = static_cast<int64_t>((100.0 - n.aaPctInto) / n.rate60 * 3600.0);
+        constexpr size_t kPoints = 6;  // the last five gaps between points
+        std::vector<int64_t> at;       // newest first
+        for (auto a = in.aa.rbegin(); a != in.aa.rend() && at.size() < kPoints && a->ts >= levelStart; ++a)
+            if (a->ts <= now && a->gained > 0) at.push_back(a->ts);
+        std::vector<int64_t> took;
+        for (size_t i = 1; i < at.size(); ++i)
+            if (const int64_t t = clock.between(at[i], at[i - 1]); t > 0) took.push_back(t);
+        if (took.size() >= 2) {
+            std::sort(took.begin(), took.end());
+            const int64_t typical = took[took.size() / 2], sinceLast = clock.between(at[0], now);
+            n.aaTypicalSecs = typical;
+            n.aaPctInto = std::min(99.0, 100.0 * static_cast<double>(sinceLast) / static_cast<double>(typical));
+            if (sinceLast < typical) n.aaEtaSecs = typical - sinceLast;  // past it: any kill now
+        }
     }
     return out;
 }

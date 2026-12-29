@@ -18,9 +18,11 @@
 
 namespace eqb {
 
-// The level cap: experience there goes to AA, not to a next level.
-constexpr int kLevelCap = 50;
-constexpr int kCapBand = kLevelCap / 10;  // the band of experience at the cap (AA): after 41-50
+// The level cap (Kunark's): experience there goes to AA only. Below it the log's percent is always of
+// the level, though AA points come too; at it, once the level's bar is full, the log gives no percent.
+constexpr int kLevelCap = 55;
+constexpr int kOldLevelCap = 50;  // before Kunark: experience without a percent at 50 was at the cap
+constexpr int kCapBand = 100;     // the band of experience at the cap (AA): after every band of levels
 
 struct LevelInput {
     struct Exp {
@@ -72,7 +74,8 @@ struct LevelStats {
     std::vector<Run> runs;  // oldest first
 
     // Where you level best: per ten-level band (0: 1-10, 1: 11-20 ... kCapBand: AA at the cap), each
-    // zone you've spent twenty minutes or more in, by experience per active hour.
+    // zone you've spent twenty minutes or more in, by experience per active hour. In kCapBand the
+    // percents are of an AA point: from the points gained there.
     struct Zone {
         int band = 0;
         std::string zone;
@@ -112,8 +115,11 @@ struct LevelStats {
         // waiting, so a rate over the active minutes alone reads many times too high. < 0: too soon.
         double aaPerHour = -1;
         bool capped = false;            // at the level cap: the experience is going to AA
-        double aaPctInto = -1;          // at the cap: into the next AA point (< 0: unknown)
-        std::optional<int64_t> aaEtaSecs;   // at the cap: active time to the next AA point
+        // At the cap, estimates: the log gives no percent there, so from the active time your last
+        // few points took.
+        std::optional<int64_t> aaTypicalSecs;  // active time a point takes
+        double aaPctInto = -1;                 // into the next AA point (< 0: unknown)
+        std::optional<int64_t> aaEtaSecs;      // active time to the next AA point
         bool bonus = false;             // the last experience came with a bonus
     };
     Now now;

@@ -95,6 +95,9 @@ TEST(leveling_bands) {
     CHECK_EQ(levelBand(11), 1);
     CHECK_EQ(levelBand(50), 4);
     CHECK_EQ(bandName(4), "41-50");
+    CHECK_EQ(levelBand(51), 5);
+    CHECK(levelBand(54) != kCapBand);
+    CHECK_EQ(bandName(5), "51-54");
 }
 
 TEST(leveling_zone_pools) {
@@ -155,4 +158,59 @@ TEST(leveling_aa_pace_is_the_whole_session) {
     CHECK(std::abs(at(T0 + 21600) - 1.0 / 6) < 0.001);  // it falls while you wait
     CHECK_EQ(at(T0 + 3600), 0.0);
     CHECK(at(T0 + 200) < 0);  // too soon to say
+}
+
+// Kunark: 50 is a level like any other. The percent is of the level, though AA points come as well.
+TEST(leveling_past_fifty) {
+    LevelInput in;
+    in.dings = {{T0, 49}, {T0 + 3600, 50}};
+    grind(in, T0 + 3600, 40, M, 1.5, "Cabilis");
+    in.aa = {{T0 + 3600 + 13 * M, 1}, {T0 + 3600 + 26 * M, 1}};
+    const LevelStats s = levelStats(in, T0 + 3600 + 40 * M);
+    CHECK_EQ(s.now.level, 50);
+    CHECK(!s.now.capped);
+    CHECK(std::abs(s.now.pctInto - 60) < 0.01);  // not reset by the points
+    CHECK(s.now.etaSecs && std::abs(static_cast<double>(*s.now.etaSecs) - 1600) < 60);  // 40% at 1.5% a minute
+    CHECK(s.now.killsToLevel && *s.now.killsToLevel == 27);
+    for (const auto& z : s.zones) CHECK_EQ(z.band, 4);
+}
+
+// At the cap the log gives no percent: the next point is estimated from the last ones, and zones
+// rank by the points gained in them. A stray percent (a death won back) isn't progress to a point.
+TEST(leveling_at_the_cap) {
+    LevelInput in;
+    in.dings = {{T0, 54}, {T0 + 3600, 55}};
+    const int64_t c = T0 + 3600;
+    grind(in, c, 60, M, 0, "Sebilis");       // a point each 20 minutes
+    grind(in, c + 60 * M, 40, M, 0, "Chardok");  // then one in 40
+    in.exp[70].pct = 0.2;
+    in.aa = {{c + 20 * M, 1}, {c + 40 * M, 1}, {c + 60 * M, 1}, {c + 90 * M, 1}};
+    const LevelStats s = levelStats(in, c + 100 * M);
+    CHECK(s.now.capped);
+    CHECK(s.now.pctInto < 0 && !s.now.etaSecs && !s.now.killsToLevel);
+    CHECK(s.now.aaTypicalSecs && *s.now.aaTypicalSecs == 20 * M);
+    CHECK(std::abs(s.now.aaPctInto - 50) < 0.01);  // ten minutes since the last
+    CHECK(s.now.aaEtaSecs && *s.now.aaEtaSecs == 10 * M);
+    std::vector<LevelStats::Zone> cap;
+    for (const auto& z : s.zones)
+        if (z.band == kCapBand) cap.push_back(z);
+    CHECK_EQ(cap.size(), size_t(2));
+    if (cap.size() == 2) {
+        CHECK_EQ(cap[0].zone, "Sebilis");
+        CHECK(std::abs(cap[0].pctPerHour - 300) < 10);  // three points in the hour
+    }
+    // Overdue: no time given rather than a wrong one.
+    grind(in, c + 100 * M, 30, M, 0, "Chardok");
+    CHECK(!levelStats(in, c + 130 * M).now.aaEtaSecs);
+}
+
+// Before Kunark 50 was the cap: experience without a percent there is AA time, not slow levelling.
+TEST(leveling_the_old_cap) {
+    LevelInput in;
+    in.dings = {{T0, 49}, {T0 + 3600, 50}};
+    grind(in, T0 + 3600, 40, M, 0, "Hate");
+    in.aa = {{T0 + 3600 + 20 * M, 1}};
+    const LevelStats s = levelStats(in, T0 + 3600 + 40 * M);
+    CHECK_EQ(s.zones.size(), size_t(1));
+    if (!s.zones.empty()) CHECK_EQ(s.zones[0].band, kCapBand);
 }

@@ -162,10 +162,12 @@ empty box for the searches you ran lately.
 - **Leveling** - how you level, from your log. The top line compares this run with an earlier one
   on the levels both finished. Then: where you are now (into the level, experience an hour, time
   and kills to the next level, this level against your usual); every run's climb by hours played,
-  or the minutes each level took; your best zones for each ten levels (or for AA at 50) by
+  or the minutes each level took; your best zones for each ten levels (or for AA at the level cap, 55) by
   experience per played hour; levels per day; and each run with its classes and race.
   - Played time counts the gaps between things happening in your log up to ten minutes each, so
     being logged out, AFK or away doesn't count.
+  - At level 55, the cap, the log gives no percent, so the time to your next AA is an estimate from how
+    long your last few points took.
   - **AA points an hour** is the exception: it's the whole time since you logged in, waits included.
   - A **run** is levels gained one after another. Your level dropping (a reincarnation, or switching
     to a lower class) starts a new one. Jumping up more than a level - play this log didn't see,

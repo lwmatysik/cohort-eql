@@ -462,7 +462,9 @@ void OverviewPage::updateHistory(const Snapshot& s) {
     lvlTiles_[1]->set(QString::number(lvlPerHour, 'f', 2), tr("levels/hr"),
                       tr("%1 of a level in experience over the last hour").arg(percent(L.xpLastHour, 1)));
     lvlTiles_[2]->set(QString::number(L.aaLastHour), tr("AA"), tr("AA points gained in the last hour"));
-    if (L.pctIntoLevel >= 0 && L.xpLastHour > 0) {
+    if (L.level >= kLevelCap) {
+        lvlTiles_[3]->set(tr("max"), tr("level"), tr("At the level cap, experience goes to AA"));
+    } else if (L.pctIntoLevel >= 0 && L.xpLastHour > 0) {
         const double mins = (100.0 - L.pctIntoLevel) / (L.xpLastHour / 60.0);
         lvlTiles_[3]->set("~" + hm(static_cast<int64_t>(mins * 60)), tr("to %1").arg(L.level + 1),
                           tr("%1 into level %2, at the last hour's pace").arg(percent(L.pctIntoLevel, 1)).arg(L.level));

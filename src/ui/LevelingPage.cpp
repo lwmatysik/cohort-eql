@@ -261,12 +261,15 @@ void LevelingPage::rebuild(int64_t now) {
     } else {
         const double into = n.capped ? n.aaPctInto : n.pctInto;
         tiles_[0]->set(QString::number(n.level) + (into >= 0 ? QStringLiteral(" · %1").arg(percent(into, 0)) : QString()),
-                       n.capped ? tr("Level · into the next AA") : tr("Level · into it"));
-        tiles_[1]->set(n.rate60 > 0 ? percent(n.rate60, 0) : QStringLiteral("—"), tr("Of %1 an hour (last hour)").arg(unit),
+                       n.capped ? tr("Level · about this far into the next AA") : tr("Level · into it"));
+        if (n.capped) tiles_[1]->set(n.aaTypicalSecs ? hoursMinutes(*n.aaTypicalSecs) : QStringLiteral("—"), tr("Played for each AA, lately"),
+                                     tr("The middle of your last five points' times"));
+        else tiles_[1]->set(n.rate60 > 0 ? percent(n.rate60, 0) : QStringLiteral("—"), tr("Of %1 an hour (last hour)").arg(unit),
                        tr("Last 20 minutes: %1").arg(percent(n.rate20, 0)));
         const auto eta = n.capped ? n.aaEtaSecs : n.etaSecs;
         tiles_[2]->set(eta ? hoursMinutes(*eta) : QStringLiteral("—"),
-                       n.capped ? tr("To the next AA") : tr("To level %1").arg(n.level + 1), tr("Played time, at the last hour's pace"));
+                       n.capped ? tr("To the next AA") : tr("To level %1").arg(n.level + 1), n.capped ? tr("Played time, an estimate from how long your last points took: the log gives no percent at the level cap")
+                                : tr("Played time, at the last hour's pace"));
         if (n.capped) tiles_[3]->set(aaRate(n.aaPerHour), tr("AA points an hour"), tr("Since you logged in, waits included"));
         else tiles_[3]->set(n.killsToLevel ? QString::number(*n.killsToLevel) : QStringLiteral("—"), tr("Kills to go"),
                             tr("At the last hour's experience per kill"));
@@ -294,7 +297,7 @@ void LevelingPage::rebuild(int64_t now) {
         std::vector<int> bands;
         for (const auto& z : s.zones)
             if (bands.empty() || bands.back() != z.band) bands.push_back(z.band);
-        for (int bnd : bands) band_->addItem(bnd == kCapBand ? tr("AA at level %1").arg(kLevelCap) : tr("Levels %1").arg(U(bandName(bnd))), bnd);
+        for (int bnd : bands) band_->addItem(bnd == kCapBand ? tr("AA at the level cap") : tr("Levels %1").arg(U(bandName(bnd))), bnd);
         const int want = had >= 0 && builtAt_ ? had : (n.capped ? kCapBand : levelBand(n.level));
         const int i = band_->findData(want);
         band_->setCurrentIndex(i >= 0 ? i : band_->count() - 1);
@@ -341,7 +344,7 @@ void LevelingPage::showZones() {
         rows.push_back(r);
     }
     zones_->setRows(std::move(rows));
-    zonesNote_->setText(band == kCapBand ? tr("Experience per played hour at the cap, as a percent of an AA point. Zones you've "
+    zonesNote_->setText(band == kCapBand ? tr("AA points per played hour at the level cap, 100% being one point. Zones you've "
                                               "spent 20 minutes or more in.")
                                          : tr("Experience per played hour, as a percent of a level, while you were %1. Zones "
                                               "you've spent 20 minutes or more in; instances of one kind count together.")
