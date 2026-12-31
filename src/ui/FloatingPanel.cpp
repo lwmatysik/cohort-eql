@@ -1,6 +1,7 @@
 #include "ui/FloatingPanel.h"
 
 #include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QGuiApplication>
 #include <QMenu>
@@ -20,6 +21,7 @@ std::vector<FloatingPanel*>& panels() {
     return p;
 }
 bool quitting = false;
+bool allAway = false;
 
 // A quit (QApplication::quit, the desktop's) reaches the application object before its windows
 // are closed: noted, so their closing isn't taken for you putting them away.
@@ -42,6 +44,30 @@ void FloatingPanel::watchForQuit() {
     qApp->installEventFilter(new QuitWatch(qApp));
     // A logout asks for this, then closes every window.
     QObject::connect(qApp, &QGuiApplication::commitDataRequest, qApp, [] { quitting = true; });
+}
+
+bool FloatingPanel::away() { return allAway; }
+
+void FloatingPanel::setAway(bool on) {
+    if (on == allAway) return;
+    allAway = on;
+    for (FloatingPanel* p : panels()) {
+        if (!p->shown_) continue;
+        const QPoint at = p->pos();
+        p->QWidget::setVisible(!on);
+        // Some window managers place a window afresh each time it's shown.
+        if (!on && p->placement_ == platform::OverlayMode::Positioned && p->pos() != at) p->move(at);
+    }
+}
+
+bool FloatingPanel::inUse() {
+    if (QApplication::activePopupWidget()) return true;
+    return std::any_of(panels().begin(), panels().end(), [](const FloatingPanel* p) { return p->isVisible() && p->drag_ != Drag::None; });
+}
+
+void FloatingPanel::setVisible(bool on) {
+    shown_ = on;
+    QWidget::setVisible(on && !allAway);
 }
 
 bool FloatingPanel::clickThrough() { return settings().value("Overlays/ClickThrough", false).toBool(); }

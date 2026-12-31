@@ -715,17 +715,17 @@ void CustomOverlays::setAll(const QList<widgets::Overlay>& list) {
 
 bool CustomOverlays::shown(const QString& id) const {
     for (const auto* o : overlays_)
-        if (o->spec().id == id) return o->isVisible();
+        if (o->spec().id == id) return o->shown();
     return false;
 }
 
 void CustomOverlays::setShown(const QString& id, bool on) {
     for (auto* o : overlays_) {
         if (o->spec().id != id) continue;
-        if (on && !o->isVisible()) {
+        if (on && !o->shown()) {
             o->show();
             refeed();
-        } else if (!on && o->isVisible()) {
+        } else if (!on && o->shown()) {
             o->saveGeometry();
             o->hide();
         }
@@ -735,7 +735,7 @@ void CustomOverlays::setShown(const QString& id, bool on) {
 
 void CustomOverlays::saveGeometry() {
     for (auto* o : overlays_)
-        if (o->isVisible()) o->saveGeometry();
+        if (o->shown()) o->saveGeometry();
 }
 
 void CustomOverlays::closeAll() {
@@ -761,7 +761,7 @@ void CustomOverlays::save(bool shownToo) {
     if (!shownToo) return;
     QStringList on;
     for (const auto* o : overlays_)
-        if (o->isVisible()) on << o->spec().id;
+        if (o->shown()) on << o->spec().id;
     cfg.setValue("CustomOverlays/Shown", on);
 }
 
@@ -784,7 +784,7 @@ void CustomOverlays::fillMenu(QMenu* menu) {
     for (const auto* o : overlays_) {
         QAction* a = menu->addAction(o->spec().name);
         a->setCheckable(true);
-        a->setChecked(o->isVisible());
+        a->setChecked(o->shown());
         connect(a, &QAction::toggled, this, [this, id = o->spec().id](bool on) { setShown(id, on); });
     }
     if (!overlays_.empty()) menu->addSeparator();
@@ -844,7 +844,7 @@ void CustomOverlays::update(const Snapshot& s, bool dbChanged) {
     haveLast_ = true;
     std::vector<CustomOverlay*> visible;
     for (auto* o : overlays_)
-        if (o->isVisible()) visible.push_back(o);
+        if (o->shown()) visible.push_back(o);
     // The counters read the log's new lines: start from now, not the history.
     std::vector<FeedItem> items;
     if (!feedStarted_) {

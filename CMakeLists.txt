@@ -115,6 +115,7 @@ if(EQB_BUILD_GUI)
     src/ui/Actors.cpp
     src/ui/OverlayWindow.cpp
     src/ui/FloatingPanel.cpp
+    src/ui/GameWindow.cpp
     src/ui/Pages.cpp
     src/ui/Overview.cpp
     src/ui/Charts.cpp
@@ -260,6 +261,28 @@ if(EQB_BUILD_GUI)
       message(FATAL_ERROR "GPU drawing needs Qt 6.7+ with its private Gui headers and Qt Shader Tools")
     else()
       message(STATUS "GPU drawing: left out (needs Qt 6.7+, its private Gui headers and Qt Shader Tools)")
+    endif()
+  endif()
+  # View > Show Overlays: which window is in front. Windows and macOS say; on Linux the X server does,
+  # for Wine's windows on Wayland too.
+  option(EQB_REQUIRE_GAME_WINDOW "Fail if following the game's window can't be built (release builds)" OFF)
+  set(EQB_GAME_WINDOW_LIBS "")
+  if(APPLE)
+    target_sources(cohort-eql PRIVATE src/ui/GameWindow_mac.mm)
+    target_link_libraries(cohort-eql PRIVATE "-framework AppKit")
+    set(EQB_GAME_WINDOW_LIBS "-framework AppKit")
+  elseif(UNIX)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+      pkg_check_modules(XCB QUIET IMPORTED_TARGET xcb)
+    endif()
+    if(XCB_FOUND)
+      target_link_libraries(cohort-eql PRIVATE PkgConfig::XCB)
+      target_compile_definitions(cohort-eql PRIVATE EQB_HAVE_XCB)
+    elseif(EQB_REQUIRE_GAME_WINDOW)
+      message(FATAL_ERROR "Following the game's window needs libxcb (libxcb1-dev)")
+    else()
+      message(STATUS "Following the game's window: left out (needs libxcb)")
     endif()
   endif()
   # Development runs find the item knowledge in the source tree; installs carry their own copy.
@@ -421,6 +444,15 @@ if(EQB_BUILD_TESTS)
     add_test(NAME eqb_card_tests COMMAND eqb_card_tests)
     # (Offscreen, Qt on Windows has no fonts of its own: without these the infographic has no words.)
     set_tests_properties(eqb_card_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen$<$<PLATFORM_ID:Windows>:;QT_QPA_FONTDIR=C:/Windows/Fonts>")
+    # The overlays that follow the game's window.
+    add_executable(eqb_follow_tests tests/test_main.cpp tests/test_follow.cpp src/ui/GameWindow.cpp src/ui/FloatingPanel.cpp src/ui/Platform.cpp src/ui/Util.cpp src/ui/Charts.cpp src/ui/Gpu.cpp)
+    if(APPLE)
+      target_sources(eqb_follow_tests PRIVATE src/ui/GameWindow_mac.mm)
+    endif()
+    target_link_libraries(eqb_follow_tests PRIVATE eqb_core Qt6::Widgets ${EQB_GAME_WINDOW_LIBS})
+    target_compile_options(eqb_follow_tests PRIVATE ${EQB_WARNINGS})
+    add_test(NAME eqb_follow_tests COMMAND eqb_follow_tests)
+    set_tests_properties(eqb_follow_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     find_program(EQB_NODE node)
     if(EQB_NODE)  # the phone page's keys and encryption, against Node's own
       add_test(NAME phone_seal_tests COMMAND ${EQB_NODE} ${CMAKE_SOURCE_DIR}/tests/test_seal.mjs)

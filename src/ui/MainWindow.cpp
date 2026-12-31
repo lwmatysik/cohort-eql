@@ -46,6 +46,7 @@
 #include "core/Paths.h"
 #include "ui/CombatPanel.h"
 #include "ui/Gpu.h"
+#include "ui/GameWindow.h"
 #include "ui/OverlayWindow.h"
 #include "ui/Overview.h"
 #include "ui/Pages.h"
@@ -215,7 +216,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(alertOverlay_, &AlertOverlay::hidden, this, [this] { setAlertOverlayVisible(false); });
     // Something fired: bring the alerts overlay up (unless you've put it away).
     connect(alerts_, &AlertCenter::fired, this, [this](const AlertCenter::Fired& f) {
-        if (!f.quiet && !alertOverlay_->isVisible() && settings().value("AlertOverlay/Show", true).toBool() && !std::getenv("EQB_SCREENSHOT"))
+        if (!f.quiet && !alertOverlay_->shown() && settings().value("AlertOverlay/Show", true).toBool() && !std::getenv("EQB_SCREENSHOT"))
             setAlertOverlayVisible(true);
     });
     {
@@ -288,6 +289,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
         overlayAction_->setChecked(false);
         settings().setValue("Overlay/Show", false);
     });
+    if (!std::getenv("EQB_SCREENSHOT")) follow_ = new FollowGame(this);
     buildMenus();
 
     QSettings& cfg = settings();
@@ -401,6 +403,29 @@ void MainWindow::buildMenus() {
     connect(view, &QMenu::aboutToShow, through, [through] { through->setChecked(FloatingPanel::clickThrough()); });
     through->setChecked(FloatingPanel::clickThrough());
     connect(through, &QAction::triggered, this, [](bool on) { FloatingPanel::setClickThrough(on); });
+    if (follow_) {
+        QMenu* when = view->addMenu(tr("Sho&w Overlays"));
+        auto* choices = new QActionGroup(when);
+        for (const auto& [f, text] : {std::pair{game::Follow::Always, tr("&Always")},
+                                      std::pair{game::Follow::Open, tr("Unless the Game Is &Minimized or Closed")},
+                                      std::pair{game::Follow::Front, tr("Only While the Game Is in &Front")}}) {
+            QAction* a = when->addAction(text, this, [this, f = f] { follow_->setFollow(f); });
+            a->setCheckable(true);
+            a->setChecked(game::follow() == f);
+            choices->addAction(a);
+        }
+        QAction* line = when->addSeparator();
+        QAction* state = when->addAction(QString());  // what it sees now
+        state->setEnabled(false);
+        const auto say = [this, line, state] {
+            const QString text = follow_->stateText();
+            state->setText(text);
+            line->setVisible(!text.isEmpty());
+            state->setVisible(!text.isEmpty());
+        };
+        say();
+        connect(when, &QMenu::aboutToShow, this, say);
+    }
     connect(customs, &QMenu::aboutToShow, this, [this, customs] { customs_->fillMenu(customs); });
     customs_->fillMenu(customs);  // (a menu with nothing in it doesn't open on some platforms)
 
@@ -785,8 +810,8 @@ void MainWindow::setCrawlOverlayVisible(bool show) {
         crawlOverlay_->show();
     } else {
         crawlOverlay_->saveGeometry();
-    if (alertOverlay_->isVisible()) alertOverlay_->saveGeometry();
-    if (buffsOverlay_->isVisible()) buffsOverlay_->saveGeometry();
+    if (alertOverlay_->shown()) alertOverlay_->saveGeometry();
+    if (buffsOverlay_->shown()) buffsOverlay_->saveGeometry();
         crawlOverlay_->hide();
     }
 }
@@ -1018,11 +1043,11 @@ void MainWindow::onTimer() {
         for (Page* p : pages_)
             if (p && p != visible && dynamic_cast<FeedPage*>(p)) p->updatePage(s, false);
     });
-    if (levelingOverlay_->isVisible()) prof.time("leveling overlay", [&] { levelingOverlay_->updateFrom(s, dbChanged); });
+    if (levelingOverlay_->shown()) prof.time("leveling overlay", [&] { levelingOverlay_->updateFrom(s, dbChanged); });
     prof.time("custom overlays", [&] { customs_->update(s, dbChanged); });
     prof.time("phone", [&] { phone_->update(); });
     prof.time("export reminder", [&] { exportReminder_->update(s, dbChanged); });
-    if (overlay_->isVisible()) prof.time("meter overlay", [&] {
+    if (overlay_->shown()) prof.time("meter overlay", [&] {
         overlay_->setMergePets(meter_->mergePets());
         overlay_->updateFrom(s);
     });
@@ -1046,12 +1071,12 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     cfg.setValue("Window/Tab", tabs_->currentIndex());
     cfg.setValue("Meter/MergePets", meter_->mergePets());
     for (FloatingPanel* o : std::initializer_list<FloatingPanel*>{overlay_, crawlOverlay_, alertOverlay_, buffsOverlay_, levelingOverlay_, stopwatch_, todoOverlay_})
-        if (o->isVisible()) {
+        if (o->shown()) {
             o->saveGeometry();
             o->hide();
         }
     customs_->closeAll();
-    if (exportReminder_->isVisible()) exportReminder_->saveGeometry();
+    if (exportReminder_->shown()) exportReminder_->saveGeometry();
     exportReminder_->hide();
     cfg.sync();
     e->accept();

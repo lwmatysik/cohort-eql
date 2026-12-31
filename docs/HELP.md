@@ -289,6 +289,19 @@ layer-shell (KDE Plasma, Sway, Hyprland) they stay above fullscreen games too.
 **View > Overlays Click Through to the Game** lets the mouse pass through every overlay to the game
 beneath - turn it off again to move one or use its menu.
 
+**View > Show Overlays** chooses when they're up:
+
+- **Always** - as they've always been, unless you choose another.
+- **Unless the Game Is Minimized or Closed** - they stay while you use another window, on a second
+  screen say.
+- **Only While the Game Is in Front** - they go when you switch to another window, and come back with
+  the game.
+
+They're always up while you're in Cohort itself, so you can arrange them. Put away like this they keep
+counting, and alerts still sound (the bell in the status bar silences those). The menu's last line
+says what Cohort sees. Until it has seen the game, or where it can't, the overlays stay up: that's so
+on Linux if you run Wine in its native Wayland mode rather than through XWayland, its usual way.
+
 | Overlay | Opens with | Shows |
 |---|---|---|
 | Floating meter | View > Floating Meter (Ctrl+M) | the current fight's damage |

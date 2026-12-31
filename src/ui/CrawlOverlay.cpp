@@ -16,7 +16,7 @@ CrawlOverlay::CrawlOverlay(CrawlTracker& tracker)
     connect(&tracker_, &CrawlTracker::changed, this, &CrawlOverlay::refresh);
     clock_.setInterval(15000);
     connect(&clock_, &QTimer::timeout, this, [this] {
-        if (isVisible()) refresh();
+        if (shown()) refresh();
     });
     clock_.start();
     refresh();

@@ -36,6 +36,7 @@ class SearchPage;
 class OverlayWindow;
 class Page;
 class ExportReminder;
+class FollowGame;
 class StatusStats;
 
 class MainWindow : public QMainWindow {
@@ -82,6 +83,7 @@ private:
     void runSearch(const QString& text);
     std::vector<Page*> pages_;  // by tab index; nullptr for the meter tab
     OverlayWindow* overlay_ = nullptr;
+    FollowGame* follow_ = nullptr;  // puts the overlays away while you're not in the game, if you asked for that
     QAction* overlayAction_ = nullptr;
     CrawlTracker* crawl_ = nullptr;
     CrawlPage* crawlPage_ = nullptr;

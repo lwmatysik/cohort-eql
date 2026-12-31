@@ -45,17 +45,17 @@ void ExportReminder::update(const Snapshot& s, bool dbChanged) {
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     const bool exported = s.status.exports != exports_;  // the game just wrote one: its line goes now
     exports_ = s.status.exports;
-    if (!dbChanged && !exported && now - checked_ < 5 && !isVisible()) return;
+    if (!dbChanged && !exported && now - checked_ < 5 && !shown()) return;
     if (!dbChanged && !exported && now - checked_ < 2) return;
     checked_ = now;
     check(s);
     const bool want = enabled() && !dismissed_ && !items_.empty() && !s.status.catchingUp && !std::getenv("EQB_SCREENSHOT");
-    if (want && !isVisible()) show();
-    if (!want && isVisible()) {
+    if (want && !shown()) show();
+    if (!want && shown()) {
         saveGeometry();
         hide();
     }
-    if (isVisible()) fit();
+    if (shown()) fit();
     QWidget::update();
 }
 

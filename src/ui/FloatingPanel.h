@@ -21,6 +21,15 @@ public:
     ~FloatingPanel() override;
     void saveGeometry();
 
+    // Open, as far as you're concerned: isVisible() is false too while the overlays are away.
+    bool shown() const { return shown_; }
+    void setVisible(bool on) override;
+    // Every overlay out of the way (the game's minimized, say) and back again. Not the same as you
+    // closing them: they stay shown(), keep counting, and one opened meanwhile appears on the way back.
+    static void setAway(bool on);
+    static bool away();
+    static bool inUse();  // one's being dragged, or has its menu open
+
     // Click-through: every overlay lets the mouse pass to the game beneath (no dragging, menus or
     // tooltips then); turned off from the main window's View menu.
     static bool clickThrough();
@@ -69,6 +78,7 @@ private:
     QPixmap chrome_;
     QString chromeKey_;
     bool live_ = false;
+    bool shown_ = false;
     bool locked_ = false;
     int opacity_ = 220;
     platform::OverlayMode placement_;
