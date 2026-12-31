@@ -164,6 +164,9 @@ crash or power cut can't cost anything the log doesn't still have.
   Storage > Equipment, where loadouts park gear) that the kit ranks above what you wear, each
   with the stat-by-stat trade at both items' actual tiers ("AC +6; STR, INT, WIS, CHA -15"):
   the kit compares items at one tier, so a lower-tier pick can still lose to what you have on.
+- **Quests**: every quest on the wiki, with the way there and which of its items you have. The steps
+  you've done tick themselves from the log - NPCs hailed or asked, items handed in, loot, kills - and a
+  click on a tick says what you did and when.
 - **Treasure Hunt**: a shopping list of gear. Add from Kits (one item, or every missing pick) or
   by name. Each item shows where it comes from (drops, quests with their wiki text, crafting),
   how often you've killed what drops it and when that's back up; "Where to go" ranks zones by how
@@ -212,6 +215,8 @@ crash or power cut can't cost anything the log doesn't still have.
   group fight, combat detail, camping a named, caster, currency, session, loot hunting, exploring,
   raids and crawls) and share yours as one line of text.
   **View > Overlays Click Through to the Game** lets the mouse through every overlay.
+  **View > Show Overlays** can put them all away while the game is minimized, or whenever it isn't the
+  window in front, and bring them back with it.
 - **Phone or tablet** (View > Phone or Tablet): the same widgets, live in the browser of a device
   beside the keyboard. Scan a code to pair; nothing to install. Swipe between pages, drag widgets
   about on the device, and have your alerts flash and sound there. Off until you turn it on. It's a

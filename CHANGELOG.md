@@ -6,6 +6,8 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 
 <!-- Contributors: add a line here for each user-visible change. -->
 
+## 0.17.0 - 2026-12-31
+
 - **The overlays can follow the game.** View > Show Overlays: always (as before), unless the game is
   minimized or closed, or only while it's the window in front. They come back when you do, and keep
   counting meanwhile.
