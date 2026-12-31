@@ -105,13 +105,14 @@ bool Pending::empty() const {
     return encounters.empty() && kills.empty() && loot.empty() && coin.empty() && exp.empty() &&
            levels.empty() && deaths.empty() && zones.empty() && aa.empty() && pets.empty() && logins.empty() && states.empty() &&
            locs.empty() && aaSpends.empty() && crawls.empty() && instances.empty() && factions.empty() && tasks.empty() &&
-           who.empty() && sales.empty();
+           who.empty() && sales.empty() && deeds.empty();
 }
 
 void Pending::clear() {
     factions.clear();
     tasks.clear();
     sales.clear();
+    deeds.clear();
     crawls.clear();
     instances.clear();
     locs.clear();
@@ -619,8 +620,38 @@ void Tracker::claimSummoned(int64_t ts) {
     for (const auto& name : ready) learnPet(name, "You", ts);
 }
 
+// Yours to an NPC: a hail names it, anything else goes to the one you've targeted. An NPC's, during a
+// hand-in: it kept what you gave it, or "I have no need for this, Brannock. You can have it back."
+void Tracker::onSay(const Event& ev) {
+    if (ev.actor == "You") {
+        std::string_view said = trim(ev.skill);
+        if (istartsWith(said, "hail,") || istartsWith(said, "hail ")) {
+            const std::string_view who = trim(said.substr(5));
+            if (!who.empty()) pending_.deeds.push_back({ev.ts, "hail", std::string(who), {}, 1});
+        } else if (!npcTarget_.empty() && !said.empty()) {
+            pending_.deeds.push_back({ev.ts, "say", npcTarget_, std::string(said), 1});
+        }
+        return;
+    }
+    if (offers_.empty() || !ieq(trim(ev.actor), offers_.front().npc)) return;
+    if (endsWith(ev.skill, "You can have it back.")) handIn(false);
+    else offerAnswered_ = ev.ts;
+}
+
+void Tracker::handIn(bool kept) {
+    if (kept)
+        for (auto& o : offers_) pending_.deeds.push_back(std::move(o));
+    offers_.clear();
+    offerAnswered_ = 0;
+}
+
 void Tracker::apply(const Event& ev) {
     if (ev.ts == 0) return;
+    // Answered, and no word of the trade since: it kept them. Never answered: nothing came of it.
+    if (!offers_.empty()) {
+        if (offerAnswered_ && ev.ts - offerAnswered_ > 5) handIn(true);
+        else if (!offerAnswered_ && ev.ts - offers_.back().ts > 180) handIn(false);
+    }
     if (active_ && ev.ts - lastActivity_ > cfg_.encounterTimeout) closeEncounter();
     if (!charmed_.empty() && ev.ts - charmSeen_ > kCharmLasts) charmEnds();
     session_.lastTs = ev.ts;
@@ -749,6 +780,12 @@ void Tracker::apply(const Event& ev) {
         case Kind::Task:
             pending_.tasks.push_back({ev.ts, std::string(ev.skill), std::string(ev.extra)});
             break;
+        case Kind::Target: npcTarget_ = ev.extra == "PC" ? std::string() : std::string(ev.target); break;
+        case Kind::Offer:
+            if (!offers_.empty() && (offerAnswered_ || !ieq(offers_.front().npc, ev.target))) handIn(offerAnswered_ != 0);
+            offers_.push_back({ev.ts, "give", std::string(ev.target), std::string(ev.skill), ev.amount});
+            break;
+        case Kind::Trade: handIn(ev.extra == "done"); break;
         case Kind::Sale:
             pending_.sales.push_back({ev.ts, std::string(ev.skill), ev.amount, ev.amount2, std::string(ev.target)});
             break;
@@ -770,6 +807,7 @@ void Tracker::apply(const Event& ev) {
             else group_.erase(std::string(ev.actor));
             break;
         case Kind::Chat:
+            if (ev.extra == "say") onSay(ev);
             if (ev.extra == "group" && ev.actor != "You") group_.insert(std::string(ev.actor));
             if (ev.skill == "As you wish, oh great one." && isCharmed(ev.actor)) charmEnds();  // sent away
             break;

@@ -1,7 +1,13 @@
 // Quest pages read for the Quests tab, and the zone graph's distances and routes.
+#include <cstdio>
+#include <filesystem>
+
 #include "check.h"
 
+#include "core/Parser.h"
 #include "core/Quests.h"
+#include "core/Store.h"
+#include "core/Tracker.h"
 
 using namespace eqb;
 
@@ -88,4 +94,114 @@ TEST(zone_graph_hops_and_routes) {
     CHECK_EQ(back.size(), size_t(3));
     CHECK(g.route(1, 99).empty());
     CHECK(g.route(2, 2).empty());
+}
+
+TEST(quest_steps_done) {
+    using K = Deed::Kind;
+    const std::vector<std::string> items = {"Letter to Duriek", "Dusty Tome", "Drake Spine", "Decrepit Hide", "Decrepit Sheath", "Heart of Kyrenna",
+                                            "Heart of the Innocent", "Soulcase", "Cough Elixir"};
+    const std::vector<Deed> d = {
+        {K::Hail, "Kurron Ni", "", 100, 100, 1},          {K::Say, "Knarthenne Skurl", "What heart of an innocent", 200, 200, 1},
+        {K::Give, "Duriek Bloodpool", "Dusty Tome", 300, 300, 1}, {K::Give, "Teydar", "Drake Spine +1", 400, 400, 1},
+        {K::Loot, "", "Letter to Duriek", 500, 900, 2},   {K::Kill, "Lhranc", "", 600, 600, 1},
+        {K::Kill, "a guard", "", 610, 610, 9},            {K::Kill, "an ashenbone drake", "", 620, 620, 1},
+        {K::Kill, "Kurron Ni", "", 630, 630, 1},          {K::Have, "", "Heart of the Innocent", 0, 0, 1}};
+    auto at = [&](const char* step) {
+        const auto by = questStepDone(step, items, d);
+        return by.empty() ? int64_t(-1) : by.front().first;
+    };
+    CHECK_EQ(at("Hail Kurron Ni in Overthere Outpost"), 100);
+    CHECK_EQ(at("(Optional) Hail Lhranc in the City of Mist"), -1);  // killed, not hailed
+    CHECK_EQ(at("Ask Knarthenne Skurl in Toxxulia Forest What heart of an innocent? and receive the Soulcase"), 200);
+    CHECK_EQ(at("Ask Marl Kastane in Kerra Isle What prophecy?"), -1);
+    CHECK_EQ(at("Give the Dusty Tome to Duriek"), 300);               // one of the names is enough
+    CHECK_EQ(at("Give the Dusty Tome to Teydar"), -1);                // someone else had it
+    CHECK_EQ(at("Give the Drake Spine to Teydar for a Decrepit Sheath"), 400);  // the reward isn't handed in; tiers don't matter
+    CHECK_EQ(at("Give the Drake Spine, Decrepit Hide to Teydar for a Decrepit Sheath"), -1);  // not all of it
+    CHECK_EQ(at("Give Smaka 1000 Platinum for a Cough Elixir"), -1);  // money: can't tell
+    CHECK_EQ(at("Kill Kurron Ni and Loot the Letter to Duriek"), 500);  // the letter, not the kill
+    CHECK_EQ(at("Kill a ratman guard in The Hole and loot a Dusty Tome"), -1);
+    CHECK_EQ(at("Kill a ratman guard in The Hole"), -1);              // not any guard
+    CHECK_EQ(at("Kill the An ashenbone drakes in Plane of Hate"), 620);
+    CHECK_EQ(at("Kill Lhranc. Marl Kastane appears just outside the building"), 600);
+    CHECK_EQ(at("Kill Lhranc and Kurron Ni"), -1);
+    CHECK_EQ(at("Combine the Heart of Kyrenna in the Soulcase to make the Heart of the Innocent"), 0);  // in your bags: no time
+    CHECK_EQ(at("Lhranc is a raid fight"), -1);
+    // As seen in a real log: a namesake, a longer name, something wanted off the mob.
+    const std::vector<Deed> more = {{K::Hail, "Kszan Punox", "", 1, 1, 1}, {K::Hail, "Alexa Everling", "", 2, 2, 1}, {K::Hail, "Alexa`s Handmaiden", "", 3, 3, 1},
+                                    {K::Kill, "a goblin", "", 4, 4, 1},    {K::Kill, "a dark librarian", "", 5, 5, 1}, {K::Hail, "Duriek Bloodpool", "", 6, 6, 1}};
+    const auto when = [&](const char* step) {
+        const auto by = questStepDone(step, items, more);
+        return by.empty() ? int64_t(-1) : by.front().first;
+    };
+    CHECK_EQ(when("Hail Seloxia Punox and she will say that he has a little test"), -1);
+    CHECK_EQ(when("Hail Lord Ollix Everling and ask about his sisters"), -1);
+    CHECK_EQ(when("Hail Alexa`s Handmaiden: Alexa is visiting her sisters."), 3);
+    CHECK_EQ(when("Speak to Alexa`s Handmaiden in the southeast area"), 3);
+    CHECK_EQ(when("Speak to Alexa's Handmaiden in the southeast area"), 3);  // the wiki's apostrophe
+    CHECK_EQ(when("Hail Duriek again"), 6);
+    CHECK_EQ(at("Get the Letter to Duriek and give it to Duriek"), -1);  // looted, not handed in
+    CHECK_EQ(at("Kill a rat for the Dusty Tome and give it to Duriek"), 300);
+    CHECK_EQ(when("Kill a goblin penkeeper in Droga Jail"), -1);
+    CHECK_EQ(when("Kill a goblin near the gate"), 4);
+    CHECK_EQ(when("Kill a dark librarian in Castle Mistmoore and loot scroll V"), -1);
+    const auto letter = questStepDone("Kill Kurron Ni and Loot the Letter to Duriek", items, d);
+    CHECK(!letter.empty() && letter.front().last == 900);
+    CHECK(questAction("Step - Claim the head of the Erudin Emissary"));
+    CHECK(questAction("Then give it to him"));
+    CHECK(!questAction("Your faction standing with Kazon Stormhammer got better."));
+    CHECK(!questAction("3x Crushed Coral"));
+}
+
+TEST(quest_deeds_from_the_log) {
+    Parser parser(check::me());
+    Tracker tracker;
+    for (const char* line : {
+             "[Sat Dec 12 19:42:30 2026] You say, 'Hail, Emperor Ganak'",
+             "[Sat Dec 12 19:42:31 2026] You say, 'to nobody in particular'",
+             "[Sat Dec 12 19:42:32 2026] Targeted (NPC): Emperor Ganak",
+             "[Sat Dec 12 19:42:33 2026] You say, 'medallions'",
+             "[Sat Dec 12 19:42:35 2026] You offered 1 Medallion of the Kunzar to Emperor Ganak.",
+             "[Sat Dec 12 19:42:40 2026] You offered 1 Medallion of the Nathsar +2 to Emperor Ganak.",
+             "[Sat Dec 12 19:42:41 2026] Emperor Ganak says, 'You have returned to me two medallions of my people.'",
+             "[Sat Dec 12 19:42:41 2026] You complete the trade with Emperor Ganak.",
+             // Given back.
+             "[Sat Dec 12 21:45:39 2026] You offered 1 Head of Troveg to Packleader Tomar.",
+             "[Sat Dec 12 21:45:59 2026] Packleader Tomar says, 'I have no need for this, {me}. You can have it back.'",
+             "[Sat Dec 12 21:45:59 2026] You complete the trade with Packleader Tomar.",
+             // Thought better of.
+             "[Sat Dec 12 22:39:57 2026] You offered 1 Harpsichord String to Jober.",
+             "[Sat Dec 12 22:39:59 2026] You have cancelled the trade.",
+             // Some trades end with only the NPC's answer.
+             "[Sat Dec 12 23:01:38 2026] You offered 24 Muffin to Pandos Flintside.",
+             "[Sat Dec 12 23:01:40 2026] Pandos Flintside says, 'Mmmm. This smells delicious.'",
+             // Walked away from.
+             "[Sat Dec 12 23:10:00 2026] You offered 1 Rusty Dagger to Jober.",
+             "[Sat Dec 12 23:20:00 2026] You say, 'Hail, Jober'",
+         }) {
+        Event ev;
+        const std::string expanded = check::withMe(line);
+        if (parser.parse(expanded, ev)) tracker.apply(ev);
+    }
+    std::string got;
+    for (const auto& x : tracker.pending().deeds) got += x.kind + "|" + x.npc + "|" + x.what + "|" + std::to_string(x.qty) + "\n";
+    CHECK_EQ(got, std::string("hail|Emperor Ganak||1\nsay|Emperor Ganak|medallions|1\ngive|Emperor Ganak|Medallion of the Kunzar|1\n"
+                              "give|Emperor Ganak|Medallion of the Nathsar +2|1\ngive|Pandos Flintside|Muffin|24\nhail|Jober||1\n"));
+
+    // Saved, and read back as what a step is checked against.
+    const auto path = (std::filesystem::temp_directory_path() / "eqb_test_deeds.sqlite").string();
+    for (const char* sfx : {"", "-wal", "-shm"}) std::remove((path + sfx).c_str());
+    {
+        Store s;
+        CHECK(s.open(path));
+        const auto log = s.logFor("/tmp/eqlog_Brannock_test.txt", "Brannock", "test");
+        CHECK(s.commit(log.id, 100, "x", tracker.pending(), std::nullopt));
+        const auto deeds = s.questDeeds(log.id);
+        const std::vector<std::string> items = {"Medallion of the Kunzar", "Medallion of the Nathsar", "Head of Troveg"};
+        CHECK_EQ(questStepDone("Give the Medallion of the Kunzar and Medallion of the Nathsar to Emperor Ganak", items, deeds).size(), size_t(2));
+        CHECK(questStepDone("Give the Head of Troveg to Packleader Tomar", items, deeds).empty());
+        s.resetLog(log.id);
+        CHECK(s.questDeeds(log.id).empty());
+    }
+    for (const char* sfx : {"", "-wal", "-shm"}) std::remove((path + sfx).c_str());
 }

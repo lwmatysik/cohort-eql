@@ -21,11 +21,12 @@ class Gear;
 
 // Every quest on the wiki: search it all (names, items, rewards, givers, zones), filter by your
 // classes, see how far away each starts, and which of its items you already have (looted, or in
-// your inventory file). Track the ones you're doing; mark them turned in - the log doesn't say.
+// your inventory file). The steps the log saw you do are ticked, with when; tick the others yourself.
+// Track the ones you're doing; mark them turned in.
 class QuestsPage : public Page {
     Q_OBJECT
 public:
-    QuestsPage(Gear& gear, QWidget* parent = nullptr);
+    QuestsPage(Gear& gear, Store& db, QWidget* parent = nullptr);
     void updatePage(const Snapshot& s, bool dbChanged) override;
     void find(const QString& text);  // the list filtered to it
 
@@ -53,8 +54,26 @@ public:
     void captureExtras(const QString& prefix);  // screenshot tour: a few quest pages, whole
 private:
     void saveMarks();
+    void readDeeds();  // what the log saw you do, and your ticks
+    // One step of the page: what you did of it, or when you ticked it yourself.
+    struct Step {
+        std::string text;
+        std::vector<Deed> by;
+        int64_t ticked = 0;
+    };
+    Step stepState(const Quest& q, const std::string& text, const std::vector<std::string>& items) const;
+    void stepClicked(int n);
+    QStringList stepWords(const Step& s) const;  // "Hailed Kurron Ni", "Sat 28 Nov 2026, 12:47"
+    void setDetail(const QString& html, const QString& of);  // keeps your place on the same quest
 
     Gear& gear_;
+    Store& db_;
+    int64_t logId_ = 0;
+    std::vector<Deed> deeds_;
+    int64_t deedsRead_ = 0;
+    std::map<std::string, int64_t> ticks_;  // quest + "\n" + step -> when you ticked it
+    mutable std::vector<Step> steps_;       // the page's, as its ticks are numbered
+    QString shownHtml_, shownQuest_;
     bool loaded_ = false;
     std::vector<Quest> all_;
     std::vector<const Quest*> rows_;

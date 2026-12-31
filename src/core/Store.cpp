@@ -21,11 +21,11 @@ namespace {
 
 // Bump when parsing or the derived tables change. Everything except `logs` (and hand-made pet
 // links) is derived from the log files, so an upgrade just rebuilds it by re-reading them.
-constexpr int kDataVersion = 18;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who; 13: sold coin; 14: pets from pet-only spells; 15: an AA bought isn't a point gained; 16: others' fights nearby aren't yours; 17: Auction House sales, collections; 18: pets from your summons, warders
+constexpr int kDataVersion = 19;  // 10: loot.result, factions; 11: tasks; 12: exp.bonus, who; 13: sold coin; 14: pets from pet-only spells; 15: an AA bought isn't a point gained; 16: others' fights nearby aren't yours; 17: Auction House sales, collections; 18: pets from your summons, warders; 19: hails and hand-ins
 const char* kDerivedTables[] = {"encounters", "enc_actors", "enc_skills", "enc_targets", "kills", "loot", "coin",
                                 "exp",        "levels",     "deaths",     "zones",       "aa",    "logins",
                                 "enc_procs",  "states",     "locs",        "aa_spend",   "crawls",      "instances",
-                                "factions",   "tasks",      "who",        "sales", "open_fights"};
+                                "factions",   "tasks",      "who",        "sales", "deeds", "open_fights"};
 
 const char* kSchema = R"SQL(
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS tasks(log_id INTEGER, ts INTEGER, task TEXT, event TE
 CREATE INDEX IF NOT EXISTS tasks_log ON tasks(log_id, task);
 CREATE TABLE IF NOT EXISTS sales(log_id INTEGER, ts INTEGER, item TEXT, qty INTEGER, copper INTEGER, sent_to TEXT);
 CREATE INDEX IF NOT EXISTS sales_item ON sales(log_id, item);
+CREATE TABLE IF NOT EXISTS deeds(log_id INTEGER, ts INTEGER, kind TEXT, npc TEXT, what TEXT, qty INTEGER);
+CREATE INDEX IF NOT EXISTS deeds_log ON deeds(log_id);
 CREATE TABLE IF NOT EXISTS hunt(character TEXT NOT NULL, item TEXT NOT NULL, slot TEXT, trio TEXT, note TEXT,
   added INTEGER, PRIMARY KEY(character, item));
 CREATE INDEX IF NOT EXISTS logins_log_ts ON logins(log_id, ts);
@@ -396,7 +398,8 @@ void Store::resetLog(int64_t logId) {
                                    "DELETE FROM aa_spend WHERE log_id = ?", "DELETE FROM crawls WHERE log_id = ?",
                                    "DELETE FROM instances WHERE log_id = ?", "DELETE FROM factions WHERE log_id = ?",
                                    "DELETE FROM tasks WHERE log_id = ?",  "DELETE FROM sales WHERE log_id = ?",
-                                   "DELETE FROM who WHERE log_id = ?",    "DELETE FROM open_fights WHERE log_id = ?"};
+                                   "DELETE FROM who WHERE log_id = ?",    "DELETE FROM deeds WHERE log_id = ?",
+                                      "DELETE FROM open_fights WHERE log_id = ?"};
     for (const char* sql : perLog) Stmt(prep(sql)).b(1, logId).run();
     static const char* perEnc[] = {
         "DELETE FROM enc_actors WHERE encounter_id IN (SELECT id FROM encounters WHERE log_id = ?)",
@@ -509,6 +512,9 @@ bool Store::commit(int64_t logId, uint64_t offset, const std::string& headSig, c
     for (const auto& k : p.sales)
         Stmt(prep("INSERT INTO sales(log_id, ts, item, qty, copper, sent_to) VALUES(?,?,?,?,?,?)"))
             .b(1, logId).b(2, k.ts).b(3, k.item).b(4, k.qty).b(5, k.copper).b(6, k.to).run();
+    for (const auto& d : p.deeds)
+        Stmt(prep("INSERT INTO deeds(log_id, ts, kind, npc, what, qty) VALUES(?,?,?,?,?,?)"))
+            .b(1, logId).b(2, d.ts).b(3, d.kind).b(4, d.npc).b(5, d.what).b(6, d.qty).run();
     for (const auto& f : p.factions)
         Stmt(prep("INSERT INTO factions(log_id, ts, zone, faction, delta, bound) VALUES(?,?,?,?,?,?)"))
             .b(1, logId).b(2, f.ts).b(3, f.zone).b(4, f.faction).b(5, f.delta).b(6, f.bound).run();
@@ -1311,6 +1317,32 @@ std::vector<std::pair<std::string, int64_t>> Store::yourSpells(int64_t logId, in
                 "WHERE e.log_id = ? AND e.start_ts >= ? AND s.side = 0 AND s.actor = 'You' GROUP BY s.skill ORDER BY 2 DESC"));
     q.b(1, logId).b(2, since);
     while (q.step()) out.emplace_back(q.str(0), q.i64(1));
+    return out;
+}
+
+std::vector<Deed> Store::questDeeds(int64_t logId) {
+    std::vector<Deed> out;
+    using K = Deed::Kind;
+    {
+        Stmt q(prep("SELECT kind, npc, what, MIN(ts), MAX(ts), COUNT(*) FROM deeds WHERE log_id = ? GROUP BY kind, npc, what"));
+        q.b(1, logId);
+        while (q.step()) {
+            const std::string k = q.str(0);
+            out.push_back({k == "hail" ? K::Hail : k == "say" ? K::Say : K::Give, q.str(1), q.str(2), q.i64(3), q.i64(4), q.i64(5)});
+        }
+    }
+    {
+        // What a loot was combined into on the spot is something you got, too.
+        Stmt q(prep("SELECT item, MIN(ts), MAX(ts), COUNT(*) FROM (SELECT item, ts FROM loot WHERE log_id = ?1 UNION ALL "
+                    "SELECT result, ts FROM loot WHERE log_id = ?1 AND result <> '') GROUP BY item"));
+        q.b(1, logId);
+        while (q.step()) out.push_back({K::Loot, {}, q.str(0), q.i64(1), q.i64(2), q.i64(3)});
+    }
+    {
+        Stmt q(prep("SELECT mob, MIN(ts), MAX(ts), COUNT(*) FROM kills WHERE log_id = ? GROUP BY mob"));
+        q.b(1, logId);
+        while (q.step()) out.push_back({K::Kill, q.str(0), {}, q.i64(1), q.i64(2), q.i64(3)});
+    }
     return out;
 }
 

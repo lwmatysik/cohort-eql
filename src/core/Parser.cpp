@@ -55,6 +55,9 @@ const char* kindName(Kind k) {
         case Kind::SpellEmote: return "spell-lands";
         case Kind::Task: return "task";
         case Kind::Sale: return "sale";
+        case Kind::Target: return "target";
+        case Kind::Offer: return "offer";
+        case Kind::Trade: return "trade";
         case Kind::Count_: break;
     }
     return "?";
@@ -1222,6 +1225,37 @@ bool Parser::other(sv t, Event& ev) const {
         return true;
     }
 
+    // Hand-ins. "You offered 1 Medallion of the Nathsar +2 to Emperor Ganak." as it goes in the trade
+    // window; then "You complete the trade with Emperor Ganak.", or "You have cancelled the trade.".
+    {
+        sv body = t, what, who;
+        if (eatPrefix(body, "You offered ") && eatSuffix(body, ".") && splitLast(body, " to ", what, who)) {
+            const size_t sp = what.find(' ');
+            if (sp != sv::npos && toInt(what.substr(0, sp), ev.amount) && !trim(who).empty()) {
+                ev.kind = Kind::Offer;
+                ev.skill = trim(what.substr(sp + 1));
+                ev.target = trim(who);
+                return true;
+            }
+        }
+        if (eatPrefix(body = t, "You complete the trade with ") && eatSuffix(body, ".")) {
+            ev.kind = Kind::Trade;
+            ev.extra = "done";
+            ev.target = body;
+            return true;
+        }
+        if (t == "You have cancelled the trade." || startsWith(t, "You must turn in all quest items at once")) {
+            ev.kind = Kind::Trade;
+            ev.extra = t[4] == 'h' ? "cancelled" : "incomplete";
+            return true;
+        }
+        if (eatPrefix(body = t, "Targeted (") && splitFirst(body, "): ", what, who) && !trim(who).empty()) {
+            ev.kind = Kind::Target;
+            ev.extra = what;
+            ev.target = trim(who);
+            return true;
+        }
+    }
     // Group membership.
     if (eatSuffix(body = t, " has joined the group.")) {
         ev.kind = Kind::GroupJoin;

@@ -143,6 +143,10 @@ struct Pending {
     // An Auction House sale: `to` is the character the coin went to, empty for you.
     struct Sale { int64_t ts; std::string item; int64_t qty, copper; std::string to; };
 
+    // What quests ask for and the log shows: "hail" an NPC, "say" something to one, "give" it an
+    // item it kept (what = the item or the words).
+    struct Deed { int64_t ts; std::string kind, npc, what; int64_t qty; };
+
     std::vector<EncounterPtr> encounters;
     std::vector<Kill> kills;
     std::vector<Loot> loot;
@@ -163,6 +167,7 @@ struct Pending {
     std::vector<Faction> factions;
     std::vector<Task> tasks;
     std::vector<Sale> sales;
+    std::vector<Deed> deeds;
 
     bool empty() const;
     void clear();
@@ -238,6 +243,14 @@ private:
     void noteSpellLanding(std::string_view spell, int64_t ts, int64_t damage, int64_t healing);
     void touchMob(std::string_view mob, int64_t ts, int64_t dmg);
     bool justSlain(std::string_view mob, int64_t ts) const;
+    // A hand-in under way: what's been offered, and whether the NPC has answered. It counts once the
+    // trade completes (or, as older lines go, the NPC just answers) without the item coming back.
+    void onSay(const Event& ev);
+    void handIn(bool kept);
+    std::vector<Pending::Deed> offers_;
+    int64_t offerAnswered_ = 0;
+    std::string npcTarget_;  // the last NPC you targeted, as you talk to it
+
     mutable std::string keyScratch_;  // mobKeyView()'s buffer for lookups
     void onDeath(const Event& ev);
 

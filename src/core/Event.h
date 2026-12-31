@@ -50,6 +50,9 @@ enum class Kind : uint8_t {
                    // target = the character the coin went to if not you (a sale listed by another of yours)
     SpellEmote,    // a spell's landing message ("A gnoll staggers."): target = who (You or a name), skill = the spell if only one says that;
                    // flag = only pet-only spells say it ("'s eyes gleam with madness.")
+    Target,        // "Targeted (NPC): Emperor Ganak": target = its name
+    Offer,         // an item put in the trade window: skill = item, amount = how many, target = who for
+    Trade,         // how that went: extra = done | cancelled | incomplete ("must turn in all quest items at once")
     Count_
 };
 

@@ -9,6 +9,12 @@ All notable changes to Cohort (called EQ Legends Buddy up to 0.1.1). Versions fo
 - **The overlays can follow the game.** View > Show Overlays: always (as before), unless the game is
   minimized or closed, or only while it's the window in front. They come back when you do, and keep
   counting meanwhile.
+- **Quest steps tick themselves.** On the Quests tab, a step you've done has a ✓: an NPC hailed or
+  asked, items handed in, something looted, a kill. Click it to see what you did and when. Click a
+  step's ○ to tick it yourself, for what the log doesn't show. Your log is read again once after
+  updating, so what you did before counts too.
+- **Quest pages that list their steps without bullets**, as the wiki's Shadow Knight epic now does,
+  are laid out as numbered steps again.
 
 ## 0.16.0 - 2026-12-28
 

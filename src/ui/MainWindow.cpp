@@ -192,7 +192,7 @@ MainWindow::MainWindow(Engine& engine, Store& uiDb) : engine_(engine), db_(uiDb)
     connect(hunt, &HuntPage::showOnMap, this, showOnMap);
     addPage(kits, tr("Kits"));
     addPage(hunt, tr("Treasure Hunt"));
-    auto* quests = new QuestsPage(*gear_);
+    auto* quests = new QuestsPage(*gear_, db_);
     connect(quests, &QuestsPage::openItem, this, openItem);
     addPage(quests, tr("Quests"));
     addPage(new AchievementsPage(db_), tr("Achievements"));

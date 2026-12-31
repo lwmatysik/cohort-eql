@@ -47,6 +47,30 @@ struct QuestLine {
 };
 std::vector<QuestLine> questLines(std::string_view text);
 
+// Something you did, as the log showed it.
+struct Deed {
+    enum class Kind {
+        Hail,  // npc
+        Say,   // npc, what: the words
+        Give,  // npc, what: the item (it kept it)
+        Loot,  // what: the item
+        Kill,  // npc: the mob, "a rock golem"
+        Have,  // what: an item you have now, by your inventory file (no time)
+    };
+    Kind kind = Kind::Hail;
+    std::string npc, what;
+    int64_t first = 0, last = 0, times = 1;
+};
+
+// Does this line of a walkthrough tell you to do something ("Hail Kurron Ni", "Give the Dusty Tome to
+// Duriek")? Rather than a price, a faction hit or a remark.
+bool questAction(std::string_view line);
+
+// What you did that this step asks for; empty if the log doesn't show all of it. `items`: the quest's
+// items, to know them in the text. A step it can't check for certain (a sum of money, a place to go)
+// is never done by itself.
+std::vector<Deed> questStepDone(std::string_view step, const std::vector<std::string>& items, const std::vector<Deed>& deeds);
+
 // Zones and how they join (the wiki's walking connections and translocators), by zone id: how many
 // zones away everything is, and the way there.
 class ZoneGraph {

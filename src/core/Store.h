@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Quests.h"
 #include "core/LogArchive.h"
 #include "core/LevelStats.h"
 #include <cstdint>
@@ -218,6 +219,8 @@ public:
     // updates; achievements are rows too (achievement = true, `last` when earned).
     struct TaskRow { std::string task; int64_t assigned = 0, updated = 0; int updates = 0; bool achievement = false; int64_t last = 0; };
     std::vector<TaskRow> tasks(int64_t logId);
+    // What the log saw you do that a quest's step might ask for, each once: when first and last.
+    std::vector<Deed> questDeeds(int64_t logId);
 
     // What the "/outputfile ..." files and /who go out of date after: your last own /who line (and
     // the level it said), your last level up, and the last achievement the log saw you earn.

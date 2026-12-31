@@ -212,11 +212,16 @@ empty box for the searches you ran lately.
   - **Items** counts the quest's items you've looted or have in your inventory file
     (`/outputfile inventory`); a quest with all of them is **ready**. Some are steps along the way
     rather than drops.
-  - **Track** the ones you're doing (they lead the list); **I turned it in** when you have - hand-ins
-    aren't in the log. **Hunt what's missing** puts the rest on your treasure hunt.
+  - **Track** the ones you're doing (they lead the list); **I turned it in** when you're done with the
+    whole quest. **Hunt what's missing** puts the rest on your treasure hunt.
   - A quest's page lays out the wiki's walkthrough: a heading for each part, numbered steps, optional
     steps greyed, warnings in a highlighted box, dialogue as a conversation, and the quest's items
     linked where the steps name them, with ✓ on the ones you have.
+  - **Steps tick themselves** when the log shows you did them: hailing or asking an NPC, handing items
+    in (not if they're given back, or some are missing), looting what a step wants, a kill. Click a
+    step's ✓ to see what you did and when, the past included. An empty ○ means it wasn't seen: click
+    it once you've done it, and again to take that back. The log can't show some steps, such as paying
+    platinum or going somewhere.
   - Show **Plane of Sky** or **Epics** on their own.
 - **Achievements** - from `/outputfile achievements`: by category, how many are done, each one's
   steps, and the counts ("2,167 / 10,000"). The race, class and deity unlocks are under *Untapped

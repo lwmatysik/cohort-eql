@@ -3,6 +3,8 @@
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QComboBox>
+#include <QCursor>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -10,8 +12,11 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
+#include <QMenu>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QTableView>
 #include <QTextBrowser>
@@ -24,6 +29,7 @@
 
 #include "core/Kits.h"
 #include "core/Knowledge.h"
+#include "core/Store.h"
 #include "core/Text.h"
 #include "ui/Charts.h"
 #include "ui/Gear.h"
@@ -37,7 +43,7 @@ const QColor kReady(46, 158, 106);
 enum Show { All, Tracked, Ready, Sky, Epics, Done };
 }  // namespace
 
-QuestsPage::QuestsPage(Gear& gear, QWidget* parent) : Page(parent), gear_(gear) {
+QuestsPage::QuestsPage(Gear& gear, Store& db, QWidget* parent) : Page(parent), gear_(gear), db_(db) {
     search_ = new QLineEdit(this);
     search_->setPlaceholderText(tr("Search quests: a name, an item you need or want, a quest giver, a zone..."));
     search_->setClearButtonEnabled(true);
@@ -105,6 +111,7 @@ QuestsPage::QuestsPage(Gear& gear, QWidget* parent) : Page(parent), gear_(gear) 
     detail_->setOpenLinks(false);
     connect(detail_, &QTextBrowser::anchorClicked, this, [this](const QUrl& u) {
         if (u.scheme() == "item") emit openItem(u.path());
+        else if (u.scheme() == "step") stepClicked(u.path().toInt());
         else if (u.scheme() == "https" && u.host() == "eqlwiki.com") QDesktopServices::openUrl(u);  // the wiki only
     });
     track_ = new QPushButton(this);
@@ -188,15 +195,18 @@ void QuestsPage::load() {
     }
 }
 
-void QuestsPage::updatePage(const Snapshot& s, bool) {
+void QuestsPage::updatePage(const Snapshot& s, bool dbChanged) {
     if (!loaded_) load();
     bool again = false;
     if (s.status.character != character_) {
         character_ = s.status.character;
         tracked_.clear();
         done_.clear();
+        ticks_.clear();
         for (const QString& n : settings().value("Quests/" + U(character_) + "/Tracked").toStringList()) tracked_.insert(S(n));
         for (const QString& n : settings().value("Quests/" + U(character_) + "/Done").toStringList()) done_.insert(S(n));
+        for (const QString& t : settings().value("Quests/" + U(character_) + "/Steps").toStringList())
+            if (const auto bar = t.indexOf('|'); bar > 0) ticks_[S(t.mid(bar + 1))] = t.left(bar).toLongLong();
         recount();
         again = true;
     }
@@ -211,7 +221,97 @@ void QuestsPage::updatePage(const Snapshot& s, bool) {
         }
         again = true;
     }
+    // Something you just did ticks its step while you look: read again when something's been saved, at
+    // most every few seconds (a fight saves often, and few of its lines are for a quest).
+    if (s.status.logId != logId_ || (dbChanged && s.session.lastTs - deedsRead_ >= 5)) {
+        const bool other = s.status.logId != logId_;
+        logId_ = s.status.logId;
+        deedsRead_ = s.session.lastTs;
+        readDeeds();
+        if (!again && !other) showDetail();
+        else again = true;
+    }
     if (again) refilter();
+}
+
+void QuestsPage::readDeeds() { deeds_ = logId_ ? db_.questDeeds(logId_) : std::vector<Deed>{}; }
+
+QuestsPage::Step QuestsPage::stepState(const Quest& q, const std::string& text, const std::vector<std::string>& items) const {
+    Step s;
+    s.text = text;
+    // What you have by your inventory file, for a step the log didn't see (before it was turned on).
+    std::vector<Deed> all = deeds_;
+    for (const std::string& i : items)
+        if (gear_.held(i)) all.push_back({Deed::Kind::Have, {}, i, 0, 0, 1});
+    s.by = questStepDone(text, items, all);
+    if (const auto it = ticks_.find(q.name + "\n" + text); it != ticks_.end()) s.ticked = it->second;
+    return s;
+}
+
+QStringList QuestsPage::stepWords(const Step& s) const {
+    const auto when = [](int64_t ts) {
+        const QDateTime t = QDateTime::fromSecsSinceEpoch(ts);
+        return QLocale().toString(t.date(), "ddd d MMM yyyy") + ", " + QLocale().toString(t.time(), QLocale::ShortFormat);
+    };
+    QStringList out;
+    for (const Deed& d : s.by) {
+        const QString npc = U(d.npc), what = U(d.what);
+        QString line;
+        switch (d.kind) {
+        case Deed::Kind::Hail: line = tr("Hailed %1").arg(npc); break;
+        case Deed::Kind::Say: line = tr("Said \"%1\" to %2").arg(what, npc); break;
+        case Deed::Kind::Give: line = tr("Gave %1 to %2").arg(what, npc); break;
+        case Deed::Kind::Loot: line = tr("Got %1").arg(what); break;
+        case Deed::Kind::Kill: line = tr("%1 killed").arg(npc.left(1).toUpper() + npc.mid(1)); break;
+        case Deed::Kind::Have:
+            out << tr("You have %1, by your inventory file: the log doesn't say since when").arg(what);
+            continue;
+        }
+        line = tr("%1 - %2").arg(line, when(d.first));
+        if (d.times > 1) line += tr(" (%1 times, last %2)").arg(d.times).arg(when(d.last));
+        out << line;
+    }
+    if (s.by.empty() && s.ticked) out << tr("You ticked this %1").arg(when(s.ticked));
+    return out;
+}
+
+void QuestsPage::stepClicked(int n) {
+    const Quest* q = current();
+    if (!q || n < 0 || n >= static_cast<int>(steps_.size())) return;
+    const Step s = steps_[static_cast<size_t>(n)];
+    const std::string key = q->name + "\n" + s.text;
+    const auto save = [this] {
+        QStringList l;
+        for (const auto& [k, ts] : ticks_) l << QString::number(ts) + "|" + U(k);
+        settings().setValue("Quests/" + U(character_) + "/Steps", l);
+        showDetail();
+    };
+    if (s.by.empty() && !s.ticked) {
+        ticks_[key] = QDateTime::currentSecsSinceEpoch();
+        save();
+        return;
+    }
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    for (const QString& w : stepWords(s)) menu->addAction(QString(w).replace('&', "&&"))->setEnabled(false);
+    if (s.by.empty()) {
+        menu->addSeparator();
+        menu->addAction(tr("Not Done After All"), this, [this, key, save] {
+            ticks_.erase(key);
+            save();
+        });
+    }
+    menu->popup(QCursor::pos());
+}
+
+// The same quest again (a step ticked, an item looted): stay where you'd scrolled to.
+void QuestsPage::setDetail(const QString& html, const QString& of) {
+    if (html == shownHtml_ && of == shownQuest_) return;
+    const int at = of == shownQuest_ ? detail_->verticalScrollBar()->value() : 0;
+    shownHtml_ = html;
+    shownQuest_ = of;
+    detail_->setHtml(html);
+    detail_->verticalScrollBar()->setValue(at);
 }
 
 QString QuestsPage::partState(const std::string& item, bool* have) const {
@@ -223,6 +323,11 @@ QString QuestsPage::partState(const std::string& item, bool* have) const {
         *have = true;
         return tr("looted %1").arg(dateTime(o->last));
     }
+    for (const Deed& d : deeds_)
+        if (d.kind == Deed::Kind::Give && ieq(d.what, item)) {
+            *have = true;
+            return tr("gave it to %1, %2").arg(U(d.npc), dateTime(d.last));
+        }
     *have = false;
     return {};
 }
@@ -316,7 +421,8 @@ void QuestsPage::showDetail() {
     track_->setText(q && tracked_.count(q->name) ? tr("Stop tracking") : tr("Track"));
     done_btn_->setText(q && done_.count(q->name) ? tr("Not turned in") : tr("I turned it in"));
     if (!q) {
-        detail_->setHtml("<p>" + tr("Pick a quest.") + "</p>");
+        steps_.clear();
+        setDetail("<p>" + tr("Pick a quest.") + "</p>", {});
         return;
     }
     auto esc = [](const std::string& s) { return U(s).toHtmlEscaped(); };
@@ -364,15 +470,15 @@ void QuestsPage::showDetail() {
                           state.toHtmlEscaped());
         }
         h += "</table><p><small>" +
-             tr("Some of these come from a step along the way rather than a drop. Hand-ins don't show in the log, so "
-                "mark the quest turned in yourself.") +
+             tr("Some of these come from a step along the way rather than a drop. When you're done with the whole "
+                "quest, mark it turned in yourself.") +
              "</small></p>";
     }
     h += "<hr>" + pageHtml(*q);
     if (q->page.rfind("https://eqlwiki.com/", 0) == 0)
         h += QString("<p><a href=\"%1\">%2</a></p>").arg(U(q->page).toHtmlEscaped(), tr("The wiki's page"));
     h += "<p><small>" + tr("From the EverQuest Legends wiki (CC BY-SA 4.0).") + "</small></p>";
-    detail_->setHtml(h);
+    setDetail(h, U(q->name));
 }
 
 // The wiki's page laid out: its sections as headings, steps as a numbered list, its warnings in a
@@ -466,6 +572,28 @@ QString QuestsPage::pageHtml(const Quest& q) const {
         if (l.kind == K::Fact && (ieq(l.text, "Various") || ieq(l.text, "None") || ieq(l.text, "N/A"))) continue;
         kept.push_back(l);
     }
+    // Newer pages list their steps without dashes: two or more such lines together are steps too.
+    const auto action = [](const QuestLine& l) { return l.kind == K::Text && l.text.size() <= 260 && questAction(l.text); };
+    std::vector<size_t> plain;
+    for (size_t i = 0; i < kept.size(); ++i)
+        if (action(kept[i]) && ((i && action(kept[i - 1])) || (i + 1 < kept.size() && action(kept[i + 1])))) plain.push_back(i);
+    for (size_t i : plain) kept[i].kind = K::Step;
+
+    std::vector<std::string> names = q.parts;
+    names.insert(names.end(), q.rewards.begin(), q.rewards.end());
+    steps_.clear();
+    // A step's tick: done (click it: when), or an empty circle to tick it yourself. None on what isn't a
+    // thing to do (a faction hit, a price).
+    const auto tick = [&](const QuestLine& l) -> QString {
+        if (!questAction(l.text)) return {};
+        steps_.push_back(stepState(q, l.text, names));
+        const Step& s = steps_.back();
+        const bool done = !s.by.empty() || s.ticked;
+        return QString("&nbsp;&nbsp;<a href=\"step:%1\" title=\"%2\" style='text-decoration:none; color:%3'>%4</a>")
+            .arg(steps_.size() - 1)
+            .arg((done ? stepWords(s).join("\n") : tr("Not seen in the log. Click if you've done it.")).toHtmlEscaped(),
+                 done ? kHave.name() : dim, done ? "<b>✓</b>" : "○");
+    };
     for (const QuestLine& l : kept) {
         const K want = l.kind == K::NpcSays ? K::YouSay : l.kind;
         if (want != open) close();
@@ -480,9 +608,9 @@ QString QuestsPage::pageHtml(const Quest& q) const {
         case K::Numbered:
             if (open != l.kind) h += "<ol style='margin-top:2px; margin-bottom:6px'>", open = l.kind;
             if (l.optional)
-                h += QString("<li style='margin-bottom:3px; color:%1'><i>%2</i> · %3</li>").arg(dim, tr("optional"), linked(l.text));
+                h += QString("<li style='margin-bottom:3px; color:%1'><i>%2</i> · %3</li>").arg(dim, tr("optional"), linked(l.text) + tick(l));
             else
-                h += "<li style='margin-bottom:3px'>" + linked(l.text) + "</li>";
+                h += "<li style='margin-bottom:3px'>" + linked(l.text) + tick(l) + "</li>";
             break;
         case K::Note:
             h += QString("<table width='100%' cellpadding=8 cellspacing=0 style='margin-top:6px; margin-bottom:6px; "
